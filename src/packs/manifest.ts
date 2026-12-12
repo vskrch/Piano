@@ -1,0 +1,110 @@
+export interface PackAsset {
+  sha256: string;
+  bytes: number;
+  channels: number;
+  sample_rate: number;
+  frames: number;
+  source?: string;
+}
+
+export interface PackZone {
+  id: string;
+  asset: string;
+  lokey: number;
+  hikey: number;
+  lovel: number;
+  hivel: number;
+  root: number;
+  cents: number;
+  gain_db: number;
+  amp_veltrack: number;
+  release_sec: number;
+  rt_decay: number;
+  pitch_keytrack: number;
+  trigger: "attack" | "release";
+  loop_start: number | null;
+  loop_end: number | null;
+  offset: number;
+  cc64_lo?: number | null;
+  cc64_hi?: number | null;
+}
+
+export interface PackManifest {
+  pack_id: string;
+  version: string;
+  provider: string;
+  grant: string;
+  development_only: boolean;
+  label: string;
+  key_range: [number, number];
+  assets: Record<string, PackAsset>;
+  zones: PackZone[];
+}
+
+export class PackValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PackValidationError";
+  }
+}
+
+export function validateManifest(raw: unknown): PackManifest {
+  if (!raw || typeof raw !== "object") throw new PackValidationError("manifest must be object");
+  const m = raw as PackManifest;
+  if (!m.pack_id || !m.version) throw new PackValidationError("missing pack identity");
+  if (!Array.isArray(m.key_range) || m.key_range.length !== 2) {
+    throw new PackValidationError("bad key_range");
+  }
+  if (!m.assets || typeof m.assets !== "object") throw new PackValidationError("missing assets");
+  if (!Array.isArray(m.zones) || m.zones.length === 0) throw new PackValidationError("missing zones");
+  const [lo, hi] = m.key_range;
+  for (const z of m.zones) {
+    if (!m.assets[z.asset]) throw new PackValidationError(`zone ${z.id} missing asset ${z.asset}`);
+    if (z.loop_start != null && z.loop_end != null && !(z.loop_start < z.loop_end)) {
+      throw new PackValidationError(`bad loop in ${z.id}`);
+    }
+  }
+  for (let key = lo; key <= hi; key++) {
+    for (const vel of [1, 32, 64, 96, 127]) {
+      const hits = m.zones.filter(
+        (z) =>
+          z.trigger === "attack" &&
+          z.lokey >= 0 &&
+          z.lokey <= key &&
+          key <= z.hikey &&
+          z.lovel <= vel &&
+          vel <= z.hivel,
+      );
+      if (hits.length === 0) throw new PackValidationError(`uncovered key=${key} vel=${vel}`);
+    }
+  }
+  return m;
+}
+
+export function resolveAttack(manifest: PackManifest, key: number, velocity: number): PackZone {
+  const hits = manifest.zones.filter(
+    (z) =>
+      z.trigger === "attack" &&
+      z.lokey >= 0 &&
+      z.lokey <= key &&
+      key <= z.hikey &&
+      z.lovel <= velocity &&
+      velocity <= z.hivel,
+  );
+  if (hits.length !== 1) {
+    throw new PackValidationError(`resolve attack key=${key} vel=${velocity} hits=${hits.length}`);
+  }
+  return hits[0]!;
+}
+
+export function resolveRelease(manifest: PackManifest, key: number, velocity: number): PackZone[] {
+  return manifest.zones.filter(
+    (z) =>
+      z.trigger === "release" &&
+      z.lokey >= 0 &&
+      z.lokey <= key &&
+      key <= z.hikey &&
+      z.lovel <= velocity &&
+      velocity <= z.hivel,
+  );
+}

@@ -1,0 +1,32 @@
+# Lessons
+
+- Piano61 contract lives in MASTER_PROMPT.md, AGENTS.md, SPECS/, plan/tickets.json.
+- Unknown Yamaha grant defaults to deny. Development sound is Salamander, labeled pending.
+- Do not commit/push unless the user asks in this request.
+- Use python3 tools/plan.py set for ticket state.
+- Service worker must network-first HTML or a rebuild leaves a stale hashed bundle.
+- Playwright 1.56 may need PW_CHANNEL=chrome if the matching headless shell is missing.
+- Phone viewports need Settings collapse or keys disappear below the fold.
+- Blocked tickets cannot be marked done without the required external evidence.
+- Owner "full permissions" is agent authorization, not a Yamaha grant or iPad attach.
+- Do not name React state `performance`; it shadows `performance.now()`.
+- ReplayEngine.start must not advance the whole take.
+- `git push origin main` fails with `src refspec main does not match any` when the repo has zero commits. `main` is only an unborn branch name until the first commit exists.
+
+# Scratchpad
+
+Task: diagnose failed `git push --set-upstream origin main`.
+
+[X] Cause: no commits yet on unborn `main`; GitHub repo `vskrch/Piano` is empty.
+[ ] First commit, then `git push -u origin main` — wait for explicit commit/push request.
+
+Previous task (paused): loop-engineer measurable UX, performance, richness, and quality above 99% without faking Yamaha/iPad/release gates.
+
+Loop 0 baseline: typecheck pass, 44/44 unit, Playwright 4/4. Known gaps: layout read on note-on, no coalesced moves, no glissando, extra mouse buttons, React held paint in handler, missing metro level / dual start / fullscreen.
+
+[ ] Loop 0 scorecard
+[ ] Loop 1 input path + held rAF + missing controls
+[ ] Remeasure until score >99% or honest blockers
+[ ] Browser play-through after rebuild
+[ ] S02/S07/E10/K04/R01/R03/R05/R06 remain blocked
+[ ] Phase 2-4 remain todo until R06

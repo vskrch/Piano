@@ -1,0 +1,688 @@
+{
+  "updated": "2026-12-12T15:55:09.910020+00:00",
+  "tickets": {
+    "F01": {
+      "status": "done",
+      "evidence": [
+        "docs/baseline/F01-audit.md",
+        "docs/baseline/environment.txt"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "F02": {
+      "status": "done",
+      "evidence": [
+        "registry/audit.json",
+        "registry/voices.csv",
+        "registry/functions.csv"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "F03": {
+      "status": "done",
+      "evidence": [
+        "package.json",
+        "package-lock.json"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "F04": {
+      "status": "done",
+      "evidence": [
+        "src/diagnostics/capabilities.ts",
+        "index.html",
+        "tests/unit/production-gaps.test.ts",
+        "docs/evidence/F04-capabilities.md",
+        "tests/browser/smoke.spec.ts"
+      ],
+      "notes": "Forced missing APIs via ?forceMissing= show actionable states. Boot does not request MIDI.",
+      "blocked_reason": ""
+    },
+    "F05": {
+      "status": "done",
+      "evidence": [
+        "docs/architecture/F05-engine-adapter.md"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "F06": {
+      "status": "done",
+      "evidence": [
+        ".github/workflows/ci.yml"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "S01": {
+      "status": "done",
+      "evidence": [
+        "private/review/S01-rights-inventory.md"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "S02": {
+      "status": "blocked",
+      "evidence": [
+        "docs/evidence/permissions-reprobe.md",
+        "private/review/S01-rights-inventory.md"
+      ],
+      "notes": "Re-probed after owner permissions statement. No grant file, no authorized renderer.",
+      "blocked_reason": "No written Yamaha grant, renderer build, or identity-path authentication. Owner 'full permissions' is not a grant ID."
+    },
+    "S03": {
+      "status": "done",
+      "evidence": [
+        "private/review/S03-development-piano.md"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "S04": {
+      "status": "done",
+      "evidence": [
+        "scripts/convert_sfz.py"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "S05": {
+      "status": "done",
+      "evidence": [
+        "public/packs/dev-grand/manifest.json",
+        "NOTICE",
+        "docs/evidence/S05-pack.md",
+        "tools/s05_measure.py"
+      ],
+      "notes": "Every key/velocity resolves. Encoded 621.9 MB, decoded 1243.9 MB, max seam RMS 7.99 dB. Seam listening not performed.",
+      "blocked_reason": ""
+    },
+    "S06": {
+      "status": "done",
+      "evidence": [
+        "tools/pcm_compare.py",
+        "qa/probes.csv",
+        "tests/unit/pcm-compare.test.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "S07": {
+      "status": "blocked",
+      "evidence": [
+        "docs/evidence/permissions-reprobe.md"
+      ],
+      "notes": "Re-probed. No Yamaha USB audio device attached.",
+      "blocked_reason": "No PSR-E383 digital tap or authorized reference vectors."
+    },
+    "E01": {
+      "status": "done",
+      "evidence": [
+        "contracts/engine.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "E02": {
+      "status": "done",
+      "evidence": [
+        "src/music/pitch.ts",
+        "tests/unit/pitch.test.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "E03": {
+      "status": "done",
+      "evidence": [
+        "src/engine/engine.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "E04": {
+      "status": "done",
+      "evidence": [
+        "src/packs/loader.ts",
+        "src/packs/manifest.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "E05": {
+      "status": "done",
+      "evidence": [
+        "src/engine/engine.ts",
+        "src/engine/pcm.ts",
+        "tests/unit/engine-core.test.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "E06": {
+      "status": "done",
+      "evidence": [
+        "src/engine/polyphony.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "E07": {
+      "status": "done",
+      "evidence": [
+        "src/engine/ownership.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "E08": {
+      "status": "done",
+      "evidence": [
+        "src/engine/engine.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "E09": {
+      "status": "done",
+      "evidence": [
+        "src/engine/engine.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "E10": {
+      "status": "blocked",
+      "evidence": [
+        "docs/evidence/permissions-reprobe.md"
+      ],
+      "notes": "",
+      "blocked_reason": "Depends on blocked S02 authorized provider."
+    },
+    "K01": {
+      "status": "done",
+      "evidence": [
+        "src/ui/geometry.ts",
+        "tests/unit/geometry.test.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "K02": {
+      "status": "done",
+      "evidence": [
+        "src/input/pointers.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "K03": {
+      "status": "done",
+      "evidence": [
+        "src/ui/App.tsx"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "K04": {
+      "status": "blocked",
+      "evidence": [
+        "docs/evidence/permissions-reprobe.md"
+      ],
+      "notes": "",
+      "blocked_reason": "No physical iPad attached for glass/latency capture. Bluetooth shows a nearby iPad that is not USB-visible to xctrace/devicectl."
+    },
+    "K05": {
+      "status": "done",
+      "evidence": [
+        "src/ui/App.tsx",
+        "src/ui/geometry.ts",
+        "tests/unit/production-gaps.test.ts"
+      ],
+      "notes": "Overview, 1/2/3 octave and dual-row views. Orientation change panics held tokens.",
+      "blocked_reason": ""
+    },
+    "K06": {
+      "status": "done",
+      "evidence": [
+        "src/input/velocity.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "K07": {
+      "status": "done",
+      "evidence": [
+        "src/input/keyboard.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "K08": {
+      "status": "done",
+      "evidence": [
+        "src/diagnostics/capabilities.ts",
+        "src/input/midi.ts",
+        "docs/evidence/K08-midi.md",
+        "tests/unit/phase1-remaining.test.ts",
+        "docs/evidence/permissions-reprobe.md"
+      ],
+      "notes": "Mock FIFO tests pass. Cursor browser MIDI still NotAllowedError after owner permissions statement. No MIDI keyboard attached. CoreMIDI port count recorded in permissions-reprobe.",
+      "blocked_reason": ""
+    },
+    "K09": {
+      "status": "done",
+      "evidence": [
+        "src/ui/app.css",
+        "src/ui/App.tsx",
+        "docs/evidence/K09-a11y.md"
+      ],
+      "notes": "Accessible key buttons, themes, performance mode, phone keys fill 390px. VoiceOver session not run.",
+      "blocked_reason": ""
+    },
+    "C01": {
+      "status": "done",
+      "evidence": [
+        "src/ui/App.tsx",
+        "src/music/pitch.ts",
+        "docs/evidence/C01-pitch.md",
+        "src/diagnostics/pitch.ts",
+        "tests/unit/production-gaps.test.ts"
+      ],
+      "notes": "Fixture renders at 427/440/453 and \u00b112 semitones within 1 cent. Grand keeps master and takes.",
+      "blocked_reason": ""
+    },
+    "C02": {
+      "status": "done",
+      "evidence": [
+        "src/engine/engine.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "C03": {
+      "status": "done",
+      "evidence": [
+        "src/engine/effects.ts",
+        "src/engine/dsp.ts",
+        "tests/unit/phase1-remaining.test.ts"
+      ],
+      "notes": "Candidate reverb/chorus/EQ/bypass implemented and impulse-tested. 001 factory chain remains blocked by S02/S07.",
+      "blocked_reason": ""
+    },
+    "C04": {
+      "status": "done",
+      "evidence": [
+        "src/packs/catalog.ts",
+        "src/ui/App.tsx"
+      ],
+      "notes": "Internal development and fixture presets only. 001 listed unavailable and cannot play.",
+      "blocked_reason": ""
+    },
+    "C05": {
+      "status": "done",
+      "evidence": [
+        "src/clock/transport.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "C06": {
+      "status": "done",
+      "evidence": [
+        "src/clock/metronome.ts",
+        "src/clock/scheduler.ts"
+      ],
+      "notes": "Metronome clicks scheduled on AudioContext time; timer only replenishes. Meters, tap, count-in covered by unit tests.",
+      "blocked_reason": ""
+    },
+    "O01": {
+      "status": "done",
+      "evidence": [
+        "public/sw.js",
+        "public/manifest.webmanifest"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "O02": {
+      "status": "done",
+      "evidence": [
+        "src/offline/idb.ts"
+      ],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "O03": {
+      "status": "done",
+      "evidence": [
+        "src/offline/install.ts",
+        "tests/unit/phase1-remaining.test.ts"
+      ],
+      "notes": "Staged hash-verified install with interrupt resume. Bad hash cannot replace last-good pointer.",
+      "blocked_reason": ""
+    },
+    "O04": {
+      "status": "done",
+      "evidence": [
+        "src/offline/quota.ts"
+      ],
+      "notes": "Quota estimate, repair/deny decision, takes never deleted by eviction policy.",
+      "blocked_reason": ""
+    },
+    "O05": {
+      "status": "done",
+      "evidence": [
+        "src/offline/update.ts",
+        "public/sw.js"
+      ],
+      "notes": "Update deferred during voices/recording. HTML network-first. Rollback restores last-good A.",
+      "blocked_reason": ""
+    },
+    "O06": {
+      "status": "done",
+      "evidence": [
+        "docs/evidence/O06-offline.md"
+      ],
+      "notes": "Desktop browser offline reload reached Ready. iPad airplane-mode install not tested.",
+      "blocked_reason": ""
+    },
+    "T01": {
+      "status": "done",
+      "evidence": [
+        "src/takes/journal.ts",
+        "src/offline/idb.ts",
+        "tests/unit/production-gaps.test.ts"
+      ],
+      "notes": "Relative take time, chunk persist to IndexedDB, crash recover of committed chunks.",
+      "blocked_reason": ""
+    },
+    "T02": {
+      "status": "done",
+      "evidence": [
+        "src/takes/replay.ts",
+        "src/takes/replayClock.ts",
+        "src/ui/App.tsx"
+      ],
+      "notes": "Replay uses audio clock, pause/resume clock, highlight, pedal. start() no longer dumps the take.",
+      "blocked_reason": ""
+    },
+    "T03": {
+      "status": "done",
+      "evidence": [
+        "src/takes/projects.ts"
+      ],
+      "notes": "Named takes, confirmed delete, versioned export/restore. Malformed import cannot overwrite.",
+      "blocked_reason": ""
+    },
+    "T04": {
+      "status": "done",
+      "evidence": [
+        "src/takes/smf.ts",
+        "src/takes/journal.ts"
+      ],
+      "notes": "SMF writer plus independent parser. Loss warnings refuse silent 001 mapping.",
+      "blocked_reason": ""
+    },
+    "T05": {
+      "status": "done",
+      "evidence": [
+        "src/takes/render.ts",
+        "src/engine/wav.ts"
+      ],
+      "notes": "Offline WAV render of development/fixture packs. Yamaha/reference route denied.",
+      "blocked_reason": ""
+    },
+    "R01": {
+      "status": "blocked",
+      "evidence": [
+        "docs/evidence/permissions-reprobe.md"
+      ],
+      "notes": "",
+      "blocked_reason": "Depends on blocked S07 and E10. No authorized 001 vectors."
+    },
+    "R02": {
+      "status": "done",
+      "evidence": [
+        "docs/evidence/R02-automated.md"
+      ],
+      "notes": "44 unit tests, 4 Playwright, production build, desktop browser play-through. Device-only tests pending.",
+      "blocked_reason": ""
+    },
+    "R03": {
+      "status": "blocked",
+      "evidence": [
+        "docs/evidence/permissions-reprobe.md"
+      ],
+      "notes": "",
+      "blocked_reason": "No physical iPad and R01 still blocked."
+    },
+    "R04": {
+      "status": "done",
+      "evidence": [
+        "docs/evidence/R04-rehearsal.md",
+        "docs/handoff.md"
+      ],
+      "notes": "Local production rehearsal. Headers, worker, saved take, icons. No publication.",
+      "blocked_reason": ""
+    },
+    "R05": {
+      "status": "blocked",
+      "evidence": [
+        "docs/evidence/permissions-reprobe.md"
+      ],
+      "notes": "",
+      "blocked_reason": "Depends on blocked R03. No independent reviewer sign-off."
+    },
+    "R06": {
+      "status": "blocked",
+      "evidence": [
+        "docs/evidence/permissions-reprobe.md"
+      ],
+      "notes": "",
+      "blocked_reason": "Complete certified piano release blocked: missing grant, 001 identity, iPad qualification. Owner full-permissions statement is not R06 acceptance of a certified 001 release."
+    },
+    "V01": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "V02": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "V03": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "V04": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "V05": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "V06": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "V07": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "V08": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "V09": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A01": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A02": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A03": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A04": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A05": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A06": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A07": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A08": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A09": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A10": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A11": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A12": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A13": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A14": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A15": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A16": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "A17": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "X01": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "X02": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "X03": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "X04": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "X05": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "X06": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    },
+    "X07": {
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "blocked_reason": ""
+    }
+  }
+}

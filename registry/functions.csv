@@ -1,0 +1,64 @@
+number,name,source
+001,Transpose,S3 Reference Manual B0
+002,Tuning,S3 Reference Manual B0
+003,Split Point,S3 Reference Manual B0
+004,Touch Response,S3 Reference Manual B0
+005,Volume,S3 Reference Manual B0
+006,Octave,S3 Reference Manual B0
+007,Reverb Depth,S3 Reference Manual B0
+008,Chorus Depth,S3 Reference Manual B0
+009,Volume,S3 Reference Manual B0
+010,Octave,S3 Reference Manual B0
+011,Reverb Depth,S3 Reference Manual B0
+012,Chorus Depth,S3 Reference Manual B0
+013,Volume,S3 Reference Manual B0
+014,Octave,S3 Reference Manual B0
+015,Reverb Depth,S3 Reference Manual B0
+016,Chorus Depth,S3 Reference Manual B0
+017,Style Volume,S3 Reference Manual B0
+018,Fingering Type,S3 Reference Manual B0
+019,Style Key,S3 Reference Manual B0
+020,Chord Progression,S3 Reference Manual B0
+021,Song Volume,S3 Reference Manual B0
+022,Song Melody Voice,S3 Reference Manual B0
+023,Reverb Type,S3 Reference Manual B0
+024,Reverb Level,S3 Reference Manual B0
+025,Chorus Type,S3 Reference Manual B0
+026,DSP Type,S3 Reference Manual B0
+027,Panel Sustain,S3 Reference Manual B0
+028,Master EQ Type,S3 Reference Manual B0
+029,Harmony/Arpeggio,S3 Reference Manual B0
+030,Harmony Volume,S3 Reference Manual B0
+031,Arpeggio Velocity,S3 Reference Manual B0
+032,Arpeggio Quantize,S3 Reference Manual B0
+033,Pedal Function,S3 Reference Manual B0
+034,Time Signature,S3 Reference Manual B0
+035,Time Signature,S3 Reference Manual B0
+036,Metronome Volume,S3 Reference Manual B0
+037,Lesson Track (R),S3 Reference Manual B0
+038,Lesson Track (L),S3 Reference Manual B0
+039,Your Tempo,S3 Reference Manual B0
+040,Guide,S3 Reference Manual B0
+041,Local Control,S3 Reference Manual B0
+042,External Clock,S3 Reference Manual B0
+043,Initial Send,S3 Reference Manual B0
+044,[AUX IN] Audio,S3 Reference Manual B0
+045,[USB TO HOST],S3 Reference Manual B0
+046,Audio Loop Back,S3 Reference Manual B0
+047,Melody Suppressor,S3 Reference Manual B0
+048,Suppressor Pan,S3 Reference Manual B0
+049,Style Freeze,S3 Reference Manual B0
+050,Transpose Freeze,S3 Reference Manual B0
+051,Voice Freeze,S3 Reference Manual B0
+052,Duo Split Point,S3 Reference Manual B0
+053,Duo R Volume,S3 Reference Manual B0
+054,Duo L Volume,S3 Reference Manual B0
+055,Duo R Octave,S3 Reference Manual B0
+056,Duo L Octave,S3 Reference Manual B0
+057,Duo Type,S3 Reference Manual B0
+058,Storage Mode,S3 Reference Manual B0
+059,Style Register,S3 Reference Manual B0
+060,Demo Group,S3 Reference Manual B0
+061,Demo Play Mode,S3 Reference Manual B0
+062,Auto Power Off,S3 Reference Manual B0
+063,Battery Type,S3 Reference Manual B0

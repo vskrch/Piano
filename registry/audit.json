@@ -1,0 +1,116 @@
+{
+  "model": "Yamaha PSR-E383",
+  "keys": 61,
+  "midi_range": [
+    36,
+    96
+  ],
+  "split_default": 54,
+  "voice_count": 650,
+  "function_count": 63,
+  "polyphony": 48,
+  "s1_checked": "2026-12-12",
+  "unknowns": [
+    "Authorized Yamaha engine and waveforms not granted",
+    "Hardware split qualification 53/54/55 not measured on a PSR-E383",
+    "Starred voice setup behavior not captured from hardware"
+  ],
+  "spot_checks": {
+    "001": {
+      "slot": "001",
+      "number": 1,
+      "kind": "panel",
+      "msb": 0,
+      "lsb": 115,
+      "program_1based": 1,
+      "program_wire": 0,
+      "stars": 0,
+      "name": "Live! Concert Grand Piano",
+      "source": "S2 PSR-E383 Data List A0"
+    },
+    "007": {
+      "slot": "007",
+      "number": 7,
+      "kind": "panel",
+      "msb": 0,
+      "lsb": 115,
+      "program_1based": 1,
+      "program_wire": 0,
+      "stars": 1,
+      "name": "Octave Piano",
+      "source": "S2 PSR-E383 Data List A0"
+    },
+    "012": {
+      "slot": "012",
+      "number": 12,
+      "kind": "panel",
+      "msb": 8,
+      "lsb": 96,
+      "program_1based": 113,
+      "program_wire": 112,
+      "stars": 3,
+      "name": "S.Art Lite Harpsichord",
+      "source": "S2 PSR-E383 Data List A0"
+    },
+    "258": {
+      "slot": "258",
+      "number": 258,
+      "kind": "kit",
+      "msb": 127,
+      "lsb": 0,
+      "program_1based": 92,
+      "program_wire": 91,
+      "stars": 0,
+      "name": "Real Drum Kit",
+      "source": "S2 PSR-E383 Data List A0"
+    },
+    "283": {
+      "slot": "283",
+      "number": 283,
+      "kind": "panel",
+      "msb": 0,
+      "lsb": 113,
+      "program_1based": 116,
+      "program_wire": 115,
+      "stars": 0,
+      "name": "Hand Clap",
+      "source": "S2 PSR-E383 Data List A0"
+    },
+    "284": {
+      "slot": "284",
+      "number": 284,
+      "kind": "arpeggio",
+      "msb": 0,
+      "lsb": 112,
+      "program_1based": 49,
+      "program_wire": 48,
+      "stars": 2,
+      "name": "Concerto",
+      "source": "S2 PSR-E383 Data List A0"
+    },
+    "304": {
+      "slot": "304",
+      "number": 304,
+      "kind": "xglite",
+      "msb": 0,
+      "lsb": 0,
+      "program_1based": 1,
+      "program_wire": 0,
+      "stars": 0,
+      "name": "Grand Piano",
+      "source": "S2 PSR-E383 Data List A0"
+    },
+    "650": {
+      "slot": "650",
+      "number": 650,
+      "kind": "xglite",
+      "msb": 64,
+      "lsb": 0,
+      "program_1based": 116,
+      "program_wire": 115,
+      "stars": 0,
+      "name": "Firework",
+      "source": "S2 PSR-E383 Data List A0"
+    }
+  }
+}

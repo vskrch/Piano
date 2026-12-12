@@ -1,0 +1,651 @@
+slot,number,kind,msb,lsb,program_1based,program_wire,stars,name,source,grant,public_allow
+001,1,panel,0,115,1,0,0,Live! Concert Grand Piano,S2 PSR-E383 Data List A0,unknown,deny
+002,2,panel,0,113,2,1,0,Rock Piano,S2 PSR-E383 Data List A0,unknown,deny
+003,3,panel,0,117,1,0,0,Warm Piano,S2 PSR-E383 Data List A0,unknown,deny
+004,4,panel,104,9,1,0,0,Ambient Piano,S2 PSR-E383 Data List A0,unknown,deny
+005,5,panel,0,112,1,0,0,Grand Piano,S2 PSR-E383 Data List A0,unknown,deny
+006,6,panel,0,112,2,1,0,Bright Piano,S2 PSR-E383 Data List A0,unknown,deny
+007,7,panel,0,115,1,0,1,Octave Piano,S2 PSR-E383 Data List A0,unknown,deny
+008,8,panel,0,115,1,0,1,Piano & Strings,S2 PSR-E383 Data List A0,unknown,deny
+009,9,panel,0,115,1,0,1,Piano Pad 1,S2 PSR-E383 Data List A0,unknown,deny
+010,10,panel,0,117,1,0,1,Piano Pad 2,S2 PSR-E383 Data List A0,unknown,deny
+011,11,panel,0,115,1,0,1,Piano Pad 3,S2 PSR-E383 Data List A0,unknown,deny
+012,12,panel,8,96,113,112,3,S.Art Lite Harpsichord,S2 PSR-E383 Data List A0,unknown,deny
+013,13,panel,0,112,7,6,0,Harpsichord,S2 PSR-E383 Data List A0,unknown,deny
+014,14,panel,0,112,7,6,1,Octave Harpsichord,S2 PSR-E383 Data List A0,unknown,deny
+015,15,panel,0,112,4,3,0,Honky Tonk Piano,S2 PSR-E383 Data List A0,unknown,deny
+016,16,panel,0,112,3,2,0,MIDI Grand Piano,S2 PSR-E383 Data List A0,unknown,deny
+017,17,panel,0,113,3,2,0,CP80,S2 PSR-E383 Data List A0,unknown,deny
+018,18,panel,104,36,5,4,0,Smooth Electric Piano Chorus,S2 PSR-E383 Data List A0,unknown,deny
+019,19,panel,104,37,5,4,0,Smooth Electric Piano Phaser,S2 PSR-E383 Data List A0,unknown,deny
+020,20,panel,104,38,5,4,0,Smooth Electric Piano Tremolo,S2 PSR-E383 Data List A0,unknown,deny
+021,21,panel,104,39,5,4,0,Smooth Electric Piano Pan,S2 PSR-E383 Data List A0,unknown,deny
+022,22,panel,0,118,5,4,0,Cool! Suitcase Electric Piano,S2 PSR-E383 Data List A0,unknown,deny
+023,23,panel,0,118,6,5,0,Jazz Chorus Electric Piano,S2 PSR-E383 Data List A0,unknown,deny
+024,24,panel,0,120,5,4,0,Phase Electric Piano,S2 PSR-E383 Data List A0,unknown,deny
+025,25,panel,0,119,5,4,0,Cool! Tremolo Electric Piano,S2 PSR-E383 Data List A0,unknown,deny
+026,26,panel,0,121,5,4,0,Cool! Electric Piano,S2 PSR-E383 Data List A0,unknown,deny
+027,27,panel,0,117,5,4,0,Stage Electric Piano,S2 PSR-E383 Data List A0,unknown,deny
+028,28,panel,0,114,5,4,0,Cool! Galaxy Electric Piano,S2 PSR-E383 Data List A0,unknown,deny
+029,29,panel,0,116,5,4,0,Vintage Electric Piano,S2 PSR-E383 Data List A0,unknown,deny
+030,30,panel,0,113,6,5,0,Hyper Tines,S2 PSR-E383 Data List A0,unknown,deny
+031,31,panel,0,112,5,4,0,Funky Electric Piano,S2 PSR-E383 Data List A0,unknown,deny
+032,32,panel,0,112,6,5,0,DX Modern Electric Piano,S2 PSR-E383 Data List A0,unknown,deny
+033,33,panel,0,114,6,5,0,Venus Electric Piano,S2 PSR-E383 Data List A0,unknown,deny
+034,34,panel,0,113,6,5,1,Tiny Electric Piano,S2 PSR-E383 Data List A0,unknown,deny
+035,35,panel,0,114,5,4,1,Electric Piano Pad,S2 PSR-E383 Data List A0,unknown,deny
+036,36,panel,0,112,8,7,0,Clavi,S2 PSR-E383 Data List A0,unknown,deny
+037,37,panel,0,113,8,7,0,Wah Clavi,S2 PSR-E383 Data List A0,unknown,deny
+038,38,panel,0,118,19,18,0,Cool! Organ,S2 PSR-E383 Data List A0,unknown,deny
+039,39,panel,0,117,19,18,0,Cool! Rotor Organ,S2 PSR-E383 Data List A0,unknown,deny
+040,40,panel,0,112,17,16,0,Jazz Organ 1,S2 PSR-E383 Data List A0,unknown,deny
+041,41,panel,104,49,17,16,0,Jazz Organ 1 + RotaryFast,S2 PSR-E383 Data List A0,unknown,deny
+042,42,panel,0,113,17,16,0,Jazz Organ 2,S2 PSR-E383 Data List A0,unknown,deny
+043,43,panel,104,50,17,16,0,Jazz Organ 2 + RotaryFast,S2 PSR-E383 Data List A0,unknown,deny
+044,44,panel,0,112,19,18,0,Rock Organ,S2 PSR-E383 Data List A0,unknown,deny
+045,45,panel,0,120,19,18,0,Octave Shift Organ,S2 PSR-E383 Data List A0,unknown,deny
+046,46,panel,0,114,19,18,0,Purple Organ,S2 PSR-E383 Data List A0,unknown,deny
+047,47,panel,104,57,17,16,0,Itende Organ,S2 PSR-E383 Data List A0,unknown,deny
+048,48,panel,0,112,18,17,0,Click Organ,S2 PSR-E383 Data List A0,unknown,deny
+049,49,panel,0,116,17,16,0,Bright Organ,S2 PSR-E383 Data List A0,unknown,deny
+050,50,panel,0,127,19,18,0,Theatre Organ,S2 PSR-E383 Data List A0,unknown,deny
+051,51,panel,0,121,20,19,0,16' + 2' Organ,S2 PSR-E383 Data List A0,unknown,deny
+052,52,panel,0,120,20,19,0,16' + 4' Organ,S2 PSR-E383 Data List A0,unknown,deny
+053,53,panel,0,113,20,19,0,Chapel Organ,S2 PSR-E383 Data List A0,unknown,deny
+054,54,panel,0,112,20,19,0,Pipe Organ,S2 PSR-E383 Data List A0,unknown,deny
+055,55,panel,0,120,20,19,1,Full Organ,S2 PSR-E383 Data List A0,unknown,deny
+056,56,panel,0,112,21,20,0,Reed Organ,S2 PSR-E383 Data List A0,unknown,deny
+057,57,panel,0,112,22,21,0,Musette Accordion,S2 PSR-E383 Data List A0,unknown,deny
+058,58,panel,0,113,22,21,0,Traditional Accordion,S2 PSR-E383 Data List A0,unknown,deny
+059,59,panel,0,113,24,23,0,Bandoneon,S2 PSR-E383 Data List A0,unknown,deny
+060,60,panel,0,112,23,22,0,Sweet! Harmonia,S2 PSR-E383 Data List A0,unknown,deny
+061,61,panel,0,113,23,22,0,Modern Harp,S2 PSR-E383 Data List A0,unknown,deny
+062,62,panel,0,114,23,22,0,Blues Harp,S2 PSR-E383 Data List A0,unknown,deny
+063,63,panel,0,115,23,22,0,Harmonica,S2 PSR-E383 Data List A0,unknown,deny
+064,64,panel,8,96,1,0,3,S.Art Lite Nylon Guitar Harmonics,S2 PSR-E383 Data List A0,unknown,deny
+065,65,panel,8,96,2,1,3,S.Art Lite Steel Guitar Harmonics,S2 PSR-E383 Data List A0,unknown,deny
+066,66,panel,8,97,1,0,3,S.Art Lite Nylon Guitar Slide,S2 PSR-E383 Data List A0,unknown,deny
+067,67,panel,8,97,2,1,3,S.Art Lite Steel Guitar Slide,S2 PSR-E383 Data List A0,unknown,deny
+068,68,panel,8,96,6,5,3,S.Art Lite Distortion Guitar,S2 PSR-E383 Data List A0,unknown,deny
+069,69,panel,0,116,25,24,0,Dynamic Nylon Guitar,S2 PSR-E383 Data List A0,unknown,deny
+070,70,panel,0,118,30,29,0,Dynamic Overdriven,S2 PSR-E383 Data List A0,unknown,deny
+071,71,panel,0,121,31,30,0,Dynamic Distortion Guitar,S2 PSR-E383 Data List A0,unknown,deny
+072,72,panel,0,122,25,24,0,Nylon Guitar,S2 PSR-E383 Data List A0,unknown,deny
+073,73,panel,0,112,25,24,0,Classical Guitar,S2 PSR-E383 Data List A0,unknown,deny
+074,74,panel,104,25,26,25,0,Steel Guitar,S2 PSR-E383 Data List A0,unknown,deny
+075,75,panel,0,112,26,25,0,Folk Guitar,S2 PSR-E383 Data List A0,unknown,deny
+076,76,panel,0,112,27,26,0,Jazz Guitar,S2 PSR-E383 Data List A0,unknown,deny
+077,77,panel,0,112,27,26,1,Octave Jazz Guitar,S2 PSR-E383 Data List A0,unknown,deny
+078,78,panel,0,117,28,27,0,60s Clean Guitar,S2 PSR-E383 Data List A0,unknown,deny
+079,79,panel,0,113,26,25,0,12Strings Guitar,S2 PSR-E383 Data List A0,unknown,deny
+080,80,panel,0,116,28,27,0,Bright Clean Guitar,S2 PSR-E383 Data List A0,unknown,deny
+081,81,panel,0,112,28,27,0,Clean Guitar,S2 PSR-E383 Data List A0,unknown,deny
+082,82,panel,0,127,28,27,0,Wah Guitar,S2 PSR-E383 Data List A0,unknown,deny
+083,83,panel,0,113,27,26,0,Octave Guitar,S2 PSR-E383 Data List A0,unknown,deny
+084,84,panel,0,112,29,28,0,Muted Guitar,S2 PSR-E383 Data List A0,unknown,deny
+085,85,panel,0,112,30,29,0,Overdriven Guitar,S2 PSR-E383 Data List A0,unknown,deny
+086,86,panel,0,112,31,30,0,Distortion Guitar,S2 PSR-E383 Data List A0,unknown,deny
+087,87,panel,0,127,31,30,0,Wah Distortion Guitar,S2 PSR-E383 Data List A0,unknown,deny
+088,88,panel,8,96,18,17,3,S.Art Lite Slap Bass,S2 PSR-E383 Data List A0,unknown,deny
+089,89,panel,0,116,34,33,0,Dynamic Electric Bass,S2 PSR-E383 Data List A0,unknown,deny
+090,90,panel,0,112,34,33,0,Finger Bass,S2 PSR-E383 Data List A0,unknown,deny
+091,91,panel,0,112,33,32,0,Acoustic Bass,S2 PSR-E383 Data List A0,unknown,deny
+092,92,panel,0,112,35,34,0,Pick Bass,S2 PSR-E383 Data List A0,unknown,deny
+093,93,panel,0,112,36,35,0,Fretless Bass,S2 PSR-E383 Data List A0,unknown,deny
+094,94,panel,0,112,37,36,0,Slap Bass,S2 PSR-E383 Data List A0,unknown,deny
+095,95,panel,0,118,40,39,0,DX100 Bass,S2 PSR-E383 Data List A0,unknown,deny
+096,96,panel,0,121,40,39,0,Funk Bass,S2 PSR-E383 Data List A0,unknown,deny
+097,97,panel,0,112,39,38,0,Synth Bass,S2 PSR-E383 Data List A0,unknown,deny
+098,98,panel,0,113,39,38,0,Hi-Q Bass,S2 PSR-E383 Data List A0,unknown,deny
+099,99,panel,0,113,40,39,0,Dance Bass,S2 PSR-E383 Data List A0,unknown,deny
+100,100,panel,8,96,50,49,3,S.Art Lite Strings,S2 PSR-E383 Data List A0,unknown,deny
+101,101,panel,0,117,50,49,0,Live! Strings,S2 PSR-E383 Data List A0,unknown,deny
+102,102,panel,104,23,49,48,0,Studio Strings,S2 PSR-E383 Data List A0,unknown,deny
+103,103,panel,0,112,49,48,0,Strings,S2 PSR-E383 Data List A0,unknown,deny
+104,104,panel,0,112,50,49,0,Chamber Strings,S2 PSR-E383 Data List A0,unknown,deny
+105,105,panel,0,115,50,49,0,Marcato Strings,S2 PSR-E383 Data List A0,unknown,deny
+106,106,panel,0,113,50,49,0,Slow Strings,S2 PSR-E383 Data List A0,unknown,deny
+107,107,panel,0,112,45,44,0,Tremolo Strings,S2 PSR-E383 Data List A0,unknown,deny
+108,108,panel,0,115,50,49,1,Octave Strings,S2 PSR-E383 Data List A0,unknown,deny
+109,109,panel,0,112,49,48,1,Orchestra Section,S2 PSR-E383 Data List A0,unknown,deny
+110,110,panel,0,112,41,40,1,Strings Session,S2 PSR-E383 Data List A0,unknown,deny
+111,111,panel,0,112,49,48,1,Orchestra Tutti,S2 PSR-E383 Data List A0,unknown,deny
+112,112,panel,0,112,51,50,0,Synth Strings,S2 PSR-E383 Data List A0,unknown,deny
+113,113,panel,0,112,46,45,0,Pizzicato Strings,S2 PSR-E383 Data List A0,unknown,deny
+114,114,panel,0,116,46,45,0,Orchestra Pizzicato Strings,S2 PSR-E383 Data List A0,unknown,deny
+115,115,panel,0,116,46,45,1,Octave Pizzicato Strings,S2 PSR-E383 Data List A0,unknown,deny
+116,116,panel,0,113,41,40,0,Sweet! Violin,S2 PSR-E383 Data List A0,unknown,deny
+117,117,panel,0,112,41,40,0,Violin,S2 PSR-E383 Data List A0,unknown,deny
+118,118,panel,0,112,43,42,0,Cello,S2 PSR-E383 Data List A0,unknown,deny
+119,119,panel,0,112,44,43,0,Contrabass,S2 PSR-E383 Data List A0,unknown,deny
+120,120,panel,0,112,47,46,0,Harp,S2 PSR-E383 Data List A0,unknown,deny
+121,121,panel,0,112,47,46,1,Octave Harp,S2 PSR-E383 Data List A0,unknown,deny
+122,122,panel,0,112,56,55,0,Orchestra Hit,S2 PSR-E383 Data List A0,unknown,deny
+123,123,panel,0,112,56,55,1,Orchestra Hit & Timpani,S2 PSR-E383 Data List A0,unknown,deny
+124,124,panel,8,96,55,54,3,S.Art Lite Gospel Choir,S2 PSR-E383 Data List A0,unknown,deny
+125,125,panel,0,112,53,52,0,Choir,S2 PSR-E383 Data List A0,unknown,deny
+126,126,panel,104,12,54,53,0,Gospel Hmm,S2 PSR-E383 Data List A0,unknown,deny
+127,127,panel,104,13,54,53,0,Gospel Wow,S2 PSR-E383 Data List A0,unknown,deny
+128,128,panel,0,113,53,52,0,Vocal Ensemble,S2 PSR-E383 Data List A0,unknown,deny
+129,129,panel,0,112,55,54,0,Air Choir,S2 PSR-E383 Data List A0,unknown,deny
+130,130,panel,0,112,54,53,0,Vox Humana,S2 PSR-E383 Data List A0,unknown,deny
+131,131,panel,0,112,53,52,1,Octave Choir,S2 PSR-E383 Data List A0,unknown,deny
+132,132,panel,8,96,57,56,3,S.Art Lite Brass Section,S2 PSR-E383 Data List A0,unknown,deny
+133,133,panel,0,117,63,62,0,Live! Brass,S2 PSR-E383 Data List A0,unknown,deny
+134,134,panel,0,112,62,61,0,Brass Section,S2 PSR-E383 Data List A0,unknown,deny
+135,135,panel,0,113,62,61,0,Big Band Brass,S2 PSR-E383 Data List A0,unknown,deny
+136,136,panel,0,116,62,61,0,Octave Brass,S2 PSR-E383 Data List A0,unknown,deny
+137,137,panel,0,113,62,61,1,Ballroom Brass,S2 PSR-E383 Data List A0,unknown,deny
+138,138,panel,0,113,62,61,1,Jazz Brass Section,S2 PSR-E383 Data List A0,unknown,deny
+139,139,panel,0,113,62,61,1,Jazz Section,S2 PSR-E383 Data List A0,unknown,deny
+140,140,panel,0,113,63,62,0,80s Brass,S2 PSR-E383 Data List A0,unknown,deny
+141,141,panel,0,113,63,62,1,Fat Synth Brass,S2 PSR-E383 Data List A0,unknown,deny
+142,142,panel,0,119,62,61,0,Mellow Horns,S2 PSR-E383 Data List A0,unknown,deny
+143,143,panel,0,115,63,62,0,Funky Brass,S2 PSR-E383 Data List A0,unknown,deny
+144,144,panel,0,114,63,62,0,Techno Brass,S2 PSR-E383 Data List A0,unknown,deny
+145,145,panel,0,112,63,62,0,Synth Brass,S2 PSR-E383 Data List A0,unknown,deny
+146,146,panel,0,112,62,61,1,Brass Tutti,S2 PSR-E383 Data List A0,unknown,deny
+147,147,panel,0,112,61,60,1,Octave French Horns,S2 PSR-E383 Data List A0,unknown,deny
+148,148,panel,0,115,57,56,0,Sweet! Trumpet,S2 PSR-E383 Data List A0,unknown,deny
+149,149,panel,0,117,58,57,0,Sweet! Trombone,S2 PSR-E383 Data List A0,unknown,deny
+150,150,panel,0,112,57,56,0,Trumpet,S2 PSR-E383 Data List A0,unknown,deny
+151,151,panel,0,127,57,56,0,Distortion Trumpet,S2 PSR-E383 Data List A0,unknown,deny
+152,152,panel,0,112,58,57,0,Trombone,S2 PSR-E383 Data List A0,unknown,deny
+153,153,panel,0,113,58,57,0,Trombone Section,S2 PSR-E383 Data List A0,unknown,deny
+154,154,panel,0,112,57,56,1,Trumpet & Trombone,S2 PSR-E383 Data List A0,unknown,deny
+155,155,panel,0,112,60,59,0,Muted Trumpet,S2 PSR-E383 Data List A0,unknown,deny
+156,156,panel,0,112,61,60,0,French Horn,S2 PSR-E383 Data List A0,unknown,deny
+157,157,panel,0,112,59,58,0,Tuba,S2 PSR-E383 Data List A0,unknown,deny
+158,158,panel,8,96,83,82,3,S.Art Lite Tenor Sax,S2 PSR-E383 Data List A0,unknown,deny
+159,159,panel,0,122,67,66,0,Sax Section,S2 PSR-E383 Data List A0,unknown,deny
+160,160,panel,0,117,67,66,0,Sweet! Tenor Sax,S2 PSR-E383 Data List A0,unknown,deny
+161,161,panel,0,113,65,64,0,Sweet! Soprano Sax,S2 PSR-E383 Data List A0,unknown,deny
+162,162,panel,0,112,67,66,0,Tenor Sax,S2 PSR-E383 Data List A0,unknown,deny
+163,163,panel,0,112,66,65,0,Alto Sax,S2 PSR-E383 Data List A0,unknown,deny
+164,164,panel,0,112,65,64,0,Soprano Sax,S2 PSR-E383 Data List A0,unknown,deny
+165,165,panel,0,112,68,67,0,Baritone Sax,S2 PSR-E383 Data List A0,unknown,deny
+166,166,panel,0,114,67,66,0,Breathy Tenor Sax,S2 PSR-E383 Data List A0,unknown,deny
+167,167,panel,0,116,66,65,0,Small Sax Section,S2 PSR-E383 Data List A0,unknown,deny
+168,168,panel,0,116,66,65,1,Ballroom Sax Ensemble,S2 PSR-E383 Data List A0,unknown,deny
+169,169,panel,0,112,72,71,0,Clarinet,S2 PSR-E383 Data List A0,unknown,deny
+170,170,panel,0,112,69,68,0,Oboe,S2 PSR-E383 Data List A0,unknown,deny
+171,171,panel,0,112,70,69,0,English Horn,S2 PSR-E383 Data List A0,unknown,deny
+172,172,panel,0,112,71,70,0,Bassoon,S2 PSR-E383 Data List A0,unknown,deny
+173,173,panel,0,116,72,71,0,Woodwind Ensemble,S2 PSR-E383 Data List A0,unknown,deny
+174,174,panel,8,96,74,73,3,S.Art Lite Flute,S2 PSR-E383 Data List A0,unknown,deny
+175,175,panel,0,114,74,73,0,Sweet! Flute,S2 PSR-E383 Data List A0,unknown,deny
+176,176,panel,0,115,74,73,0,Sweet! Classical Flute,S2 PSR-E383 Data List A0,unknown,deny
+177,177,panel,0,113,76,75,0,Sweet! Pan Flute,S2 PSR-E383 Data List A0,unknown,deny
+178,178,panel,0,112,74,73,0,Flute,S2 PSR-E383 Data List A0,unknown,deny
+179,179,panel,0,112,74,73,1,Flute & Clarinet,S2 PSR-E383 Data List A0,unknown,deny
+180,180,panel,0,112,73,72,0,Piccolo,S2 PSR-E383 Data List A0,unknown,deny
+181,181,panel,0,112,76,75,0,Pan Flute,S2 PSR-E383 Data List A0,unknown,deny
+182,182,panel,0,112,75,74,0,Recorder,S2 PSR-E383 Data List A0,unknown,deny
+183,183,panel,0,112,80,79,0,Ocarina,S2 PSR-E383 Data List A0,unknown,deny
+184,184,panel,0,112,106,105,0,Banjo,S2 PSR-E383 Data List A0,unknown,deny
+185,185,panel,0,0,111,110,0,Fiddle,S2 PSR-E383 Data List A0,unknown,deny
+186,186,panel,0,124,57,56,0,Trompeta Banda,S2 PSR-E383 Data List A0,unknown,deny
+187,187,panel,0,119,58,57,0,Trombon Banda,S2 PSR-E383 Data List A0,unknown,deny
+188,188,panel,0,0,110,109,0,Bagpipe,S2 PSR-E383 Data List A0,unknown,deny
+189,189,panel,0,0,16,15,0,Dulcimer 1,S2 PSR-E383 Data List A0,unknown,deny
+190,190,panel,0,35,16,15,0,Dulcimer 2,S2 PSR-E383 Data List A0,unknown,deny
+191,191,panel,0,96,16,15,0,Cimbalom,S2 PSR-E383 Data List A0,unknown,deny
+192,192,panel,0,96,105,104,0,Tambra,S2 PSR-E383 Data List A0,unknown,deny
+193,193,panel,0,121,16,15,0,Santur,S2 PSR-E383 Data List A0,unknown,deny
+194,194,panel,0,97,108,107,0,Kanoon,S2 PSR-E383 Data List A0,unknown,deny
+195,195,panel,0,98,106,105,0,Oud,S2 PSR-E383 Data List A0,unknown,deny
+196,196,panel,0,96,106,105,0,Rabab,S2 PSR-E383 Data List A0,unknown,deny
+197,197,panel,0,0,109,108,0,Kalimba,S2 PSR-E383 Data List A0,unknown,deny
+198,198,panel,0,113,21,20,0,Harmonium 1 (Single Reed),S2 PSR-E383 Data List A0,unknown,deny
+199,199,panel,0,114,21,20,0,Harmonium 2 (Double Reed),S2 PSR-E383 Data List A0,unknown,deny
+200,200,panel,0,115,21,20,0,Harmonium 3 (Triple Reed),S2 PSR-E383 Data List A0,unknown,deny
+201,201,panel,0,114,105,104,0,Tanpura,S2 PSR-E383 Data List A0,unknown,deny
+202,202,panel,0,96,112,111,0,Pungi,S2 PSR-E383 Data List A0,unknown,deny
+203,203,panel,0,117,74,73,0,Bansuri,S2 PSR-E383 Data List A0,unknown,deny
+204,204,panel,0,0,105,104,0,Sitar 1,S2 PSR-E383 Data List A0,unknown,deny
+205,205,panel,0,32,105,104,0,Detuned Sitar,S2 PSR-E383 Data List A0,unknown,deny
+206,206,panel,0,35,105,104,0,Sitar 2,S2 PSR-E383 Data List A0,unknown,deny
+207,207,panel,0,0,112,111,0,Shehnai,S2 PSR-E383 Data List A0,unknown,deny
+208,208,panel,0,97,106,105,0,Gopichant,S2 PSR-E383 Data List A0,unknown,deny
+209,209,panel,0,116,117,116,0,Tabla,S2 PSR-E383 Data List A0,unknown,deny
+210,210,panel,0,115,111,110,0,Er Hu,S2 PSR-E383 Data List A0,unknown,deny
+211,211,panel,0,118,74,73,0,Di Zi,S2 PSR-E383 Data List A0,unknown,deny
+212,212,panel,0,116,106,105,0,Pi Pa,S2 PSR-E383 Data List A0,unknown,deny
+213,213,panel,0,113,108,107,0,Gu Zheng,S2 PSR-E383 Data List A0,unknown,deny
+214,214,panel,0,40,47,46,0,Yang Qin,S2 PSR-E383 Data List A0,unknown,deny
+215,215,panel,0,120,111,110,0,Morin Khuur,S2 PSR-E383 Data List A0,unknown,deny
+216,216,panel,0,124,74,73,0,Suling,S2 PSR-E383 Data List A0,unknown,deny
+217,217,panel,0,0,107,106,0,Shamisen,S2 PSR-E383 Data List A0,unknown,deny
+218,218,panel,0,0,108,107,0,Koto,S2 PSR-E383 Data List A0,unknown,deny
+219,219,panel,0,96,108,107,0,Taisho-kin,S2 PSR-E383 Data List A0,unknown,deny
+220,220,panel,104,20,91,90,0,Gemini,S2 PSR-E383 Data List A0,unknown,deny
+221,221,panel,104,21,91,90,0,Hands Up!,S2 PSR-E383 Data List A0,unknown,deny
+222,222,panel,104,0,90,89,0,VP Soft,S2 PSR-E383 Data List A0,unknown,deny
+223,223,panel,104,2,90,89,0,Dark Fat Saw,S2 PSR-E383 Data List A0,unknown,deny
+224,224,panel,0,112,81,80,0,Square Lead,S2 PSR-E383 Data List A0,unknown,deny
+225,225,panel,0,112,82,81,0,Sawtooth Lead,S2 PSR-E383 Data List A0,unknown,deny
+226,226,panel,0,108,82,81,0,RS Tech Saw,S2 PSR-E383 Data List A0,unknown,deny
+227,227,panel,0,112,88,87,0,Under Heim,S2 PSR-E383 Data List A0,unknown,deny
+228,228,panel,0,112,85,84,0,Portatone,S2 PSR-E383 Data List A0,unknown,deny
+229,229,panel,0,115,88,87,1,Itende Synth,S2 PSR-E383 Data List A0,unknown,deny
+230,230,panel,0,115,82,81,0,Analogon,S2 PSR-E383 Data List A0,unknown,deny
+231,231,panel,0,119,82,81,0,Fargo,S2 PSR-E383 Data List A0,unknown,deny
+232,232,panel,0,112,86,85,0,Voice Lead,S2 PSR-E383 Data List A0,unknown,deny
+233,233,panel,0,121,82,81,0,Funky Lead,S2 PSR-E383 Data List A0,unknown,deny
+234,234,panel,0,112,88,87,1,Octave Lead,S2 PSR-E383 Data List A0,unknown,deny
+235,235,panel,0,0,87,86,1,Super 5th Lead,S2 PSR-E383 Data List A0,unknown,deny
+236,236,panel,0,118,89,88,0,Sweet Heaven,S2 PSR-E383 Data List A0,unknown,deny
+237,237,panel,0,121,89,88,0,Dream Heaven,S2 PSR-E383 Data List A0,unknown,deny
+238,238,panel,0,113,89,88,0,Symbiont,S2 PSR-E383 Data List A0,unknown,deny
+239,239,panel,0,112,99,98,0,Stardust,S2 PSR-E383 Data List A0,unknown,deny
+240,240,panel,0,112,101,100,0,Brightness,S2 PSR-E383 Data List A0,unknown,deny
+241,241,panel,0,112,92,91,0,Xenon Pad,S2 PSR-E383 Data List A0,unknown,deny
+242,242,panel,0,112,95,94,0,Equinox,S2 PSR-E383 Data List A0,unknown,deny
+243,243,panel,0,112,89,88,0,Fantasia,S2 PSR-E383 Data List A0,unknown,deny
+244,244,panel,0,113,90,89,0,Dark Moon,S2 PSR-E383 Data List A0,unknown,deny
+245,245,panel,0,113,101,100,0,Bell Pad,S2 PSR-E383 Data List A0,unknown,deny
+246,246,panel,0,126,90,89,0,RS Analog Pad,S2 PSR-E383 Data List A0,unknown,deny
+247,247,panel,0,116,91,90,0,RS Short Resonance,S2 PSR-E383 Data List A0,unknown,deny
+248,248,panel,0,120,123,122,0,Noise,S2 PSR-E383 Data List A0,unknown,deny
+249,249,panel,0,112,12,11,0,Vibraphone,S2 PSR-E383 Data List A0,unknown,deny
+250,250,panel,0,113,12,11,0,Jazz Vibes,S2 PSR-E383 Data List A0,unknown,deny
+251,251,panel,0,112,13,12,0,Marimba,S2 PSR-E383 Data List A0,unknown,deny
+252,252,panel,0,112,14,13,0,Xylophone,S2 PSR-E383 Data List A0,unknown,deny
+253,253,panel,0,112,115,114,0,Steel Drums,S2 PSR-E383 Data List A0,unknown,deny
+254,254,panel,0,112,9,8,0,Celesta,S2 PSR-E383 Data List A0,unknown,deny
+255,255,panel,0,112,11,10,0,Music Box,S2 PSR-E383 Data List A0,unknown,deny
+256,256,panel,0,112,15,14,0,Tubular Bells,S2 PSR-E383 Data List A0,unknown,deny
+257,257,panel,0,112,48,47,0,Timpani,S2 PSR-E383 Data List A0,unknown,deny
+258,258,kit,127,0,92,91,0,Real Drum Kit,S2 PSR-E383 Data List A0,unknown,deny
+259,259,kit,127,0,88,87,0,Power Kit,S2 PSR-E383 Data List A0,unknown,deny
+260,260,kit,127,0,1,0,0,Standard Kit 1,S2 PSR-E383 Data List A0,unknown,deny
+261,261,kit,127,0,2,1,0,Standard Kit 2,S2 PSR-E383 Data List A0,unknown,deny
+262,262,kit,127,0,9,8,0,Room Kit,S2 PSR-E383 Data List A0,unknown,deny
+263,263,kit,127,0,17,16,0,Rock Kit,S2 PSR-E383 Data List A0,unknown,deny
+264,264,kit,127,0,25,24,0,Electronic Kit,S2 PSR-E383 Data List A0,unknown,deny
+265,265,kit,127,0,65,64,0,House Kit,S2 PSR-E383 Data List A0,unknown,deny
+266,266,kit,127,0,26,25,0,Analog Kit,S2 PSR-E383 Data List A0,unknown,deny
+267,267,kit,127,0,113,112,0,Dance Kit,S2 PSR-E383 Data List A0,unknown,deny
+268,268,kit,127,0,33,32,0,Jazz Kit,S2 PSR-E383 Data List A0,unknown,deny
+269,269,kit,127,0,41,40,0,Brush Kit,S2 PSR-E383 Data List A0,unknown,deny
+270,270,kit,127,0,49,48,0,Symphony Kit,S2 PSR-E383 Data List A0,unknown,deny
+271,271,kit,126,0,128,127,0,Chinese Kit,S2 PSR-E383 Data List A0,unknown,deny
+272,272,kit,126,0,55,54,0,Indonesian Kit 1,S2 PSR-E383 Data List A0,unknown,deny
+273,273,kit,126,0,56,55,0,Indonesian Kit 2,S2 PSR-E383 Data List A0,unknown,deny
+274,274,kit,126,0,57,56,0,Indonesian Kit 3,S2 PSR-E383 Data List A0,unknown,deny
+275,275,kit,126,0,40,39,0,Indian Kit 1,S2 PSR-E383 Data List A0,unknown,deny
+276,276,kit,126,0,115,114,0,Indian Kit 2,S2 PSR-E383 Data List A0,unknown,deny
+277,277,kit,126,0,37,36,0,Arabic Kit,S2 PSR-E383 Data List A0,unknown,deny
+278,278,kit,126,0,52,51,0,African Big Kit,S2 PSR-E383 Data List A0,unknown,deny
+279,279,kit,126,0,41,40,0,Cuban Kit,S2 PSR-E383 Data List A0,unknown,deny
+280,280,kit,126,0,1,0,0,SFX Kit 1,S2 PSR-E383 Data List A0,unknown,deny
+281,281,kit,126,0,2,1,0,SFX Kit 2,S2 PSR-E383 Data List A0,unknown,deny
+282,282,kit,126,0,113,112,0,Sound Effect Kit,S2 PSR-E383 Data List A0,unknown,deny
+283,283,panel,0,113,116,115,0,Hand Clap,S2 PSR-E383 Data List A0,unknown,deny
+284,284,arpeggio,0,112,49,48,2,Concerto,S2 PSR-E383 Data List A0,unknown,deny
+285,285,arpeggio,0,112,2,1,2,Latin Rock,S2 PSR-E383 Data List A0,unknown,deny
+286,286,arpeggio,0,112,62,61,2,Brass Section,S2 PSR-E383 Data List A0,unknown,deny
+287,287,arpeggio,0,112,1,0,2,Piano Ballad,S2 PSR-E383 Data List A0,unknown,deny
+288,288,arpeggio,0,96,82,81,2,Synth Sequence,S2 PSR-E383 Data List A0,unknown,deny
+289,289,arpeggio,0,117,28,27,2,Guitarist,S2 PSR-E383 Data List A0,unknown,deny
+290,290,arpeggio,0,112,26,25,2,Pickin',S2 PSR-E383 Data List A0,unknown,deny
+291,291,arpeggio,0,112,25,24,2,Spanish,S2 PSR-E383 Data List A0,unknown,deny
+292,292,arpeggio,0,112,8,7,2,Funky Clavi,S2 PSR-E383 Data List A0,unknown,deny
+293,293,arpeggio,0,112,47,46,2,Harpeggio,S2 PSR-E383 Data List A0,unknown,deny
+294,294,arpeggio,0,112,1,0,2,Finger Bass Left,S2 PSR-E383 Data List A0,unknown,deny
+295,295,arpeggio,0,112,1,0,2,Combo Jazz Left,S2 PSR-E383 Data List A0,unknown,deny
+296,296,arpeggio,0,112,1,0,2,Paul's Bass Left,S2 PSR-E383 Data List A0,unknown,deny
+297,297,arpeggio,0,112,1,0,2,Trance Bass Left,S2 PSR-E383 Data List A0,unknown,deny
+298,298,arpeggio,0,112,1,0,2,Acid Bass Left,S2 PSR-E383 Data List A0,unknown,deny
+299,299,arpeggio,0,112,1,0,2,Piano Ballad Left,S2 PSR-E383 Data List A0,unknown,deny
+300,300,arpeggio,0,112,2,1,2,Salsa Piano Left,S2 PSR-E383 Data List A0,unknown,deny
+301,301,arpeggio,0,112,1,0,2,Piano Arpeggio Left,S2 PSR-E383 Data List A0,unknown,deny
+302,302,arpeggio,0,112,1,0,2,Guitar Arpeggio Left,S2 PSR-E383 Data List A0,unknown,deny
+303,303,arpeggio,0,112,1,0,2,Strum Left,S2 PSR-E383 Data List A0,unknown,deny
+304,304,xglite,0,0,1,0,0,Grand Piano,S2 PSR-E383 Data List A0,unknown,deny
+305,305,xglite,0,1,1,0,0,Grand Piano KSP,S2 PSR-E383 Data List A0,unknown,deny
+306,306,xglite,0,40,1,0,0,Piano Strings,S2 PSR-E383 Data List A0,unknown,deny
+307,307,xglite,0,41,1,0,0,Dream,S2 PSR-E383 Data List A0,unknown,deny
+308,308,xglite,0,0,2,1,0,Bright Piano,S2 PSR-E383 Data List A0,unknown,deny
+309,309,xglite,0,1,2,1,0,Bright Piano KSP,S2 PSR-E383 Data List A0,unknown,deny
+310,310,xglite,0,0,3,2,0,Electric Grand Piano,S2 PSR-E383 Data List A0,unknown,deny
+311,311,xglite,0,1,3,2,0,Electric Grand Piano KSP,S2 PSR-E383 Data List A0,unknown,deny
+312,312,xglite,0,32,3,2,0,Detuned CP80,S2 PSR-E383 Data List A0,unknown,deny
+313,313,xglite,0,0,4,3,0,Honky Tonk Piano,S2 PSR-E383 Data List A0,unknown,deny
+314,314,xglite,0,1,4,3,0,Honky Tonk Piano KSP,S2 PSR-E383 Data List A0,unknown,deny
+315,315,xglite,0,0,5,4,0,Electric Piano1,S2 PSR-E383 Data List A0,unknown,deny
+316,316,xglite,0,1,5,4,0,Electric Piano1 KSP,S2 PSR-E383 Data List A0,unknown,deny
+317,317,xglite,0,32,5,4,0,Chorus Electric Piano 1,S2 PSR-E383 Data List A0,unknown,deny
+318,318,xglite,0,0,6,5,0,Electric Piano 2,S2 PSR-E383 Data List A0,unknown,deny
+319,319,xglite,0,1,6,5,0,Electric Piano 2 KSP,S2 PSR-E383 Data List A0,unknown,deny
+320,320,xglite,0,32,6,5,0,Chorus Electric Piano 2,S2 PSR-E383 Data List A0,unknown,deny
+321,321,xglite,0,41,6,5,0,DX + Analog Electric Piano,S2 PSR-E383 Data List A0,unknown,deny
+322,322,xglite,0,0,7,6,0,Harpsichord 1,S2 PSR-E383 Data List A0,unknown,deny
+323,323,xglite,0,1,7,6,0,Harpsichord KSP,S2 PSR-E383 Data List A0,unknown,deny
+324,324,xglite,0,35,7,6,0,Harpsichord 2,S2 PSR-E383 Data List A0,unknown,deny
+325,325,xglite,0,0,8,7,0,Clavi,S2 PSR-E383 Data List A0,unknown,deny
+326,326,xglite,0,1,8,7,0,Clavi KSP,S2 PSR-E383 Data List A0,unknown,deny
+327,327,xglite,0,0,9,8,0,Celesta,S2 PSR-E383 Data List A0,unknown,deny
+328,328,xglite,0,0,10,9,0,Glockenspiel,S2 PSR-E383 Data List A0,unknown,deny
+329,329,xglite,0,0,11,10,0,Music Box 1,S2 PSR-E383 Data List A0,unknown,deny
+330,330,xglite,0,64,11,10,0,Music Box 2,S2 PSR-E383 Data List A0,unknown,deny
+331,331,xglite,0,0,12,11,0,Vibraphone,S2 PSR-E383 Data List A0,unknown,deny
+332,332,xglite,0,1,12,11,0,Vibraphone KSP,S2 PSR-E383 Data List A0,unknown,deny
+333,333,xglite,0,0,13,12,0,Marimba,S2 PSR-E383 Data List A0,unknown,deny
+334,334,xglite,0,1,13,12,0,Marimba KSP,S2 PSR-E383 Data List A0,unknown,deny
+335,335,xglite,0,64,13,12,0,Sine Marimba,S2 PSR-E383 Data List A0,unknown,deny
+336,336,xglite,0,97,13,12,0,Balimba,S2 PSR-E383 Data List A0,unknown,deny
+337,337,xglite,0,98,13,12,0,Log Drums,S2 PSR-E383 Data List A0,unknown,deny
+338,338,xglite,0,0,14,13,0,Xylophone,S2 PSR-E383 Data List A0,unknown,deny
+339,339,xglite,0,0,15,14,0,Tubular Bells,S2 PSR-E383 Data List A0,unknown,deny
+340,340,xglite,0,96,15,14,0,Church Bells,S2 PSR-E383 Data List A0,unknown,deny
+341,341,xglite,0,97,15,14,0,Carillon,S2 PSR-E383 Data List A0,unknown,deny
+342,342,xglite,0,0,17,16,0,Drawbar Organ 1,S2 PSR-E383 Data List A0,unknown,deny
+343,343,xglite,0,32,17,16,0,Detuned Drawbar Organ,S2 PSR-E383 Data List A0,unknown,deny
+344,344,xglite,0,33,17,16,0,60s Drawbar Organ 1,S2 PSR-E383 Data List A0,unknown,deny
+345,345,xglite,0,34,17,16,0,60s Drawbar Organ 2,S2 PSR-E383 Data List A0,unknown,deny
+346,346,xglite,0,35,17,16,0,70s Drawbar Organ 1,S2 PSR-E383 Data List A0,unknown,deny
+347,347,xglite,0,37,17,16,0,60s Drawbar Organ 3,S2 PSR-E383 Data List A0,unknown,deny
+348,348,xglite,0,40,17,16,0,16' + 2'2/3 Organ,S2 PSR-E383 Data List A0,unknown,deny
+349,349,xglite,0,64,17,16,0,Organ Bass,S2 PSR-E383 Data List A0,unknown,deny
+350,350,xglite,0,65,17,16,0,70s Drawbar Organ 2,S2 PSR-E383 Data List A0,unknown,deny
+351,351,xglite,0,66,17,16,0,Cheezy Organ,S2 PSR-E383 Data List A0,unknown,deny
+352,352,xglite,0,67,17,16,0,Drawbar Organ 2,S2 PSR-E383 Data List A0,unknown,deny
+353,353,xglite,0,0,18,17,0,Percussive Organ 1,S2 PSR-E383 Data List A0,unknown,deny
+354,354,xglite,0,24,18,17,0,70s Percussive Organ,S2 PSR-E383 Data List A0,unknown,deny
+355,355,xglite,0,32,18,17,0,Detuned Percussive Organ,S2 PSR-E383 Data List A0,unknown,deny
+356,356,xglite,0,33,18,17,0,Light Organ,S2 PSR-E383 Data List A0,unknown,deny
+357,357,xglite,0,37,18,17,0,Percussive Organ 2,S2 PSR-E383 Data List A0,unknown,deny
+358,358,xglite,0,0,19,18,0,Rock Organ,S2 PSR-E383 Data List A0,unknown,deny
+359,359,xglite,0,64,19,18,0,Rotary Organ,S2 PSR-E383 Data List A0,unknown,deny
+360,360,xglite,0,65,19,18,0,Slow Rotary Organ,S2 PSR-E383 Data List A0,unknown,deny
+361,361,xglite,0,66,19,18,0,Fast Rotary Organ,S2 PSR-E383 Data List A0,unknown,deny
+362,362,xglite,0,0,20,19,0,Church Organ 1,S2 PSR-E383 Data List A0,unknown,deny
+363,363,xglite,0,32,20,19,0,Church Organ 3,S2 PSR-E383 Data List A0,unknown,deny
+364,364,xglite,0,35,20,19,0,Church Organ 2,S2 PSR-E383 Data List A0,unknown,deny
+365,365,xglite,0,40,20,19,0,Notre Dame,S2 PSR-E383 Data List A0,unknown,deny
+366,366,xglite,0,64,20,19,0,Organ Flute,S2 PSR-E383 Data List A0,unknown,deny
+367,367,xglite,0,65,20,19,0,Tremolo Organ Flute,S2 PSR-E383 Data List A0,unknown,deny
+368,368,xglite,0,0,21,20,0,Reed Organ,S2 PSR-E383 Data List A0,unknown,deny
+369,369,xglite,0,40,21,20,0,Puff Organ,S2 PSR-E383 Data List A0,unknown,deny
+370,370,xglite,0,0,22,21,0,Accordion,S2 PSR-E383 Data List A0,unknown,deny
+371,371,xglite,0,0,23,22,0,Harmonica 1,S2 PSR-E383 Data List A0,unknown,deny
+372,372,xglite,0,32,23,22,0,Harmonica 2,S2 PSR-E383 Data List A0,unknown,deny
+373,373,xglite,0,0,24,23,0,Tango Accordion 1,S2 PSR-E383 Data List A0,unknown,deny
+374,374,xglite,0,64,24,23,0,Tango Accordion 2,S2 PSR-E383 Data List A0,unknown,deny
+375,375,xglite,0,0,25,24,0,Nylon Guitar 1,S2 PSR-E383 Data List A0,unknown,deny
+376,376,xglite,0,25,25,24,0,Nylon Guitar 3,S2 PSR-E383 Data List A0,unknown,deny
+377,377,xglite,0,43,25,24,0,Velocity Guitar Harmonics,S2 PSR-E383 Data List A0,unknown,deny
+378,378,xglite,0,96,25,24,0,Ukulele,S2 PSR-E383 Data List A0,unknown,deny
+379,379,xglite,0,0,26,25,0,Steel Guitar,S2 PSR-E383 Data List A0,unknown,deny
+380,380,xglite,0,35,26,25,0,12Strings Guitar,S2 PSR-E383 Data List A0,unknown,deny
+381,381,xglite,0,40,26,25,0,Nylon & Steel Guitar,S2 PSR-E383 Data List A0,unknown,deny
+382,382,xglite,0,41,26,25,0,Steel Guitar with Body Sound,S2 PSR-E383 Data List A0,unknown,deny
+383,383,xglite,0,96,26,25,0,Mandolin,S2 PSR-E383 Data List A0,unknown,deny
+384,384,xglite,0,0,27,26,0,Jazz Guitar,S2 PSR-E383 Data List A0,unknown,deny
+385,385,xglite,0,32,27,26,0,Jazz Amp,S2 PSR-E383 Data List A0,unknown,deny
+386,386,xglite,0,0,28,27,0,Clean Guitar,S2 PSR-E383 Data List A0,unknown,deny
+387,387,xglite,0,32,28,27,0,Chorus Guitar,S2 PSR-E383 Data List A0,unknown,deny
+388,388,xglite,0,0,29,28,0,Muted Guitar,S2 PSR-E383 Data List A0,unknown,deny
+389,389,xglite,0,40,29,28,0,Funk Guitar,S2 PSR-E383 Data List A0,unknown,deny
+390,390,xglite,0,41,29,28,0,Muted Steel Guitar,S2 PSR-E383 Data List A0,unknown,deny
+391,391,xglite,0,45,29,28,0,Jazz Man,S2 PSR-E383 Data List A0,unknown,deny
+392,392,xglite,0,0,30,29,0,Overdriven Guitar,S2 PSR-E383 Data List A0,unknown,deny
+393,393,xglite,0,43,30,29,0,Guitar Pinch,S2 PSR-E383 Data List A0,unknown,deny
+394,394,xglite,0,0,31,30,0,Distortion Guitar,S2 PSR-E383 Data List A0,unknown,deny
+395,395,xglite,0,40,31,30,0,Feedback Guitar 1,S2 PSR-E383 Data List A0,unknown,deny
+396,396,xglite,0,41,31,30,0,Feedback Guitar 2,S2 PSR-E383 Data List A0,unknown,deny
+397,397,xglite,0,0,32,31,0,Guitar Harmonics 1,S2 PSR-E383 Data List A0,unknown,deny
+398,398,xglite,0,65,32,31,0,Guitar Feedback,S2 PSR-E383 Data List A0,unknown,deny
+399,399,xglite,0,66,32,31,0,Guitar Harmonics 2,S2 PSR-E383 Data List A0,unknown,deny
+400,400,xglite,0,0,33,32,0,Acoustic Bass,S2 PSR-E383 Data List A0,unknown,deny
+401,401,xglite,0,40,33,32,0,Jazz Rhythm,S2 PSR-E383 Data List A0,unknown,deny
+402,402,xglite,0,45,33,32,0,Velocity Crossfade Upright Bass,S2 PSR-E383 Data List A0,unknown,deny
+403,403,xglite,0,0,34,33,0,Finger Bass 1,S2 PSR-E383 Data List A0,unknown,deny
+404,404,xglite,0,18,34,33,0,Finger Bass Dark,S2 PSR-E383 Data List A0,unknown,deny
+405,405,xglite,0,40,34,33,0,Bass & Distorted Electric Guitar,S2 PSR-E383 Data List A0,unknown,deny
+406,406,xglite,0,43,34,33,0,Finger Slap Bass,S2 PSR-E383 Data List A0,unknown,deny
+407,407,xglite,0,45,34,33,0,Finger Bass 2,S2 PSR-E383 Data List A0,unknown,deny
+408,408,xglite,0,65,34,33,0,Modulated Bass,S2 PSR-E383 Data List A0,unknown,deny
+409,409,xglite,0,0,35,34,0,Pick Bass,S2 PSR-E383 Data List A0,unknown,deny
+410,410,xglite,0,28,35,34,0,Muted Pick Bass,S2 PSR-E383 Data List A0,unknown,deny
+411,411,xglite,0,0,36,35,0,Fretless Bass 1,S2 PSR-E383 Data List A0,unknown,deny
+412,412,xglite,0,32,36,35,0,Fretless Bass 2,S2 PSR-E383 Data List A0,unknown,deny
+413,413,xglite,0,33,36,35,0,Fretless Bass 3,S2 PSR-E383 Data List A0,unknown,deny
+414,414,xglite,0,34,36,35,0,Fretless Bass 4,S2 PSR-E383 Data List A0,unknown,deny
+415,415,xglite,0,0,37,36,0,Slap Bass 1,S2 PSR-E383 Data List A0,unknown,deny
+416,416,xglite,0,32,37,36,0,Punch Thumb Bass,S2 PSR-E383 Data List A0,unknown,deny
+417,417,xglite,0,0,38,37,0,Slap Bass 2,S2 PSR-E383 Data List A0,unknown,deny
+418,418,xglite,0,43,38,37,0,Velocity Switch Slap,S2 PSR-E383 Data List A0,unknown,deny
+419,419,xglite,0,0,39,38,0,Synth Bass 1,S2 PSR-E383 Data List A0,unknown,deny
+420,420,xglite,0,40,39,38,0,Techno Synth Bass,S2 PSR-E383 Data List A0,unknown,deny
+421,421,xglite,0,0,40,39,0,Synth Bass 2,S2 PSR-E383 Data List A0,unknown,deny
+422,422,xglite,0,6,40,39,0,Mellow Synth Bass,S2 PSR-E383 Data List A0,unknown,deny
+423,423,xglite,0,12,40,39,0,Sequenced Bass,S2 PSR-E383 Data List A0,unknown,deny
+424,424,xglite,0,18,40,39,0,Click Synth Bass,S2 PSR-E383 Data List A0,unknown,deny
+425,425,xglite,0,19,40,39,0,Synth Bass 2 Dark,S2 PSR-E383 Data List A0,unknown,deny
+426,426,xglite,0,40,40,39,0,Modular Synth Bass,S2 PSR-E383 Data List A0,unknown,deny
+427,427,xglite,0,41,40,39,0,DX Bass,S2 PSR-E383 Data List A0,unknown,deny
+428,428,xglite,0,0,41,40,0,Violin,S2 PSR-E383 Data List A0,unknown,deny
+429,429,xglite,0,8,41,40,0,Slow Violin,S2 PSR-E383 Data List A0,unknown,deny
+430,430,xglite,0,0,42,41,0,Viola,S2 PSR-E383 Data List A0,unknown,deny
+431,431,xglite,0,0,43,42,0,Cello,S2 PSR-E383 Data List A0,unknown,deny
+432,432,xglite,0,0,44,43,0,Contrabass,S2 PSR-E383 Data List A0,unknown,deny
+433,433,xglite,0,0,45,44,0,Tremolo Strings,S2 PSR-E383 Data List A0,unknown,deny
+434,434,xglite,0,8,45,44,0,Slow Tremolo Strings,S2 PSR-E383 Data List A0,unknown,deny
+435,435,xglite,0,40,45,44,0,Suspense Strings,S2 PSR-E383 Data List A0,unknown,deny
+436,436,xglite,0,0,46,45,0,Pizzicato Strings,S2 PSR-E383 Data List A0,unknown,deny
+437,437,xglite,0,0,47,46,0,Orchestral Harp,S2 PSR-E383 Data List A0,unknown,deny
+438,438,xglite,0,0,48,47,0,Timpani,S2 PSR-E383 Data List A0,unknown,deny
+439,439,xglite,0,0,49,48,0,Strings 1,S2 PSR-E383 Data List A0,unknown,deny
+440,440,xglite,0,3,49,48,0,Stereo Strings,S2 PSR-E383 Data List A0,unknown,deny
+441,441,xglite,0,8,49,48,0,Slow Strings,S2 PSR-E383 Data List A0,unknown,deny
+442,442,xglite,0,35,49,48,0,60s Strings,S2 PSR-E383 Data List A0,unknown,deny
+443,443,xglite,0,40,49,48,0,Orchestra 1,S2 PSR-E383 Data List A0,unknown,deny
+444,444,xglite,0,41,49,48,0,Orchestra 2,S2 PSR-E383 Data List A0,unknown,deny
+445,445,xglite,0,42,49,48,0,Tremolo Orchestra,S2 PSR-E383 Data List A0,unknown,deny
+446,446,xglite,0,45,49,48,0,Velocity Strings,S2 PSR-E383 Data List A0,unknown,deny
+447,447,xglite,0,0,50,49,0,Strings 2,S2 PSR-E383 Data List A0,unknown,deny
+448,448,xglite,0,3,50,49,0,Stereo Slow Strings,S2 PSR-E383 Data List A0,unknown,deny
+449,449,xglite,0,8,50,49,0,Legato Strings,S2 PSR-E383 Data List A0,unknown,deny
+450,450,xglite,0,40,50,49,0,Warm Strings,S2 PSR-E383 Data List A0,unknown,deny
+451,451,xglite,0,41,50,49,0,Kingdom,S2 PSR-E383 Data List A0,unknown,deny
+452,452,xglite,0,0,51,50,0,Synth Strings 1,S2 PSR-E383 Data List A0,unknown,deny
+453,453,xglite,0,64,51,50,0,Synth Strings 4,S2 PSR-E383 Data List A0,unknown,deny
+454,454,xglite,0,0,52,51,0,Synth Strings 2,S2 PSR-E383 Data List A0,unknown,deny
+455,455,xglite,0,0,53,52,0,Choir Aahs,S2 PSR-E383 Data List A0,unknown,deny
+456,456,xglite,0,3,53,52,0,Stereo Choir,S2 PSR-E383 Data List A0,unknown,deny
+457,457,xglite,0,32,53,52,0,Mellow Choir,S2 PSR-E383 Data List A0,unknown,deny
+458,458,xglite,0,40,53,52,0,Choir Strings,S2 PSR-E383 Data List A0,unknown,deny
+459,459,xglite,0,0,54,53,0,Voice Oohs,S2 PSR-E383 Data List A0,unknown,deny
+460,460,xglite,0,0,55,54,0,Synth Voice 1,S2 PSR-E383 Data List A0,unknown,deny
+461,461,xglite,0,40,55,54,0,Synth Voice 2,S2 PSR-E383 Data List A0,unknown,deny
+462,462,xglite,0,41,55,54,0,Choral,S2 PSR-E383 Data List A0,unknown,deny
+463,463,xglite,0,64,55,54,0,Analog Voice,S2 PSR-E383 Data List A0,unknown,deny
+464,464,xglite,0,0,56,55,0,Orchestra Hit 1,S2 PSR-E383 Data List A0,unknown,deny
+465,465,xglite,0,35,56,55,0,Orchestra Hit 2,S2 PSR-E383 Data List A0,unknown,deny
+466,466,xglite,0,64,56,55,0,Impact,S2 PSR-E383 Data List A0,unknown,deny
+467,467,xglite,0,0,57,56,0,Trumpet,S2 PSR-E383 Data List A0,unknown,deny
+468,468,xglite,0,32,57,56,0,Warm Trumpet,S2 PSR-E383 Data List A0,unknown,deny
+469,469,xglite,0,0,58,57,0,Trombone 1,S2 PSR-E383 Data List A0,unknown,deny
+470,470,xglite,0,18,58,57,0,Trombone 2,S2 PSR-E383 Data List A0,unknown,deny
+471,471,xglite,0,0,59,58,0,Tuba,S2 PSR-E383 Data List A0,unknown,deny
+472,472,xglite,0,0,60,59,0,Muted Trumpet,S2 PSR-E383 Data List A0,unknown,deny
+473,473,xglite,0,0,61,60,0,French Horn 1,S2 PSR-E383 Data List A0,unknown,deny
+474,474,xglite,0,6,61,60,0,French Horn Solo,S2 PSR-E383 Data List A0,unknown,deny
+475,475,xglite,0,32,61,60,0,French Horn 2,S2 PSR-E383 Data List A0,unknown,deny
+476,476,xglite,0,37,61,60,0,Horn Orchestra,S2 PSR-E383 Data List A0,unknown,deny
+477,477,xglite,0,0,62,61,0,Brass Section,S2 PSR-E383 Data List A0,unknown,deny
+478,478,xglite,0,35,62,61,0,Trumpet &Trombone Section,S2 PSR-E383 Data List A0,unknown,deny
+479,479,xglite,0,0,63,62,0,Synth Brass 1,S2 PSR-E383 Data List A0,unknown,deny
+480,480,xglite,0,20,63,62,0,Resonant Synth Brass,S2 PSR-E383 Data List A0,unknown,deny
+481,481,xglite,0,0,64,63,0,Synth Brass 2,S2 PSR-E383 Data List A0,unknown,deny
+482,482,xglite,0,18,64,63,0,Soft Brass,S2 PSR-E383 Data List A0,unknown,deny
+483,483,xglite,0,41,64,63,0,Choir Brass,S2 PSR-E383 Data List A0,unknown,deny
+484,484,xglite,0,0,65,64,0,Soprano Sax,S2 PSR-E383 Data List A0,unknown,deny
+485,485,xglite,0,0,66,65,0,Alto Sax,S2 PSR-E383 Data List A0,unknown,deny
+486,486,xglite,0,40,66,65,0,Sax Section,S2 PSR-E383 Data List A0,unknown,deny
+487,487,xglite,0,0,67,66,0,Tenor Sax,S2 PSR-E383 Data List A0,unknown,deny
+488,488,xglite,0,40,67,66,0,Breathy Tenor Sax,S2 PSR-E383 Data List A0,unknown,deny
+489,489,xglite,0,0,68,67,0,Baritone Sax,S2 PSR-E383 Data List A0,unknown,deny
+490,490,xglite,0,0,69,68,0,Oboe,S2 PSR-E383 Data List A0,unknown,deny
+491,491,xglite,0,0,70,69,0,English Horn,S2 PSR-E383 Data List A0,unknown,deny
+492,492,xglite,0,0,71,70,0,Bassoon,S2 PSR-E383 Data List A0,unknown,deny
+493,493,xglite,0,0,72,71,0,Clarinet,S2 PSR-E383 Data List A0,unknown,deny
+494,494,xglite,0,0,73,72,0,Piccolo,S2 PSR-E383 Data List A0,unknown,deny
+495,495,xglite,0,0,74,73,0,Flute,S2 PSR-E383 Data List A0,unknown,deny
+496,496,xglite,0,0,75,74,0,Recorder,S2 PSR-E383 Data List A0,unknown,deny
+497,497,xglite,0,0,76,75,0,Pan Flute,S2 PSR-E383 Data List A0,unknown,deny
+498,498,xglite,0,0,77,76,0,Blown Bottle,S2 PSR-E383 Data List A0,unknown,deny
+499,499,xglite,0,0,79,78,0,Whistle,S2 PSR-E383 Data List A0,unknown,deny
+500,500,xglite,0,0,80,79,0,Ocarina,S2 PSR-E383 Data List A0,unknown,deny
+501,501,xglite,0,0,81,80,0,Square Lead 1,S2 PSR-E383 Data List A0,unknown,deny
+502,502,xglite,0,6,81,80,0,Square Lead 2,S2 PSR-E383 Data List A0,unknown,deny
+503,503,xglite,0,8,81,80,0,LM Square,S2 PSR-E383 Data List A0,unknown,deny
+504,504,xglite,0,18,81,80,0,Hollow,S2 PSR-E383 Data List A0,unknown,deny
+505,505,xglite,0,19,81,80,0,Shroud,S2 PSR-E383 Data List A0,unknown,deny
+506,506,xglite,0,64,81,80,0,Mellow,S2 PSR-E383 Data List A0,unknown,deny
+507,507,xglite,0,65,81,80,0,Solo Sine,S2 PSR-E383 Data List A0,unknown,deny
+508,508,xglite,0,66,81,80,0,Sine Lead,S2 PSR-E383 Data List A0,unknown,deny
+509,509,xglite,0,0,82,81,0,Sawtooth Lead 1,S2 PSR-E383 Data List A0,unknown,deny
+510,510,xglite,0,6,82,81,0,Sawtooth Lead 2,S2 PSR-E383 Data List A0,unknown,deny
+511,511,xglite,0,8,82,81,0,Thick Sawtooth,S2 PSR-E383 Data List A0,unknown,deny
+512,512,xglite,0,18,82,81,0,Dynamic Sawtooth,S2 PSR-E383 Data List A0,unknown,deny
+513,513,xglite,0,19,82,81,0,Digital Sawtooth,S2 PSR-E383 Data List A0,unknown,deny
+514,514,xglite,0,20,82,81,0,Big Lead,S2 PSR-E383 Data List A0,unknown,deny
+515,515,xglite,0,24,82,81,0,Heavy Synth,S2 PSR-E383 Data List A0,unknown,deny
+516,516,xglite,0,96,82,81,0,Sequenced Analog,S2 PSR-E383 Data List A0,unknown,deny
+517,517,xglite,0,0,83,82,0,Calliope Lead,S2 PSR-E383 Data List A0,unknown,deny
+518,518,xglite,0,65,83,82,0,Pure Lead,S2 PSR-E383 Data List A0,unknown,deny
+519,519,xglite,0,0,84,83,0,Chiff Lead,S2 PSR-E383 Data List A0,unknown,deny
+520,520,xglite,0,0,85,84,0,Charang Lead,S2 PSR-E383 Data List A0,unknown,deny
+521,521,xglite,0,64,85,84,0,Distorted Lead,S2 PSR-E383 Data List A0,unknown,deny
+522,522,xglite,0,0,86,85,0,Voice Lead,S2 PSR-E383 Data List A0,unknown,deny
+523,523,xglite,0,0,87,86,0,Fifths Lead,S2 PSR-E383 Data List A0,unknown,deny
+524,524,xglite,0,35,87,86,0,Big Five,S2 PSR-E383 Data List A0,unknown,deny
+525,525,xglite,0,0,88,87,0,Bass & Lead,S2 PSR-E383 Data List A0,unknown,deny
+526,526,xglite,0,16,88,87,0,Big & Low,S2 PSR-E383 Data List A0,unknown,deny
+527,527,xglite,0,64,88,87,0,Fat & Perky,S2 PSR-E383 Data List A0,unknown,deny
+528,528,xglite,0,65,88,87,0,Soft Whirl,S2 PSR-E383 Data List A0,unknown,deny
+529,529,xglite,0,0,89,88,0,New Age Pad,S2 PSR-E383 Data List A0,unknown,deny
+530,530,xglite,0,64,89,88,0,Fantasy,S2 PSR-E383 Data List A0,unknown,deny
+531,531,xglite,0,0,90,89,0,Warm Pad,S2 PSR-E383 Data List A0,unknown,deny
+532,532,xglite,0,0,91,90,0,Poly Synth Pad,S2 PSR-E383 Data List A0,unknown,deny
+533,533,xglite,0,0,92,91,0,Choir Pad,S2 PSR-E383 Data List A0,unknown,deny
+534,534,xglite,0,66,92,91,0,Itopia,S2 PSR-E383 Data List A0,unknown,deny
+535,535,xglite,0,0,93,92,0,Bowed Pad,S2 PSR-E383 Data List A0,unknown,deny
+536,536,xglite,0,0,94,93,0,Metallic Pad,S2 PSR-E383 Data List A0,unknown,deny
+537,537,xglite,0,0,95,94,0,Halo Pad,S2 PSR-E383 Data List A0,unknown,deny
+538,538,xglite,0,0,96,95,0,Sweep Pad,S2 PSR-E383 Data List A0,unknown,deny
+539,539,xglite,0,0,97,96,0,Rain,S2 PSR-E383 Data List A0,unknown,deny
+540,540,xglite,0,64,97,96,0,Harmo Rain,S2 PSR-E383 Data List A0,unknown,deny
+541,541,xglite,0,65,97,96,0,African Wind,S2 PSR-E383 Data List A0,unknown,deny
+542,542,xglite,0,66,97,96,0,Carib,S2 PSR-E383 Data List A0,unknown,deny
+543,543,xglite,0,0,98,97,0,Sound Track,S2 PSR-E383 Data List A0,unknown,deny
+544,544,xglite,0,27,98,97,0,Prologue,S2 PSR-E383 Data List A0,unknown,deny
+545,545,xglite,0,0,99,98,0,Crystal,S2 PSR-E383 Data List A0,unknown,deny
+546,546,xglite,0,12,99,98,0,Synth Drum Comp,S2 PSR-E383 Data List A0,unknown,deny
+547,547,xglite,0,14,99,98,0,Popcorn,S2 PSR-E383 Data List A0,unknown,deny
+548,548,xglite,0,18,99,98,0,Tiny Bells,S2 PSR-E383 Data List A0,unknown,deny
+549,549,xglite,0,35,99,98,0,Round Glockenspiel,S2 PSR-E383 Data List A0,unknown,deny
+550,550,xglite,0,40,99,98,0,Glockenspiel Chimes,S2 PSR-E383 Data List A0,unknown,deny
+551,551,xglite,0,41,99,98,0,Clear Bells,S2 PSR-E383 Data List A0,unknown,deny
+552,552,xglite,0,42,99,98,0,Chorus Bells,S2 PSR-E383 Data List A0,unknown,deny
+553,553,xglite,0,65,99,98,0,Soft Crystal,S2 PSR-E383 Data List A0,unknown,deny
+554,554,xglite,0,70,99,98,0,Air Bells,S2 PSR-E383 Data List A0,unknown,deny
+555,555,xglite,0,71,99,98,0,Bell Harp,S2 PSR-E383 Data List A0,unknown,deny
+556,556,xglite,0,72,99,98,0,Gamelimba,S2 PSR-E383 Data List A0,unknown,deny
+557,557,xglite,0,0,100,99,0,Atmosphere,S2 PSR-E383 Data List A0,unknown,deny
+558,558,xglite,0,18,100,99,0,Warm Atmosphere,S2 PSR-E383 Data List A0,unknown,deny
+559,559,xglite,0,19,100,99,0,Hollow Release,S2 PSR-E383 Data List A0,unknown,deny
+560,560,xglite,0,40,100,99,0,Nylon Electric Piano,S2 PSR-E383 Data List A0,unknown,deny
+561,561,xglite,0,64,100,99,0,Nylon Harp,S2 PSR-E383 Data List A0,unknown,deny
+562,562,xglite,0,65,100,99,0,Harp Vox,S2 PSR-E383 Data List A0,unknown,deny
+563,563,xglite,0,66,100,99,0,Atmosphere Pad,S2 PSR-E383 Data List A0,unknown,deny
+564,564,xglite,0,0,101,100,0,Brightness,S2 PSR-E383 Data List A0,unknown,deny
+565,565,xglite,0,0,102,101,0,Goblins,S2 PSR-E383 Data List A0,unknown,deny
+566,566,xglite,0,64,102,101,0,Goblins Synth,S2 PSR-E383 Data List A0,unknown,deny
+567,567,xglite,0,65,102,101,0,Creeper,S2 PSR-E383 Data List A0,unknown,deny
+568,568,xglite,0,67,102,101,0,Ritual,S2 PSR-E383 Data List A0,unknown,deny
+569,569,xglite,0,68,102,101,0,To Heaven,S2 PSR-E383 Data List A0,unknown,deny
+570,570,xglite,0,70,102,101,0,Night,S2 PSR-E383 Data List A0,unknown,deny
+571,571,xglite,0,71,102,101,0,Glisten,S2 PSR-E383 Data List A0,unknown,deny
+572,572,xglite,0,96,102,101,0,Bell Choir,S2 PSR-E383 Data List A0,unknown,deny
+573,573,xglite,0,0,103,102,0,Echoes,S2 PSR-E383 Data List A0,unknown,deny
+574,574,xglite,0,65,103,102,0,Big Pan,S2 PSR-E383 Data List A0,unknown,deny
+575,575,xglite,0,0,104,103,0,Sci-Fi,S2 PSR-E383 Data List A0,unknown,deny
+576,576,xglite,0,0,78,77,0,Shakuhachi,S2 PSR-E383 Data List A0,unknown,deny
+577,577,xglite,0,97,105,104,0,Tamboura,S2 PSR-E383 Data List A0,unknown,deny
+578,578,xglite,0,0,106,105,0,Banjo,S2 PSR-E383 Data List A0,unknown,deny
+579,579,xglite,0,28,106,105,0,Muted Banjo,S2 PSR-E383 Data List A0,unknown,deny
+580,580,xglite,0,0,113,112,0,Tinkle Bell,S2 PSR-E383 Data List A0,unknown,deny
+581,581,xglite,0,96,113,112,0,Bonang,S2 PSR-E383 Data List A0,unknown,deny
+582,582,xglite,0,97,113,112,0,Altair,S2 PSR-E383 Data List A0,unknown,deny
+583,583,xglite,0,98,113,112,0,Gamelan Gongs,S2 PSR-E383 Data List A0,unknown,deny
+584,584,xglite,0,99,113,112,0,Stereo Gamelan Gongs,S2 PSR-E383 Data List A0,unknown,deny
+585,585,xglite,0,100,113,112,0,Rama Cymbal,S2 PSR-E383 Data List A0,unknown,deny
+586,586,xglite,0,0,114,113,0,Agogo,S2 PSR-E383 Data List A0,unknown,deny
+587,587,xglite,0,0,115,114,0,Steel Drums,S2 PSR-E383 Data List A0,unknown,deny
+588,588,xglite,0,97,115,114,0,Glass Percussion,S2 PSR-E383 Data List A0,unknown,deny
+589,589,xglite,0,98,115,114,0,Thai Bells,S2 PSR-E383 Data List A0,unknown,deny
+590,590,xglite,0,0,116,115,0,Woodblock,S2 PSR-E383 Data List A0,unknown,deny
+591,591,xglite,0,96,116,115,0,Castanets,S2 PSR-E383 Data List A0,unknown,deny
+592,592,xglite,0,0,117,116,0,Taiko Drum,S2 PSR-E383 Data List A0,unknown,deny
+593,593,xglite,0,96,117,116,0,Gran Cassa,S2 PSR-E383 Data List A0,unknown,deny
+594,594,xglite,0,0,118,117,0,Melodic Tom 1,S2 PSR-E383 Data List A0,unknown,deny
+595,595,xglite,0,64,118,117,0,Melodic Tom 2,S2 PSR-E383 Data List A0,unknown,deny
+596,596,xglite,0,65,118,117,0,Real Tom,S2 PSR-E383 Data List A0,unknown,deny
+597,597,xglite,0,66,118,117,0,Rock Tom,S2 PSR-E383 Data List A0,unknown,deny
+598,598,xglite,0,0,119,118,0,Synth Drum,S2 PSR-E383 Data List A0,unknown,deny
+599,599,xglite,0,64,119,118,0,Analog Tom,S2 PSR-E383 Data List A0,unknown,deny
+600,600,xglite,0,65,119,118,0,Electronic Percussion,S2 PSR-E383 Data List A0,unknown,deny
+601,601,xglite,0,0,120,119,0,Reverse Cymbal,S2 PSR-E383 Data List A0,unknown,deny
+602,602,xglite,0,0,121,120,0,Fret Noise,S2 PSR-E383 Data List A0,unknown,deny
+603,603,xglite,0,0,122,121,0,Breath Noise,S2 PSR-E383 Data List A0,unknown,deny
+604,604,xglite,0,0,123,122,0,Seashore,S2 PSR-E383 Data List A0,unknown,deny
+605,605,xglite,0,0,124,123,0,Bird Tweet,S2 PSR-E383 Data List A0,unknown,deny
+606,606,xglite,0,0,125,124,0,Telephone Ring,S2 PSR-E383 Data List A0,unknown,deny
+607,607,xglite,0,0,126,125,0,Helicopter,S2 PSR-E383 Data List A0,unknown,deny
+608,608,xglite,0,0,127,126,0,Applause,S2 PSR-E383 Data List A0,unknown,deny
+609,609,xglite,0,0,128,127,0,Gunshot,S2 PSR-E383 Data List A0,unknown,deny
+610,610,xglite,64,0,1,0,0,Cutting Noise 1,S2 PSR-E383 Data List A0,unknown,deny
+611,611,xglite,64,0,2,1,0,Cutting Noise 2,S2 PSR-E383 Data List A0,unknown,deny
+612,612,xglite,64,0,4,3,0,String Slap,S2 PSR-E383 Data List A0,unknown,deny
+613,613,xglite,64,0,17,16,0,Flute Key Click,S2 PSR-E383 Data List A0,unknown,deny
+614,614,xglite,64,0,33,32,0,Shower,S2 PSR-E383 Data List A0,unknown,deny
+615,615,xglite,64,0,34,33,0,Thunder,S2 PSR-E383 Data List A0,unknown,deny
+616,616,xglite,64,0,35,34,0,Wind,S2 PSR-E383 Data List A0,unknown,deny
+617,617,xglite,64,0,36,35,0,Stream,S2 PSR-E383 Data List A0,unknown,deny
+618,618,xglite,64,0,37,36,0,Bubble,S2 PSR-E383 Data List A0,unknown,deny
+619,619,xglite,64,0,38,37,0,Feed,S2 PSR-E383 Data List A0,unknown,deny
+620,620,xglite,64,0,49,48,0,Dog,S2 PSR-E383 Data List A0,unknown,deny
+621,621,xglite,64,0,50,49,0,Horse,S2 PSR-E383 Data List A0,unknown,deny
+622,622,xglite,64,0,51,50,0,Bird Tweet 2,S2 PSR-E383 Data List A0,unknown,deny
+623,623,xglite,64,0,56,55,0,Maou,S2 PSR-E383 Data List A0,unknown,deny
+624,624,xglite,64,0,65,64,0,Phone Call,S2 PSR-E383 Data List A0,unknown,deny
+625,625,xglite,64,0,66,65,0,Door Squeak,S2 PSR-E383 Data List A0,unknown,deny
+626,626,xglite,64,0,67,66,0,Door Slam,S2 PSR-E383 Data List A0,unknown,deny
+627,627,xglite,64,0,68,67,0,Scratch Cut,S2 PSR-E383 Data List A0,unknown,deny
+628,628,xglite,64,0,69,68,0,Scratch Split,S2 PSR-E383 Data List A0,unknown,deny
+629,629,xglite,64,0,70,69,0,Wind Chime,S2 PSR-E383 Data List A0,unknown,deny
+630,630,xglite,64,0,71,70,0,Telephone Ring 2,S2 PSR-E383 Data List A0,unknown,deny
+631,631,xglite,64,0,81,80,0,Car Engine Ignition,S2 PSR-E383 Data List A0,unknown,deny
+632,632,xglite,64,0,82,81,0,Car Tires Squeal,S2 PSR-E383 Data List A0,unknown,deny
+633,633,xglite,64,0,83,82,0,Car Passing,S2 PSR-E383 Data List A0,unknown,deny
+634,634,xglite,64,0,84,83,0,Car Crash,S2 PSR-E383 Data List A0,unknown,deny
+635,635,xglite,64,0,85,84,0,Siren,S2 PSR-E383 Data List A0,unknown,deny
+636,636,xglite,64,0,86,85,0,Train,S2 PSR-E383 Data List A0,unknown,deny
+637,637,xglite,64,0,87,86,0,Jet Plane,S2 PSR-E383 Data List A0,unknown,deny
+638,638,xglite,64,0,88,87,0,Starship,S2 PSR-E383 Data List A0,unknown,deny
+639,639,xglite,64,0,89,88,0,Burst,S2 PSR-E383 Data List A0,unknown,deny
+640,640,xglite,64,0,90,89,0,Roller Coaster,S2 PSR-E383 Data List A0,unknown,deny
+641,641,xglite,64,0,91,90,0,Submarine,S2 PSR-E383 Data List A0,unknown,deny
+642,642,xglite,64,0,97,96,0,Laugh,S2 PSR-E383 Data List A0,unknown,deny
+643,643,xglite,64,0,98,97,0,Scream,S2 PSR-E383 Data List A0,unknown,deny
+644,644,xglite,64,0,99,98,0,Punch,S2 PSR-E383 Data List A0,unknown,deny
+645,645,xglite,64,0,100,99,0,Heartbeat,S2 PSR-E383 Data List A0,unknown,deny
+646,646,xglite,64,0,101,100,0,Footsteps,S2 PSR-E383 Data List A0,unknown,deny
+647,647,xglite,64,0,113,112,0,Machine Gun,S2 PSR-E383 Data List A0,unknown,deny
+648,648,xglite,64,0,114,113,0,Laser Gun,S2 PSR-E383 Data List A0,unknown,deny
+649,649,xglite,64,0,115,114,0,Explosion,S2 PSR-E383 Data List A0,unknown,deny
+650,650,xglite,64,0,116,115,0,Firework,S2 PSR-E383 Data List A0,unknown,deny

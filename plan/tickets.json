@@ -1,0 +1,1380 @@
+[
+  {
+    "id": "F01",
+    "epic": "Foundation",
+    "role": "lead",
+    "size": "S",
+    "title": "Audit repository and baseline",
+    "depends_on": [],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Inventory instructions, client stack, existing tests, licenses, git changes and device access. Save a reproducible baseline.",
+    "acceptance": "Clean checkout instructions and actual baseline exit codes recorded. No unrelated edits.",
+    "paths": "app root / CI / docs"
+  },
+  {
+    "id": "F02",
+    "epic": "Foundation",
+    "role": "research",
+    "size": "M",
+    "title": "Pin model and audit reference data",
+    "depends_on": [
+      "F01"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Check S1\u2013S5 revisions, voice ranges, split numbering, starred rows, kit boundaries and first program. Track unknowns.",
+    "acceptance": "Reconcile 650 unique slots and function numbers 001\u2013063. Spot-check 001,007,012,258,283,284,304,650 against source.",
+    "paths": "registry"
+  },
+  {
+    "id": "F03",
+    "epic": "Foundation",
+    "role": "lead",
+    "size": "M",
+    "title": "Create reproducible web workspace",
+    "depends_on": [
+      "F01"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Reuse equivalent tooling or scaffold strict TypeScript, minimal Vite shell, Vitest and browser automation. Pin dependencies.",
+    "acceptance": "Clean install, typecheck, lint, unit smoke, production build and local preview succeed. Invalid types break CI.",
+    "paths": "app root / CI / docs"
+  },
+  {
+    "id": "F04",
+    "epic": "Foundation",
+    "role": "device",
+    "size": "M",
+    "title": "Profile actual capabilities",
+    "depends_on": [
+      "F03"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Add an early static boot fallback and probes for audio, inputs, codecs, storage, workers, MIDI and viewport.",
+    "acceptance": "Forced missing APIs show actionable states. No permission prompt at boot. Old bundle failure still exposes help.",
+    "paths": "src/diagnostics / tests/device"
+  },
+  {
+    "id": "F05",
+    "epic": "Foundation",
+    "role": "audio",
+    "size": "M",
+    "title": "Choose engine adapter",
+    "depends_on": [
+      "F03"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Compare native nodes and one maintained sampler on load time, scheduling, memory and renderer replacement. Write an architecture decision.",
+    "acceptance": "Reproduce the same note fixture and publish measured tradeoffs. No React dependency in engine.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "F06",
+    "epic": "Foundation",
+    "role": "qa",
+    "size": "M",
+    "title": "Add evidence and build controls",
+    "depends_on": [
+      "F03"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Wire clean CI jobs, artifact hashes, local-only fixture paths, secret scanning and isolated preview configuration.",
+    "acceptance": "A deliberately failing test fails CI and private test inputs cannot appear in public build.",
+    "paths": "tests / evidence"
+  },
+  {
+    "id": "S01",
+    "epic": "Sound",
+    "role": "rights",
+    "size": "S",
+    "title": "Establish rights inventory",
+    "depends_on": [
+      "F02"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Separate engine, waveforms, presets, effects, music, test captures and exports. Assign reviewer and list missing permits.",
+    "acceptance": "Unknown grant defaults to deny and a development asset cannot pass a public allowlist.",
+    "paths": "private review / registry"
+  },
+  {
+    "id": "S02",
+    "epic": "Sound",
+    "role": "rights",
+    "size": "X",
+    "title": "Secure authorized 001 implementation",
+    "depends_on": [
+      "S01"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Obtain written offline delivery and reference validation scope, renderer build, deterministic entry point and provider support.",
+    "acceptance": "Reviewer records grant ID, version, rights scope and authentication of the identity path. Missing evidence blocks this ticket.",
+    "paths": "private review / registry"
+  },
+  {
+    "id": "S03",
+    "epic": "Sound",
+    "role": "rights",
+    "size": "M",
+    "title": "Acquire and review development piano",
+    "depends_on": [
+      "S01"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Inspect actual candidate archives and notices. Select a cleared stereo multisample after comparing attack, tail, velocity, size and CPU.",
+    "acceptance": "Record hashes, author, transformations, license text, listening notes and development-only status. No placeholder rights.",
+    "paths": "private review / registry"
+  },
+  {
+    "id": "S04",
+    "epic": "Sound",
+    "role": "packs",
+    "size": "L",
+    "title": "Build isolated sample converter",
+    "depends_on": [
+      "F03",
+      "S01"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Convert supported SFZ or SF2 zones to a bounded manifest. Preserve root cents, loops, releases, levels and layers.",
+    "acceptance": "Fixture conversion is reproducible. Unsupported opcodes, path traversal, overlap and missing velocity ranges fail explicitly.",
+    "paths": "src/packs / scripts"
+  },
+  {
+    "id": "S05",
+    "epic": "Sound",
+    "role": "packs",
+    "size": "M",
+    "title": "Package playable development instrument",
+    "depends_on": [
+      "S03",
+      "S04"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Create a full-range labeled internal pack and evaluate compact versus full source using the same phrases.",
+    "acceptance": "Every key and velocity resolves. Listen across seams and log peak memory. Independent stimulus is visibly marked.",
+    "paths": "src/packs / scripts"
+  },
+  {
+    "id": "S06",
+    "epic": "Sound",
+    "role": "qa",
+    "size": "M",
+    "title": "Prepare authorized comparison protocol",
+    "depends_on": [
+      "F02",
+      "F06"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Generate probe cases, capture manifests, reference hash policy and negative-control comparison job.",
+    "acceptance": "Deliberate one-sample error and length difference fail. Missing case or input digest cannot pass.",
+    "paths": "tests / evidence"
+  },
+  {
+    "id": "S07",
+    "epic": "Sound",
+    "role": "audio",
+    "size": "X",
+    "title": "Collect independent reference baseline",
+    "depends_on": [
+      "S02",
+      "S06"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Establish digital tap, deterministic reset and timing. Obtain repeated dry and factory vectors and private provenance.",
+    "acceptance": "Three bit-stable captures per case or reproducible vendor vectors. Unstable path is recorded as blocked.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "E01",
+    "epic": "Engine",
+    "role": "audio",
+    "size": "M",
+    "title": "Define event and provider contract",
+    "depends_on": [
+      "F05"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Adapt contracts/engine.ts to the repository. Specify transport time, settings snapshots, channel scope, ownership and cancellation.",
+    "acceptance": "Fake provider replays deterministic equal-time events. Type tests prevent an untagged note release.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "E02",
+    "epic": "Engine",
+    "role": "music",
+    "size": "S",
+    "title": "Implement pitch and range math",
+    "depends_on": [
+      "F03",
+      "F02"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Build note names, frequency, root cents, semitone and octave transforms plus explicit out-of-range behavior.",
+    "acceptance": "All 61 keys and transpose combinations tested. A4 is 440 at default. Octave doubles and cents correction has the right sign.",
+    "paths": "src/music"
+  },
+  {
+    "id": "E03",
+    "epic": "Engine",
+    "role": "audio",
+    "size": "M",
+    "title": "Manage audio lifecycle",
+    "depends_on": [
+      "E01",
+      "F04"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Implement one unlocked context, preparation states, suspend, interruption, resume and closed-context replacement.",
+    "acceptance": "Rapid Start taps create one live graph. Hiding during preparation cannot sound a stale note.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "E04",
+    "epic": "Engine",
+    "role": "packs",
+    "size": "L",
+    "title": "Resolve and preload packs",
+    "depends_on": [
+      "E01",
+      "S04",
+      "E02"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Validate hashes, zone coverage, pinning and bounded decode. Expose ready only after full range is resident.",
+    "acceptance": "Corrupt asset, abort and low-memory switch retain the previous pack. Playing causes zero fetch or decode calls.",
+    "paths": "src/packs / scripts"
+  },
+  {
+    "id": "E05",
+    "epic": "Engine",
+    "role": "audio",
+    "size": "L",
+    "title": "Render stereo voices",
+    "depends_on": [
+      "E03",
+      "E04"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Implement buffer routing, velocity layers, pitch rates, interpolation, sample offsets, loops and release triggers.",
+    "acceptance": "Offline renders prove stereo and different attacks across velocity layers. Wrong root and bad loop tests fail.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "E06",
+    "epic": "Engine",
+    "role": "audio",
+    "size": "M",
+    "title": "Implement polyphony and stealing",
+    "depends_on": [
+      "E05"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Allocate deterministic strike and part handles. Bound tails. Instrument voice counts and steals.",
+    "acceptance": "48 single-part notes coexist in test. Note 49 follows policy. Old callbacks cannot terminate replacement voices.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "E07",
+    "epic": "Engine",
+    "role": "audio",
+    "size": "M",
+    "title": "Resolve ownership and pedal",
+    "depends_on": [
+      "E06"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Track independent attack tokens, repeated keys, latched releases, panel sustain, CC64 and overlapping pedal owners.",
+    "acceptance": "Two presses of the same pitch release independently. Pedal lift preserves held strikes. Retrigger and partial release pass.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "E08",
+    "epic": "Engine",
+    "role": "audio",
+    "size": "M",
+    "title": "Guarantee emergency silence",
+    "depends_on": [
+      "E07"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Invalidate queued work, release buses, clear tails and controllers on panic, blur, hide and interruptions.",
+    "acceptance": "After panic no live or scheduled voices remain. Next note plays normally. Repeated panic is harmless.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "E09",
+    "epic": "Engine",
+    "role": "audio",
+    "size": "M",
+    "title": "Control output gain and capture",
+    "depends_on": [
+      "E05"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Add smoothed part and master gain, safe routing, test capture bus and dry bypass.",
+    "acceptance": "Dense chord produces no clipped samples at approved settings. Bypass nulls against dry fixture. Mute does not click.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "E10",
+    "epic": "Engine",
+    "role": "audio",
+    "size": "L",
+    "title": "Integrate authorized provider",
+    "depends_on": [
+      "S02",
+      "E08",
+      "E09"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Load approved engine and pinned preset 001 through the same input contract. Preserve its factory signal chain offline.",
+    "acceptance": "Pin build ID and grant. Probe dry and factory renders locally with no remote dependency or hidden substitution.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "K01",
+    "epic": "Playing",
+    "role": "ui",
+    "size": "M",
+    "title": "Build shared key geometry",
+    "depends_on": [
+      "E02",
+      "F04"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Generate physical rectangles for all views, cropped edges, both rows, labels and hit regions.",
+    "acceptance": "36 white and 25 black keys. Boundary, accidental gap, black priority, edge and random coordinate tests pass.",
+    "paths": "src/ui"
+  },
+  {
+    "id": "K02",
+    "epic": "Playing",
+    "role": "input",
+    "size": "L",
+    "title": "Route concurrent touches",
+    "depends_on": [
+      "K01",
+      "E08"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Implement down, move, exit, reentry, up, capture loss, touch fallback, no duplicate compatibility events.",
+    "acceptance": "Synthetic independent IDs, two touching one key and opposing glissandi yield expected token traces. No framework commit before attack.",
+    "paths": "src/input"
+  },
+  {
+    "id": "K03",
+    "epic": "Playing",
+    "role": "ui",
+    "size": "M",
+    "title": "Deliver first playable grand",
+    "depends_on": [
+      "K02",
+      "S05",
+      "E09"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Connect the prepared internal grand, Start, two octaves, range strip, hold pedal, gain, panic and development label.",
+    "acceptance": "Produce audio and input traces for a full-range scale, a held chord and rapid repeats in a browser. No key-time network calls.",
+    "paths": "src/ui"
+  },
+  {
+    "id": "K04",
+    "epic": "Playing",
+    "role": "device",
+    "size": "X",
+    "title": "Test first slice on an iPad",
+    "depends_on": [
+      "K03"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Exercise physical glass, fingers at black-key boundaries, output latency, pedal and recovery before polishing.",
+    "acceptance": "Attach real device, route, event trace and recording. Record failures with linked corrections and retest severe defects.",
+    "paths": "src/diagnostics / tests/device"
+  },
+  {
+    "id": "K05",
+    "epic": "Playing",
+    "role": "ui",
+    "size": "M",
+    "title": "Implement adaptive key views",
+    "depends_on": [
+      "K03"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Add overview, 1/2/3 octaves, dual row, custom dimensions, label variants, range anchors and performance mode.",
+    "acceptance": "Both extremes reachable in every view. Orientation changes release old tokens. No horizontal page drag.",
+    "paths": "src/ui"
+  },
+  {
+    "id": "K06",
+    "epic": "Playing",
+    "role": "input",
+    "size": "M",
+    "title": "Calibrate expression",
+    "depends_on": [
+      "K03"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Implement manual, position, pressure, estimated intensity, MIDI pass-through and response curves. Persist calibration.",
+    "acceptance": "Extreme values stay 1\u2013127. Constant pressure is rejected. Identical touch position is repeatable. Confirm rendered dynamics.",
+    "paths": "src/input"
+  },
+  {
+    "id": "K07",
+    "epic": "Playing",
+    "role": "input",
+    "size": "S",
+    "title": "Support computer input",
+    "depends_on": [
+      "K03"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Use physical key codes, range navigation, Space sustain and Escape panic with focus exclusions.",
+    "acceptance": "Auto-repeat, typing in search, focus loss and concurrent pointer plus typing do not duplicate or strand notes.",
+    "paths": "src/input"
+  },
+  {
+    "id": "K08",
+    "epic": "Playing",
+    "role": "input",
+    "size": "M",
+    "title": "Support external MIDI",
+    "depends_on": [
+      "K03",
+      "F04"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Request ports explicitly. Normalize Note On zero, Note Off, channel, repeated keys, pedal, disconnection and panic.",
+    "acceptance": "Mock ports pass ordering, permission denial and disconnect tests. Confirm at least one available real route or record unsupported devices.",
+    "paths": "src/input"
+  },
+  {
+    "id": "K09",
+    "epic": "Playing",
+    "role": "ui",
+    "size": "M",
+    "title": "Fit controls to real displays",
+    "depends_on": [
+      "K05"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Build rails and drawers, themes, safe-area handling, focus navigation, accessible names and reduced motion.",
+    "acceptance": "All specified viewports retain reachable panic, legible state and usable keys. Keyboard-only and screen-reader control audit recorded.",
+    "paths": "src/ui"
+  },
+  {
+    "id": "C01",
+    "epic": "Piano",
+    "role": "ui",
+    "size": "M",
+    "title": "Wire pitch and grand reset",
+    "depends_on": [
+      "K03",
+      "E02"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Connect transpose, tune, octave, master, Grand and separate preference reset to real engine state.",
+    "acceptance": "Measure output at 427, 440 and 453 Hz settings and \u00b112 semitones. Returning to grand preserves takes and master.",
+    "paths": "src/ui"
+  },
+  {
+    "id": "C02",
+    "epic": "Piano",
+    "role": "audio",
+    "size": "L",
+    "title": "Support split and dual",
+    "depends_on": [
+      "C01",
+      "E07"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Implement per-part settings, left boundary, layered right hand, per-part release and budget display.",
+    "acceptance": "Test 53/54/55, extreme splits, layered retrigger, octave and independent gain. Changing split while held loses no note-off.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "C03",
+    "epic": "Piano",
+    "role": "audio",
+    "size": "L",
+    "title": "Build audible effects",
+    "depends_on": [
+      "E09",
+      "K03"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Provide selectable reverb, chorus, sends, master EQ, bypass and offline impulse or algorithm loading.",
+    "acceptance": "Impulse and music renders show effective controls and dry bypass. No new clipping or frozen UI. Reproduce required 001 path.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "C04",
+    "epic": "Piano",
+    "role": "ui",
+    "size": "M",
+    "title": "Browse and switch presets",
+    "depends_on": [
+      "K03",
+      "E04"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Add search, categories, favorites, active versus staged status and atomic switches between internal fixtures.",
+    "acceptance": "Unavailable preset cannot play. Failed switch leaves old notes and previous selection valid. No duplicate fake instruments.",
+    "paths": "src/ui"
+  },
+  {
+    "id": "C05",
+    "epic": "Piano",
+    "role": "clock",
+    "size": "L",
+    "title": "Implement audio transport",
+    "depends_on": [
+      "E03",
+      "E08"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Build tempo map, cancellation generation, scheduling horizon, phase-preserving changes and drift counters.",
+    "acceptance": "Offline 11, 120 and 280 BPM beat indices agree with analytic frame positions. Stopped generations never retrigger.",
+    "paths": "src/clock"
+  },
+  {
+    "id": "C06",
+    "epic": "Piano",
+    "role": "clock",
+    "size": "M",
+    "title": "Play a usable metronome",
+    "depends_on": [
+      "C05",
+      "K03"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Add meter, first-beat accent, subdivision, tap tempo, visual beat, level and optional count-in.",
+    "acceptance": "Test 0/4, 3/4, 6/8, 5/16, extremes, UI stalls and live tempo change. No double click on start.",
+    "paths": "src/clock"
+  },
+  {
+    "id": "O01",
+    "epic": "Offline",
+    "role": "offline",
+    "size": "M",
+    "title": "Install and cache shell",
+    "depends_on": [
+      "F04",
+      "F06"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Add manifest, icons, standalone navigation, secure worker scope, boot shell cache and static fallback.",
+    "acceptance": "A fresh installed shell opens in airplane mode. Unavailable sound is accurately indicated.",
+    "paths": "src/offline"
+  },
+  {
+    "id": "O02",
+    "epic": "Offline",
+    "role": "offline",
+    "size": "M",
+    "title": "Persist local state",
+    "depends_on": [
+      "O01"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Create versioned tables for preferences, pack pointers, favorites, takes and migration journals.",
+    "acceptance": "Upgrade fixtures from previous schema. Simulated failure preserves data. Corrupt preference resets only its field.",
+    "paths": "src/offline"
+  },
+  {
+    "id": "O03",
+    "epic": "Offline",
+    "role": "offline",
+    "size": "L",
+    "title": "Install immutable sound packs",
+    "depends_on": [
+      "O02",
+      "E04"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Stage downloads, verify hashes, resume incomplete files, commit pointer atomically and retain last good version.",
+    "acceptance": "Interrupt at each commit boundary. Launch sees either complete old or complete new data. Bad hash cannot become Ready.",
+    "paths": "src/offline"
+  },
+  {
+    "id": "O04",
+    "epic": "Offline",
+    "role": "offline",
+    "size": "M",
+    "title": "Handle space and eviction",
+    "depends_on": [
+      "O03",
+      "C04"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Add size display, quota handling, active pinning, cache reconciliation, repair, explicit removal and storage estimate.",
+    "acceptance": "Quota denial and missing cache trigger repair. No recording is deleted. Pinned content cannot be silently evicted by the app.",
+    "paths": "src/offline"
+  },
+  {
+    "id": "O05",
+    "epic": "Offline",
+    "role": "offline",
+    "size": "M",
+    "title": "Update and roll back safely",
+    "depends_on": [
+      "O04",
+      "E08"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Coordinate worker upgrades across tabs, defer during active use and provide last-good rollback.",
+    "acceptance": "Upgrade during a chord and simulated failed boot preserve playback and local data. Prove rollback with a saved take in R04.",
+    "paths": "src/offline"
+  },
+  {
+    "id": "O06",
+    "epic": "Offline",
+    "role": "qa",
+    "size": "M",
+    "title": "Prove cold offline piano",
+    "depends_on": [
+      "O05",
+      "C02",
+      "C03",
+      "C06"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Test fresh install, required assets, notices, offline restart, full range, controls and unavailable optional packs.",
+    "acceptance": "Terminate and reopen offline, play all 61 keys and save settings. No missing fonts, provider dependencies or surprise fetches.",
+    "paths": "tests / evidence"
+  },
+  {
+    "id": "T01",
+    "epic": "Recorder",
+    "role": "takes",
+    "size": "M",
+    "title": "Journal timed performances",
+    "depends_on": [
+      "C05",
+      "O02",
+      "C02"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Record ordered tokens, timing, velocity, state, bank, pedal, snapshots and relevant controls to chunked local storage.",
+    "acceptance": "Crash mid-take recovers committed chunks. Equal-time order and note pairing survive round trip.",
+    "paths": "src/takes"
+  },
+  {
+    "id": "T02",
+    "epic": "Recorder",
+    "role": "takes",
+    "size": "L",
+    "title": "Replay and pause",
+    "depends_on": [
+      "T01",
+      "C06",
+      "C04"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Implement playback, seek state, pause, stop, resume, count-in and synchronized key highlighting.",
+    "acceptance": "Offline original and replay fixture agree in event timing. Pause under sustain, cancel and missing pack tests pass.",
+    "paths": "src/takes"
+  },
+  {
+    "id": "T03",
+    "epic": "Recorder",
+    "role": "takes",
+    "size": "M",
+    "title": "Manage local projects",
+    "depends_on": [
+      "T02",
+      "O04"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Provide named takes, delete confirmation, non-destructive backup and versioned project export and restore.",
+    "acceptance": "Export, remove and reimport a take with settings. Malformed files cannot overwrite existing recordings.",
+    "paths": "src/takes"
+  },
+  {
+    "id": "T04",
+    "epic": "Recorder",
+    "role": "takes",
+    "size": "M",
+    "title": "Export MIDI",
+    "depends_on": [
+      "T02",
+      "K08"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Write SMF with timing, velocities, controllers, tempo, meter, bank and program handling plus loss warnings.",
+    "acceptance": "Independent parser confirms ticks and channels. Non-addressable preset cannot silently become 001.",
+    "paths": "src/takes"
+  },
+  {
+    "id": "T05",
+    "epic": "Recorder",
+    "role": "takes",
+    "size": "M",
+    "title": "Render permitted WAV",
+    "depends_on": [
+      "T02",
+      "C03",
+      "S01"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Implement offline stereo render, tail decay, cancel, size checks and per-provider export policy.",
+    "acceptance": "Read file independently. Verify duration, no clipped samples and correct header. Unsupported or denied route is explained.",
+    "paths": "src/takes"
+  },
+  {
+    "id": "R01",
+    "epic": "Qualification",
+    "role": "qa",
+    "size": "X",
+    "title": "Prove 001 digital identity",
+    "depends_on": [
+      "S07",
+      "E10",
+      "C02",
+      "C03",
+      "C04"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Run S1 and S2 across full grand corpus, edge controls, default FX, stress, repeats and negative controls.",
+    "acceptance": "No unapproved sound dependency. All required hashes and provenance reviewed, zero unequal samples and no omitted cases.",
+    "paths": "tests / evidence"
+  },
+  {
+    "id": "R02",
+    "epic": "Qualification",
+    "role": "qa",
+    "size": "L",
+    "title": "Run automated regressions",
+    "depends_on": [
+      "K06",
+      "K07",
+      "K08",
+      "K09",
+      "O06",
+      "T03",
+      "T04",
+      "T05"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Run unit, browser, offline audio, corruption, race, state-machine, stress and accessibility cases.",
+    "acceptance": "Publish reproducible artifacts for each qa case. No unresolved critical or high issue. Label device-only tests pending.",
+    "paths": "tests / evidence"
+  },
+  {
+    "id": "R03",
+    "epic": "Qualification",
+    "role": "device",
+    "size": "X",
+    "title": "Qualify real devices and routes",
+    "depends_on": [
+      "K04",
+      "R01",
+      "R02"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Measure touch-to-output, UI, memory, polyphony, recovery, listening and player feedback per route on final build.",
+    "acceptance": "Complete qa protocol on declared release matrix. Separate limited routes and oldest measured floor. No unsupported public claims.",
+    "paths": "src/diagnostics / tests/device"
+  },
+  {
+    "id": "R04",
+    "epic": "Qualification",
+    "role": "lead",
+    "size": "M",
+    "title": "Rehearse private deployment",
+    "depends_on": [
+      "R02"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Validate clean static production build, headers, offline worker, update and rollback locally or on authorized staging.",
+    "acceptance": "Revision A to B to A keeps a real test take. Integrity and denied-asset tests prevent leakage.",
+    "paths": "app root / CI / docs"
+  },
+  {
+    "id": "R05",
+    "epic": "Qualification",
+    "role": "qa",
+    "size": "M",
+    "title": "Assemble release evidence",
+    "depends_on": [
+      "R03",
+      "R04"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Rebuild authorized candidate, compare build hashes, audit scope, notices, docs, compatibility, support and restore.",
+    "acceptance": "Independent reviewer signs exact scope and evidence index. Production bundle contains only approved content.",
+    "paths": "tests / evidence"
+  },
+  {
+    "id": "R06",
+    "epic": "Qualification",
+    "role": "lead",
+    "size": "X",
+    "title": "Accept complete piano release",
+    "depends_on": [
+      "R05"
+    ],
+    "phase": 1,
+    "priority": "P0",
+    "scope": "Review every P1 acceptance result. Seal the approved artifact, change log and rollback plan. Publish only with explicit permission.",
+    "acceptance": "Owner acceptance, immutable build and support matrix exist. Record publication separately. No candidate sound, missing grant or untested route presented as certified.",
+    "paths": "app root / CI / docs"
+  },
+  {
+    "id": "V01",
+    "epic": "Voices",
+    "role": "rights",
+    "size": "M",
+    "title": "Freeze catalog import and licensing",
+    "depends_on": [
+      "R06"
+    ],
+    "phase": 2,
+    "priority": "P1",
+    "scope": "Audit all IDs, prepare authorized names, define per-item grants, dependencies, test vectors and public allowlist.",
+    "acceptance": "A missing slot, duplicate approval or shared MIDI mapping never fakes a distinct preset. Empty coverage fails.",
+    "paths": "private review / registry"
+  },
+  {
+    "id": "V02",
+    "epic": "Voices",
+    "role": "audio",
+    "size": "L",
+    "title": "Build full effects library",
+    "depends_on": [
+      "V01"
+    ],
+    "phase": 2,
+    "priority": "P1",
+    "scope": "Implement authorized inserts, reverb and chorus algorithms, EQ settings, recall and routing using all linked batches.",
+    "acceptance": "Each setting passes impulse, dry, musical, automation and factory chain comparisons. Verify off positions separately.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "V03",
+    "epic": "Voices",
+    "role": "packs",
+    "size": "L",
+    "title": "Extend panel sounds",
+    "depends_on": [
+      "V02"
+    ],
+    "phase": 2,
+    "priority": "P1",
+    "scope": "Execute family batches in priority order. Implement envelopes, automatic dual setup, articulations, pedal selection and velocity behavior.",
+    "acceptance": "257 numbered early slots and panel 283 certified individually. Exercise every star flag and all 12 articulated entries.",
+    "paths": "src/packs / scripts"
+  },
+  {
+    "id": "V04",
+    "epic": "Voices",
+    "role": "packs",
+    "size": "L",
+    "title": "Implement drums and SFX",
+    "depends_on": [
+      "V02"
+    ],
+    "phase": 2,
+    "priority": "P1",
+    "scope": "Add key maps, exclusive mute groups, one-shots and per-pad ranges for kits 258\u2013282.",
+    "acceptance": "Every kit passes key, polyphony, choke, silence and velocity fixtures. Inspect 283 as a separate panel sound.",
+    "paths": "src/packs / scripts"
+  },
+  {
+    "id": "V05",
+    "epic": "Voices",
+    "role": "packs",
+    "size": "L",
+    "title": "Provide XGlite mapping",
+    "depends_on": [
+      "V02"
+    ],
+    "phase": 2,
+    "priority": "P1",
+    "scope": "Resolve 304\u2013650 by canonical IDs and bank maps. Verify controller reset and special bank behavior.",
+    "acceptance": "347 rows have approved audio and MIDI fixtures. Unknown programs return an explicit status.",
+    "paths": "src/packs / scripts"
+  },
+  {
+    "id": "V06",
+    "epic": "Voices",
+    "role": "clock",
+    "size": "L",
+    "title": "Implement harmony and arpeggio engine",
+    "depends_on": [
+      "V03",
+      "V04",
+      "V05"
+    ],
+    "phase": 2,
+    "priority": "P1",
+    "scope": "Route harmony, echo and arpeggio through transport, with direction, hold, quantization, velocity and kit dependency checks.",
+    "acceptance": "All 26 harmony and 152 arpeggio IDs have event and rendered fixtures. Test boundaries 026/027 and 178.",
+    "paths": "src/clock"
+  },
+  {
+    "id": "V07",
+    "epic": "Voices",
+    "role": "audio",
+    "size": "M",
+    "title": "Restore arpeggio presets",
+    "depends_on": [
+      "V06"
+    ],
+    "phase": 2,
+    "priority": "P1",
+    "scope": "Bind 284\u2013303 to approved voice settings and patterns including left-hand triggers. Implement pedal hold behavior.",
+    "acceptance": "All 20 presets load their intended behavior. No preset is enabled by a single unsupported incoming program.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "V08",
+    "epic": "Voices",
+    "role": "qa",
+    "size": "L",
+    "title": "Test catalog retrieval and switching",
+    "depends_on": [
+      "V07"
+    ],
+    "phase": 2,
+    "priority": "P1",
+    "scope": "Check search, downloads, recall, voice changes under sustain, offline pins and per-item identity after switch.",
+    "acceptance": "All 650 distinct slots reachable. Repeated switches remain within measured memory budgets. Missing dependencies block selection.",
+    "paths": "tests / evidence"
+  },
+  {
+    "id": "V09",
+    "epic": "Voices",
+    "role": "lead",
+    "size": "X",
+    "title": "Accept all voices and effects",
+    "depends_on": [
+      "V08"
+    ],
+    "phase": 2,
+    "priority": "P1",
+    "scope": "Run catalog completeness, rights and identity checks against the release build and repeat piano device suite.",
+    "acceptance": "No missing or provisional voice, pattern or effect. All P2 batches have item evidence and independent review.",
+    "paths": "app root / CI / docs"
+  },
+  {
+    "id": "A01",
+    "epic": "Arranger",
+    "role": "clock",
+    "size": "L",
+    "title": "Implement section transport",
+    "depends_on": [
+      "V09"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Model idle, sync, intro, main A/B, fill, ending, ritardando and cancel transitions at reference boundaries.",
+    "acceptance": "Transition table fixtures pass including double taps, fast changes, panic and live keys held across stop.",
+    "paths": "src/clock"
+  },
+  {
+    "id": "A02",
+    "epic": "Arranger",
+    "role": "music",
+    "size": "L",
+    "title": "Recognize chords",
+    "depends_on": [
+      "A01"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Build tested Smart Chord and Multi Finger dictionaries with key signatures, inversions, partials and no-chord states.",
+    "acceptance": "Reference corpus passes in 12 roots including split boundary cases and shortcut fingerings.",
+    "paths": "src/music"
+  },
+  {
+    "id": "A03",
+    "epic": "Arranger",
+    "role": "audio",
+    "size": "L",
+    "title": "Render rhythm and bass parts",
+    "depends_on": [
+      "A02"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Bind chord decisions to harmonized part voicing, transposition limits, drum routing and shared voice budget.",
+    "acceptance": "Bass follows changes without invalid jumps. Rhythm-only, absence of rhythm and polyphony under ten live fingers verified.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "A04",
+    "epic": "Arranger",
+    "role": "packs",
+    "size": "L",
+    "title": "Reproduce authorized styles",
+    "depends_on": [
+      "A03"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Run style batches for 001\u2013260, including section transitions, fills, tempo, one-touch voices and loops.",
+    "acceptance": "Every section and transition compared. 090 and 252\u2013260 behave correctly when accompaniment is disabled.",
+    "paths": "src/packs / scripts"
+  },
+  {
+    "id": "A05",
+    "epic": "Arranger",
+    "role": "offline",
+    "size": "M",
+    "title": "Manage expansion styles",
+    "depends_on": [
+      "A04"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Support validated SFF compatibility scope, registration, file transfer and 10 external slots.",
+    "acceptance": "Install ten valid fixtures. Extra file, malformed input and canceled replacement preserve the original data.",
+    "paths": "src/offline"
+  },
+  {
+    "id": "A06",
+    "epic": "Arranger",
+    "role": "music",
+    "size": "L",
+    "title": "Program automatic progressions",
+    "depends_on": [
+      "A04"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Implement 50 chord timelines including nonstandard meters, transposition and safe stop.",
+    "acceptance": "Each progression matches chords, bars, loop and rendered comparison. Switching keys never leaves an old chord held.",
+    "paths": "src/music"
+  },
+  {
+    "id": "A07",
+    "epic": "Arranger",
+    "role": "ui",
+    "size": "L",
+    "title": "Recall setups and registrations",
+    "depends_on": [
+      "A06"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Load 200 approved setups, context-dependent 000 and ten stored snapshots with style, transpose and voice freeze flags.",
+    "acceptance": "Test all snapshot slots, freeze combinations, missing packs and restart. Per-setup settings match.",
+    "paths": "src/ui"
+  },
+  {
+    "id": "A08",
+    "epic": "Arranger",
+    "role": "audio",
+    "size": "M",
+    "title": "Implement Duo",
+    "depends_on": [
+      "V09"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Create independent left and right ranges, levels and octave settings with balance and separate stereo modes.",
+    "acceptance": "Default boundary 66 and user boundaries tested. Both parts play equivalent ranges with isolated releases.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "A09",
+    "epic": "Arranger",
+    "role": "takes",
+    "size": "L",
+    "title": "Play MIDI songs",
+    "depends_on": [
+      "V09"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Safely parse SMF formats 0 and 1, voices, tempo, controllers, guide tracks, part mute and looping.",
+    "acceptance": "Valid multi-tempo songs match the independent event timeline. Reject oversized and malformed input without playback.",
+    "paths": "src/takes"
+  },
+  {
+    "id": "A10",
+    "epic": "Arranger",
+    "role": "rights",
+    "size": "L",
+    "title": "Deliver exact song arrangements",
+    "depends_on": [
+      "A09",
+      "A04"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Obtain authorized sequences, settings, versions and usage rights for demos, songs and tutor assets. Implement demo group and order.",
+    "acceptance": "Each of 125 items passes full event and audio comparison. No alternate arrangement is counted.",
+    "paths": "private review / registry"
+  },
+  {
+    "id": "A11",
+    "epic": "Arranger",
+    "role": "learn",
+    "size": "L",
+    "title": "Implement learning modes",
+    "depends_on": [
+      "A10"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Implement step-based goals, listening, timing, waiting, guide, adaptive tempo, A\u2013B repeat, part selection and saved progress.",
+    "acceptance": "Known wrong, late, early and correct input exercises produce reviewed outcomes. Test loop edge notes.",
+    "paths": "src/learn"
+  },
+  {
+    "id": "A12",
+    "epic": "Arranger",
+    "role": "learn",
+    "size": "M",
+    "title": "Implement rhythm and touch training",
+    "depends_on": [
+      "A11"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Score relative timing and dynamics for 116\u2013125. Calibrate input latency and show limits of fixed touch.",
+    "acceptance": "Fixtures test timing and strength independently. No fabricated pressure score when hardware lacks it.",
+    "paths": "src/learn"
+  },
+  {
+    "id": "A13",
+    "epic": "Arranger",
+    "role": "takes",
+    "size": "L",
+    "title": "Support two-track recording",
+    "depends_on": [
+      "A09",
+      "A03"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Add at least five user songs, two aligned tracks, mute, overdub, backing capture and safe overwrite.",
+    "acceptance": "Exercise 10,000 note events as note pairs per project, both tracks and independent recovery. Report proprietary format gaps.",
+    "paths": "src/takes"
+  },
+  {
+    "id": "A14",
+    "epic": "Arranger",
+    "role": "input",
+    "size": "L",
+    "title": "Connect MIDI and audio routes",
+    "depends_on": [
+      "A09"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Implement local control, initial send, clock receipt, route permission, safe audio input levels and loopback guard.",
+    "acceptance": "Test supported USB paths and disconnect. No hidden microphone activation or feedback. Record unsupported endpoints explicitly.",
+    "paths": "src/input"
+  },
+  {
+    "id": "A15",
+    "epic": "Arranger",
+    "role": "audio",
+    "size": "M",
+    "title": "Add melody suppression",
+    "depends_on": [
+      "A14"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Implement suppression and pan controls for eligible stereo sources with bypass and input gain.",
+    "acceptance": "Center and offset fixtures show measured suppression and side effects. Verify audible bypass and muted input safety.",
+    "paths": "src/engine"
+  },
+  {
+    "id": "A16",
+    "epic": "Arranger",
+    "role": "qa",
+    "size": "M",
+    "title": "Audit settings and power behavior",
+    "depends_on": [
+      "A05",
+      "A07",
+      "A08",
+      "A12",
+      "A13",
+      "A15"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Audit all function rows, backup and reset, auto power-off equivalent, unsupported hardware and file compatibility.",
+    "acceptance": "Each of 63 functions has a test or precise hardware limitation. No silent software gap. Idle timeout never loses a take.",
+    "paths": "tests / evidence"
+  },
+  {
+    "id": "A17",
+    "epic": "Arranger",
+    "role": "lead",
+    "size": "X",
+    "title": "Accept complete functional scope",
+    "depends_on": [
+      "A16"
+    ],
+    "phase": 3,
+    "priority": "P2",
+    "scope": "Verify every batch, authorization, golden event stream, sound and route, documentation and release rollback.",
+    "acceptance": "All software rows pass. Any unavoidable hardware difference is named and excluded from claims. Independent musician and rights review complete.",
+    "paths": "app root / CI / docs"
+  },
+  {
+    "id": "X01",
+    "epic": "Extras",
+    "role": "ui",
+    "size": "M",
+    "title": "Extend to 88 keys",
+    "depends_on": [
+      "A17"
+    ],
+    "phase": 4,
+    "priority": "P3",
+    "scope": "Offer MIDI 21\u2013108 with approved playable coverage, visual comfort and saved range.",
+    "acceptance": "A0 and C8 work. Standard mode preserves all certified 61-key vectors.",
+    "paths": "src/ui"
+  },
+  {
+    "id": "X02",
+    "epic": "Extras",
+    "role": "music",
+    "size": "M",
+    "title": "Teach chords and scales",
+    "depends_on": [
+      "X01"
+    ],
+    "phase": 4,
+    "priority": "P3",
+    "scope": "Add chord dictionary, real-time detection, scale guidance and alternate spellings with optional overlays.",
+    "acceptance": "Review inversions and ambiguous examples. Hiding hints restores original view with unchanged output.",
+    "paths": "src/music"
+  },
+  {
+    "id": "X03",
+    "epic": "Extras",
+    "role": "music",
+    "size": "L",
+    "title": "Practice raga and microtonal pitch",
+    "depends_on": [
+      "X02"
+    ],
+    "phase": 4,
+    "priority": "P3",
+    "scope": "Add a movable tonic, configurable cents, raga-specific ascending and descending practice and saved tunings.",
+    "acceptance": "Musician reviews intonation and examples. Reset returns to certified equal-temperament behavior.",
+    "paths": "src/music"
+  },
+  {
+    "id": "X04",
+    "epic": "Extras",
+    "role": "packs",
+    "size": "L",
+    "title": "Offer Indian instrument packs",
+    "depends_on": [
+      "X03"
+    ],
+    "phase": 4,
+    "priority": "P3",
+    "scope": "Commission or clear harmonium, tanpura, veena, tabla and mridangam packs and tempo-aware accompaniment.",
+    "acceptance": "Performer grants and musician-reviewed articulation, drone and rhythm fixtures for each released pack.",
+    "paths": "src/packs / scripts"
+  },
+  {
+    "id": "X05",
+    "epic": "Extras",
+    "role": "learn",
+    "size": "L",
+    "title": "Add notation and coaching",
+    "depends_on": [
+      "A17"
+    ],
+    "phase": 4,
+    "priority": "P3",
+    "scope": "Import permitted lesson material, display notation or falling notes, adjust speed and isolate hands with local analysis.",
+    "acceptance": "Known score events align after pause and tempo edits. Feedback separates rhythm, pitch and missing data.",
+    "paths": "src/learn"
+  },
+  {
+    "id": "X06",
+    "epic": "Extras",
+    "role": "takes",
+    "size": "L",
+    "title": "Enable local composition",
+    "depends_on": [
+      "A17"
+    ],
+    "phase": 4,
+    "priority": "P3",
+    "scope": "Add safe pack imports, backing tracks, loop overdubs, multitrack mixer, user presets and optional advanced effects.",
+    "acceptance": "Reject malformed imports. Test loop seam, undo, export and project round trip without overwriting factory presets.",
+    "paths": "src/takes"
+  },
+  {
+    "id": "X07",
+    "epic": "Extras",
+    "role": "offline",
+    "size": "L",
+    "title": "Provide optional synchronization",
+    "depends_on": [
+      "X06"
+    ],
+    "phase": 4,
+    "priority": "P3",
+    "scope": "Only if requested, design opt-in encrypted transfers, conflict copies, revocation, deletion and offline continuity.",
+    "acceptance": "Two devices editing offline retain both versions. Sign-out leaves local piano working. No transfer before opt-in.",
+    "paths": "src/offline"
+  }
+]
