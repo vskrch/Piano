@@ -46,9 +46,13 @@ export interface PracticeProgram {
   handTip: string;
   acts: PracticeAct[];
   steps: PracticeStep[];
+  /** What the lesson teaches, for the course map. */
+  skills?: string[];
+  /** Source of a song melody (all lesson songs are public domain). */
+  credit?: string;
 }
 
-interface RawStep {
+export interface RawStep {
   notes: Array<{ midi: number; finger: 1 | 2 | 3 | 4 | 5; hand: Hand }>;
   beats: number;
   chord?: string;
@@ -56,7 +60,7 @@ interface RawStep {
   velocity?: number;
 }
 
-interface RawAct {
+export interface RawAct {
   title: string;
   summary: string;
   chords: string[];
@@ -64,7 +68,7 @@ interface RawAct {
   steps: RawStep[];
 }
 
-function buildLesson(def: {
+export function buildLesson(def: {
   id: string;
   title: string;
   subtitle: string;
@@ -74,6 +78,8 @@ function buildLesson(def: {
   suggestedStartMidi: number;
   handTip: string;
   acts: RawAct[];
+  skills?: string[];
+  credit?: string;
 }): PracticeProgram {
   const beatMs = 60_000 / def.bpm;
   const steps: PracticeStep[] = [];
@@ -137,6 +143,8 @@ function buildLesson(def: {
     handTip: def.handTip,
     acts,
     steps,
+    ...(def.skills ? { skills: def.skills } : {}),
+    ...(def.credit ? { credit: def.credit } : {}),
   };
 }
 

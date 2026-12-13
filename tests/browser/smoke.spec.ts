@@ -1,4 +1,15 @@
 import { test, expect } from "@playwright/test";
+
+// The guided first-run tour has its own spec; established-user tests skip it.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("piano61.welcome.v1", "done");
+    } catch {
+      /* storage disabled */
+    }
+  });
+});
 import { preview } from "vite";
 
 function makeTestMelodyWavBuffer(repeats = 1): Buffer {
@@ -126,7 +137,10 @@ test("Song Lab transcribes uploaded audio and sample song into Act Map and Keys 
 
   // Sample song instant transcription
   await page.getByRole("button", { name: "Try Sample Song" }).click();
+  await expect(page.getByText("Transcribed with on-device AI.")).toBeVisible();
   await expect(page.getByText("Key: C Major")).toBeVisible();
+  await expect(page.getByText("Est. 120 BPM")).toBeVisible();
+  await expect(page.getByText("12 steps", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Song Act Map")).toContainText("Act 1");
   await expect(page.locator(".key.target").first()).toBeVisible();
 
@@ -141,6 +155,7 @@ test("Song Lab transcribes uploaded audio and sample song into Act Map and Keys 
   await expect(page.getByLabel("Transcribed key steps")).toContainText("C4");
 
   // Invalid YouTube URL shows clear actionable validation error
+  await page.getByRole("button", { name: "Change song" }).click();
   await page.getByLabel("YouTube URL").fill("https://example.com/not-youtube");
   await page.getByRole("button", { name: "Add video reference" }).click();
   await expect(page.getByRole("alert")).toContainText("valid YouTube link");
@@ -183,6 +198,7 @@ test("cancelling a file keeps the current practice map", async ({ page }) => {
   await page.getByRole("tab", { name: "Song Lab" }).click();
   await page.getByRole("button", { name: "Try Sample Song" }).click();
   await expect(page.getByText("Sample Concert Melody", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Change song" }).click();
   await page.getByLabel("Upload MP3 or audio file").setInputFiles({
     name: "cancelled.wav",
     mimeType: "audio/wav",

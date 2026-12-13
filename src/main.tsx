@@ -24,6 +24,7 @@ if (!root) {
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    void navigator.serviceWorker.register("/sw.js").catch(console.warn);
+    const base = import.meta.env.BASE_URL;
+    void navigator.serviceWorker.register(`${base}sw.js`, { scope: base, updateViaCache: "none" }).catch(console.warn);
   });
 }

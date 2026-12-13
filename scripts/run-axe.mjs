@@ -43,7 +43,13 @@ try {
     await page.goto(targetUrl, { waitUntil: "networkidle" });
     await page.waitForSelector(".key");
 
-    // 1. Play mode
+    // 1. First-run tour, then free play
+    const tour = page.getByRole("dialog");
+    await tour.waitFor({ state: "visible" });
+    const tourRes = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+    reports.push({ url: `${page.url()}#welcome`, violations: tourRes.violations });
+    await page.getByRole("button", { name: "Skip to free play" }).click();
+    await tour.waitFor({ state: "detached" });
     const playRes = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
     reports.push({ url: page.url(), violations: playRes.violations });
 

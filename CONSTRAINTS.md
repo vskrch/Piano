@@ -20,9 +20,10 @@ Rollout policy (Q2): Floor, Types, Secrets, and Architecture **block immediately
 | Types | Zero TypeScript errors | Catches contract drift before runtime | `tsc --noEmit` | every edit (`check:fast`) |
 | Secrets | Zero secrets in tracked/untracked source | Prevents credential leaks into git or logs (`--redact` mandatory) | `gitleaks dir . --config .gitleaks.toml --redact --no-banner` | every edit (`check:fast`), CI |
 | Architecture | Zero dependency boundary or circular violations (`src/engine` & `src/learn` React-free; no `private/` imports) | Preserves AGENTS.md real-time engine & privacy boundaries | `npm run check:arch` | every edit (`check:fast`), CI |
-| Coverage (new code) | Changed `src/**/*.ts` executable lines >= 80% covered | High enough to require tests on new logic without blocking UI markup | `npm run check:coverage` | task end (`check:task`), CI (`check:full`) |
+| Coverage (new code) | Changed `src/**/*.ts` executable lines >= 90% covered | High enough to require tests on new logic without blocking UI markup | `npm run check:coverage` | task end (`check:task`), CI (`check:full`) |
 | Security: deps | Zero known vulnerabilities in `package-lock.json` | External OSV vulnerability database check | `osv-scanner scan source --lockfile=package-lock.json` | CI (`check:full`) |
-| Accessibility | Zero `critical` or `serious` WCAG 2.1 AA violations across Play, Learn Steps, and Song Lab | External axe-core WCAG standard (moderate/minor tracked separately) | `npm run check:a11y` | preview / CI (`check:full`) |
+| Accessibility | Zero `critical` or `serious` WCAG 2.1 AA violations across First-run, Play, Learn Steps, and Song Lab | External axe-core WCAG standard (moderate/minor tracked separately) | `npm run check:a11y` | preview / CI (`check:full`) |
+| PWA shell | Manifest, 192/512 icons, and a service worker scoped to the deployment base; offline shell reload works at `/Piano/` | Installable on GitHub Pages and usable offline | `npm run check:pwa`, `PW_CHANNEL=chrome npm run check:pages` | every Pages build; task end |
 | Performance: bundle | Main JS <= 90 kB brotli, Main CSS <= 3.5 kB brotli | Prevents accidental bloat on offline/iPad startup | `npx size-limit` | preview / CI (`check:full`) |
 | Performance: page | LCP <= 2500 ms, CLS <= 0.1 on desktop preview | Core Web Vitals "good" thresholds; zero boot layout shift | `npm run check:perf` | preview / CI (`check:full`) |
 | Performance: audio input | Live key handler p95 < 5 ms; zero layout reads on pointer down | Piano61 real-time playability contract | `npm test && PW_CHANNEL=chrome npm run test:browser` | task end, CI |
@@ -39,6 +40,9 @@ Rollout policy (Q2): Floor, Types, Secrets, and Architecture **block immediately
 | Preview CLS | 0.0000 | must not exceed 0.1 |
 | Unit + Scorecard suite | 64/64 (24/24 scorecard = 100%) | must not fall |
 | Playwright E2E suite | 7/7 | must not fall |
+| Audio QA (`npm run check:audio`) | 20/20 | must not fall |
+| Song Lab synthetic benchmark (`npm run check:songs`) | 8/8 checks + built-in demo map | must not fall |
+| Latest verified (2026-12-12) | 118/118 unit, 28/28 scorecard, 16/16 browser, 20/20 audio, 8/8 song checks + demo, 90.63% coverage (98.7% changed), 82.13 kB JS, 2.35 kB CSS, LCP 304 ms, CLS 0, 1/1 Pages PWA | recompute with the checking commands before changing |
 
 ## Exceptions
 

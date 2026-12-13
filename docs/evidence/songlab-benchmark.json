@@ -1,0 +1,192 @@
+{
+  "generated": "2026-12-13T03:59:06.016Z",
+  "score": 1,
+  "checks": [
+    {
+      "id": "S1",
+      "label": "piano melody F1",
+      "value": 1,
+      "limit": ">= 0.90",
+      "pass": true
+    },
+    {
+      "id": "S2",
+      "label": "melody F1 under piano accompaniment",
+      "value": 0.9888784461152882,
+      "limit": ">= 0.80",
+      "pass": true
+    },
+    {
+      "id": "S3",
+      "label": "vocal-style lead F1 (octave-free)",
+      "value": 0.9955357142857143,
+      "limit": ">= 0.70",
+      "pass": true
+    },
+    {
+      "id": "S4",
+      "label": "key detected",
+      "value": 8,
+      "limit": ">= 7 of 8",
+      "pass": true
+    },
+    {
+      "id": "S5",
+      "label": "tempo within 5% (or x2)",
+      "value": 8,
+      "limit": ">= 6 of 8",
+      "pass": true
+    },
+    {
+      "id": "S6",
+      "label": "AABA sections recovered",
+      "value": 8,
+      "limit": ">= 5 of 8",
+      "pass": true
+    },
+    {
+      "id": "S7",
+      "label": "easy and medium versions playable",
+      "value": 8,
+      "limit": "8 of 8",
+      "pass": true
+    },
+    {
+      "id": "S8",
+      "label": "analysis seconds per audio second (Node, 1 thread)",
+      "value": 0.07719588767649194,
+      "limit": "<= 0.5",
+      "pass": true
+    }
+  ],
+  "rows": [
+    {
+      "song": "C major 96",
+      "soloF1": 1,
+      "soloOctaveFreeF1": 1,
+      "bandF1": 0.9642857142857143,
+      "bandOctaveFreeF1": 1,
+      "key": "C Major",
+      "keyOk": true,
+      "bpm": 97,
+      "tempoOk": true,
+      "sections": "A A' B A'",
+      "sectionsOk": true,
+      "playable": true,
+      "vocalF1": 1,
+      "vocalOctaveFreeF1": 1
+    },
+    {
+      "song": "G major 110",
+      "soloF1": 1,
+      "soloOctaveFreeF1": 1,
+      "bandF1": 1,
+      "bandOctaveFreeF1": 1,
+      "key": "G Major",
+      "keyOk": true,
+      "bpm": 111,
+      "tempoOk": true,
+      "sections": "A A' B A'",
+      "sectionsOk": true,
+      "playable": true,
+      "vocalF1": 1,
+      "vocalOctaveFreeF1": 1
+    },
+    {
+      "song": "D major 84",
+      "soloF1": 1,
+      "soloOctaveFreeF1": 1,
+      "bandF1": 1,
+      "bandOctaveFreeF1": 1,
+      "key": "D Major",
+      "keyOk": true,
+      "bpm": 83,
+      "tempoOk": true,
+      "sections": "A A' B A'",
+      "sectionsOk": true,
+      "playable": true,
+      "vocalF1": 1,
+      "vocalOctaveFreeF1": 1
+    },
+    {
+      "song": "F major 120",
+      "soloF1": 1,
+      "soloOctaveFreeF1": 1,
+      "bandF1": 1,
+      "bandOctaveFreeF1": 1,
+      "key": "F Major",
+      "keyOk": true,
+      "bpm": 120,
+      "tempoOk": true,
+      "sections": "A A' B A'",
+      "sectionsOk": true,
+      "playable": true,
+      "vocalF1": 1,
+      "vocalOctaveFreeF1": 1
+    },
+    {
+      "song": "A minor 92",
+      "soloF1": 1,
+      "soloOctaveFreeF1": 1,
+      "bandF1": 1,
+      "bandOctaveFreeF1": 1,
+      "key": "A Minor",
+      "keyOk": true,
+      "bpm": 91,
+      "tempoOk": true,
+      "sections": "A A' B A'",
+      "sectionsOk": true,
+      "playable": true,
+      "vocalF1": 1,
+      "vocalOctaveFreeF1": 1
+    },
+    {
+      "song": "E minor 104",
+      "soloF1": 1,
+      "soloOctaveFreeF1": 1,
+      "bandF1": 1,
+      "bandOctaveFreeF1": 1,
+      "key": "E Minor",
+      "keyOk": true,
+      "bpm": 103,
+      "tempoOk": true,
+      "sections": "A A' B A'",
+      "sectionsOk": true,
+      "playable": true,
+      "vocalF1": 1,
+      "vocalOctaveFreeF1": 1
+    },
+    {
+      "song": "A# major 88",
+      "soloF1": 1,
+      "soloOctaveFreeF1": 1,
+      "bandF1": 0.9642857142857143,
+      "bandOctaveFreeF1": 1,
+      "key": "A# Major",
+      "keyOk": true,
+      "bpm": 88,
+      "tempoOk": true,
+      "sections": "A A' B A'",
+      "sectionsOk": true,
+      "playable": true,
+      "vocalF1": 0.9642857142857143,
+      "vocalOctaveFreeF1": 0.9642857142857143
+    },
+    {
+      "song": "E major 116",
+      "soloF1": 1,
+      "soloOctaveFreeF1": 1,
+      "bandF1": 0.9824561403508771,
+      "bandOctaveFreeF1": 0.9824561403508771,
+      "key": "E Major",
+      "keyOk": true,
+      "bpm": 115,
+      "tempoOk": true,
+      "sections": "A A' B A'",
+      "sectionsOk": true,
+      "playable": true,
+      "vocalF1": 1,
+      "vocalOctaveFreeF1": 1
+    }
+  ]
+}

@@ -51,6 +51,7 @@ import { NoteHighway } from "./NoteHighway";
 
 const LearnPanel = lazy(() => import("./LearnPanel"));
 const SongLabPanel = lazy(() => import("./SongLabPanel"));
+const FirstRun = lazy(() => import("./FirstRun"));
 
 type ViewMode = "overview" | "1" | "2" | "3" | "dual";
 type LabelStyle = "off" | "scientific" | "flats" | "sharps" | "solfege" | "sargam";
@@ -63,6 +64,15 @@ const EMPTY_PROGRAM: PracticeProgram = {
 
 const PROGRESS_KEY = "piano61.progress";
 const LEGACY_DONE_KEY = "piano61.completedLessons";
+const WELCOME_KEY = "piano61.welcome.v1";
+
+function welcomeSeen(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(WELCOME_KEY) === "done";
+  } catch {
+    return false;
+  }
+}
 
 /** Stored lesson progress, including lessons finished before stars existed. */
 function loadProgress(): ProgressMap {
@@ -166,6 +176,8 @@ export function App() {
   const [activeLessonId, setActiveLessonId] = useState<string>("step-1-middle-c");
   const [progress, setProgress] = useState<ProgressMap>(loadProgress);
   const [coachSnap, setCoachSnap] = useState<CoachSnapshot>(() => coachRef.current.snapshot());
+  const [welcomeOpen, setWelcomeOpen] = useState(() => !welcomeSeen());
+  const previewId = useRef(0);
   const [practiceMode, setPracticeMode] = useState<PracticeMode>("wait");
   const [hand, setHand] = useState<HandChoice>("both");
   const [practiceSpeed, setPracticeSpeed] = useState(1);
@@ -648,7 +660,8 @@ export function App() {
   }, [settingsOpen]);
 
   const routerRef = useRef<PointerRouter | null>(null);
-  useEffect(() => {
+  // Layout effect, not effect: the pointer router must exist before the first tap can be painted.
+  useLayoutEffect(() => {
     const router = new PointerRouter(
       {
         down: (tokenId, midi, velocity) => {
@@ -785,6 +798,39 @@ export function App() {
     void applyPack(DEFAULT_PRESET);
   };
 
+  /** Plays a short guided preview from the welcome tour, unlocking audio on the gesture if needed. */
+  const hearNotes = (midis: number[]) => {
+    const play = () => {
+      const engine = engineRef.current;
+      const ctx = engine.context;
+      if (!ctx || engine.state !== "ready") return;
+      const base = ctx.currentTime + 0.06;
+      midis.forEach((midi, index) => {
+        const token: AttackToken = {
+          id: `welcome-${(previewId.current += 1)}`,
+          origin: "system",
+          sourceId: "first-run",
+          note: midi,
+        };
+        const at = base + index * 0.34;
+        engine.noteOn(token, 84, at);
+        engine.noteOff(token, at + 0.32);
+      });
+    };
+    if (engineRef.current.state !== "ready") void startAudio().then(play).catch(() => undefined);
+    else play();
+  };
+
+  const dismissWelcome = (begin: boolean) => {
+    setWelcomeOpen(false);
+    try {
+      localStorage.setItem(WELCOME_KEY, "done");
+    } catch {
+      /* storage disabled: the tour stays dismissed for this visit */
+    }
+    if (begin) switchStudioMode("learn");
+  };
+
   const resetPrefs = () => {
     if (!window.confirm("Reset preferences? Saved takes stay.")) return;
     setMaster(0.8);
@@ -801,7 +847,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
-      if (isTypingTarget(ev.target)) return;
+      if (welcomeOpen || isTypingTarget(ev.target)) return;
       if (ev.repeat) return;
       if (ev.code === "Escape") {
         panic();
@@ -854,7 +900,7 @@ export function App() {
       window.removeEventListener("orientationchange", onHide);
       document.removeEventListener("visibilitychange", vis);
     };
-  }, [manualVel]);
+  }, [manualVel, welcomeOpen]);
 
   useEffect(() => {
     if (!metro) return;
@@ -1001,8 +1047,10 @@ export function App() {
     },
     onHand: (next: HandChoice) => {
       finishSession(true);
+      setTimingResult(null);
       setHand(next);
-      setCoachSnap(coachRef.current.setHand(next));
+      coachRef.current.setHand(next);
+      setCoachSnap(coachRef.current.reset());
     },
     onSpeed: (s: number) => setPracticeSpeed(s),
     onToggleLoop: () => setCoachSnap(coachRef.current.setLoopAct(!coachSnap.loopAct)),
@@ -1024,7 +1072,11 @@ export function App() {
     setCoachSnap(coachRef.current.jumpToStep(idx));
   };
 
-  const highwayHeight = Math.round(Math.min(140, Math.max(64, viewportH * 0.12)));
+  const highwayHeight = Math.round(
+    size.w < 520 || viewportH < 700
+      ? Math.min(64, Math.max(48, viewportH * 0.07))
+      : Math.min(112, Math.max(64, viewportH * 0.08)),
+  );
   const showHighway = !perfMode && studioMode !== "play" && activeProgram != null && activeProgram.steps.length > 0 && view !== "dual";
   const scope = coachRef.current.program === activeProgram ? coachRef.current.scopeBounds() : { start: 0, end: 0 };
 
@@ -1033,7 +1085,7 @@ export function App() {
   );
 
   return (
-    <div className={`app ${perfMode ? "performance" : ""}`}>
+    <div className={`app ${perfMode ? "performance" : ""} ${studioMode !== "play" ? "studying" : ""}`}>
       <header className="rail primary-rail">
         <span className="brand">Piano61</span>
         <button className="primary" onClick={() => void startAudio()} disabled={status === "Preparing" || audioMissing}>
@@ -1071,6 +1123,7 @@ export function App() {
             }}
           />
         </label>
+        <button type="button" onClick={() => setWelcomeOpen(true)}>Help</button>
         <button type="button" className={settingsOpen ? "on" : ""} aria-expanded={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}>
           {settingsOpen ? "Hide settings" : "Settings"}
         </button>
@@ -1722,7 +1775,7 @@ export function App() {
 
       {status === "Locked" || status === "Preparing" ? (
         <div className="banner">
-          <span>
+          <span className="banner-copy">
             Press <strong>Start</strong> to hear the sampled piano.
             {status === "Preparing" ? ` Loading the grand piano (${Math.round(progressPct * 100)}%)...` : " Your first tap on a key also turns the sound on."}
           </span>
@@ -1817,10 +1870,16 @@ export function App() {
         />
       ) : null}
 
+      {welcomeOpen ? (
+        <Suspense fallback={null}>
+          <FirstRun onClose={() => dismissWelcome(false)} onBegin={() => dismissWelcome(true)} onHear={hearNotes} audioAvailable={!audioMissing} />
+        </Suspense>
+      ) : null}
+
       <div
         className="keys"
         ref={keysRef}
-        style={{ minHeight: studioMode === "play" ? keyHeight : Math.max(200, Math.round(viewportH * 0.36)) }}
+        style={{ minHeight: studioMode === "play" ? keyHeight : Math.max(size.w < 520 ? 186 : 200, Math.round(viewportH * (size.w < 520 ? 0.22 : 0.28))) }}
         role="group"
         aria-label="Piano keys"
         onPointerDown={(e) => {
@@ -1900,6 +1959,7 @@ export function App() {
                 tabIndex={-1}
               >
                 {cue ? <em className="finger-badge black-badge">{cue.finger}</em> : null}
+                {labels !== "off" && labels !== "scientific" ? <span>{keyLabel(k.midi, labels, tonic)}</span> : null}
               </button>
             );
           })}

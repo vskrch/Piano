@@ -1,25 +1,33 @@
 # Piano61 practice studio verification
 
-Measured on macOS 26.3 with Node 26.11.1 and headless desktop Chrome and WebKit against Vite preview.
+Measured on macOS with Node 26.11.1 and headless desktop Chrome against the Vite preview served from `dist/`.
 
-| Pass | Finding and change | Measurement |
+| Area | Change | Evidence |
 | --- | --- | --- |
-| Baseline | Existing unit scorecard and desktop flows passed. Local audio analysis ran on the main thread. The YouTube route depended on Vite preview middleware. | 67 unit tests and 8 browser tests. The original active grand samples used 422.1 MB encoded. |
-| Sound and learning | Bundled an attributed stereo Salamander pack with four velocity layers and shorter, faded tails. Corrected the original C4 sample mapping, which used MIDI 59 as the root. Added continuing lessons and automatic target framing. | 42.0 MB encoded across 199 assets, about 90% smaller than the original active fetch. Decoded PCM is 84.0 MB before Web Audio copies. All 7,747 key/velocity pairs resolve and sample hashes match. |
-| Song Lab | Moved analysis to a cancellable worker. Replaced the preview downloader with a YouTube reference paired with local audio. Benchmarked Basic Pitch against sampled notes, a repeat, a triad and a deliberate octave. Tuned onset and overtone handling for the practice map. | All 13 expected note events recovered with no extra events on this fixture. All ten step onsets within 50 ms. A separate 153-step recording mapped in about 5.0 s. |
-| Release checks | Started browser tests on a dedicated preview port to ensure the production WASM policy applies. A real origin shutdown exposed a missing manifest route and a static cache mismatch in Chrome when the origin sent `Vary: Origin`. Verified MP3 import, a full beginner lesson, later acts, cancellation, and offline grand, manifest and AI reuse. | 69 unit tests and the 11-test browser suite in Chrome and WebKit. Unit scorecard 25/25. 87.30% line coverage. Zero axe findings across the three studio modes. |
-
-In a separate Chrome run, the packaged grand reached Ready in 509 ms on loopback. A 75-strike run reported a 0.10 ms p95 for the instrumented note-on handler. The test MP3 mapped in 788 ms. These measurements exclude device contact-to-output latency. The main JS and CSS bundles are 79.76 kB and 2.89 kB Brotli respectively. Preview LCP was 88–96 ms and CLS was 0. The AI bundle, weights and WASM load when the first file is analyzed.
+| First-run tour | Added a four-step guided tour: what Piano61 is, find Middle C, finger numbers 1–5 on C4–G4, and the Listen / Wait for me / Play in time loop. It unlocks audio on **Hear** and starts Step 1. **Help** reopens it; completion persists. | `tests/browser/onboarding.spec.ts`; axe audit of the tour; `docs/user-guide.md` |
+| Sound pack | Bundled an attributed stereo Salamander derivative: four velocity layers per key, 61 root notes, looped tails and 115 release-noise zones. Corrected the original C4 mapping, which used MIDI 59 as the root. | 40.35 MB across 199 assets. All 7,747 key/velocity pairs resolve; every sample hash matches its manifest. |
+| Audio quality | Measured the real engine graph: tuning, adjacent-key evenness, velocity monotonicity, pp–ff range, sustain decay against the full recording, release/steal/loop-seam clicks, headroom and pre-roll. | 20/20 checks, audio score 100%. `docs/evidence/audio-quality.json` |
+| Song Lab | Moved analysis to a cancellable worker. Uploaded files and the built-in Sample Song both use the on-device Basic Pitch model; the built-in DSP transcriber is only a fallback. Added key, tempo, chords, note list, coach plan, acts and finger cues. | Eight-song benchmark 100% (melody F1 0.99–1.00, key 8/8, tempo 8/8, sections 8/8). The built-in sample yields 12 clean steps at 120 BPM in C Major. |
+| Learning | 18 progressive lessons in four units, Listen / Wait / Play in time, hand selection, 50–100% speed, loops, stars and local progress. | `tests/unit/course.test.ts`, `tests/unit/session.test.ts`; browser lessons suite |
+| Layout | Practice panels and the note highway fit without clipping at 1440×900, 1280×800, 1024×768 and 390×844. Song inputs collapse behind **Change song** after analysis. | Screenshot review at all four viewports; no panel overflow in the final layout |
+| PWA | Relative manifest, maskable icons, and a service worker that resolves its shell from the registration scope. The `/Piano/` build reloads offline and keeps the pack/model in the content cache. | `npm run check:pwa`; `PW_CHANNEL=chrome npm run check:pages` (1/1) |
+| Release checks | Unit, browser, audio, song benchmark, PWA, axe, bundle and Core Web Vitals gates all pass. | 118/118 unit, 16/16 browser, 20/20 audio, 8/8 song checks + demo, 1/1 Pages PWA, 0 axe findings, 82.13 kB JS and 2.35 kB CSS Brotli, LCP 304 ms, CLS 0. |
 
 ## Reproduce
 
 ```sh
-npm run check:full
+npm run check:fast
+npm run check:coverage
 PW_CHANNEL=chrome npm run test:browser
-npx playwright test --browser webkit
+PW_CHANNEL=chrome npm run check:pages
+PW_CHANNEL=chrome npm run check:audio
+npm run check:songs
+QUALITY_BROWSER=1 python3 tools/quality_score.py
 python3 tools/plan.py check
 ```
 
-Regenerate the bundled compact derivative with `python3 -B scripts/make_practice_grand.py` from the existing local S05 pack using FFmpeg. With the original pack installed, switch presets in Settings to compare in the same browser.
+Regenerate the compact derivative from the local S05 pack with `node scripts/build-practice-grand.ts` (FFmpeg with libsoxr required). With the full pack installed, switch presets in Settings to compare both in the same browser.
 
-The event benchmark uses bundled C5 samples and a controlled MP3. It does not establish accuracy on commercial mixes or subjective parity with a production piano. The physics, listening, rights and hardware gates for Yamaha voice 001 and physical iPad qualification remain open. The standard YouTube API does not provide the download or audio isolation permissions this workflow would require. [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies/)
+## Limits
+
+The event benchmark uses bundled C5 samples and a controlled MP3. It does not establish accuracy on commercial mixes or subjective parity with a production piano. The physics, listening, rights and hardware gates for Yamaha voice 001 and physical iPad qualification remain open. The standard YouTube API does not provide the download or audio-isolation permissions this workflow would require; a YouTube link is a watch-along reference paired with local audio the user has rights to. See [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies/).

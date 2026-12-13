@@ -13,12 +13,14 @@ export interface PresetRecord {
 
 export const DEFAULT_PRESET = "practice-grand";
 
+const PACK_ROOT = `${import.meta.env.BASE_URL}packs`;
+
 export const INTERNAL_PRESETS: PresetRecord[] = [
   {
     id: DEFAULT_PRESET,
     display: "Salamander Grand",
     category: "piano",
-    packUrl: "/packs/practice-grand",
+    packUrl: `${PACK_ROOT}/practice-grand`,
     available: true,
     development: true,
     certified: false,
@@ -27,7 +29,7 @@ export const INTERNAL_PRESETS: PresetRecord[] = [
     id: "dev-grand",
     display: "Development grand",
     category: "piano",
-    packUrl: "/packs/dev-grand",
+    packUrl: `${PACK_ROOT}/dev-grand`,
     available: true,
     development: true,
     certified: false,
@@ -37,7 +39,7 @@ export const INTERNAL_PRESETS: PresetRecord[] = [
     id: "fixture-sine",
     display: "Pipeline fixture",
     category: "fixture",
-    packUrl: "/packs/fixture-sine",
+    packUrl: `${PACK_ROOT}/fixture-sine`,
     available: true,
     development: true,
     certified: false,

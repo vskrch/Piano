@@ -19,6 +19,7 @@ jobs:
       - run: npm run check:floor
       - run: npm run check:coverage
       - run: npm run build
+      - run: npm run check:pwa
       - run: npx size-limit
       - name: public bundle has no private fixtures
         run: |

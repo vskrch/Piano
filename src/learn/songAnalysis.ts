@@ -1,8 +1,10 @@
 import type { TranscriptionResult } from "./transcribe";
 
-const SAMPLE_RATE = 22050;
+/** The on-device model's sample rate: every analysis input is decoded or generated at this rate. */
+export const MODEL_SAMPLE_RATE = 22_050;
+const SAMPLE_RATE = MODEL_SAMPLE_RATE;
 export const SONG_LIMIT_SECONDS = 150;
-export const SONG_LIMIT_MB = 32;
+export const SONG_LIMIT_MB = 100;
 
 export type AnalysisInput =
   | { kind: "file"; pcm: Float32Array<ArrayBuffer>; sampleRate: number; title: string }
@@ -21,7 +23,7 @@ export async function analyzeSong(
   let clipped = false;
   if (file) {
     if (file.size === 0 || file.size > SONG_LIMIT_MB * 1024 * 1024) {
-      throw new Error(`Choose a non-empty audio file up to ${SONG_LIMIT_MB} MB.`);
+      throw new Error(`Choose a non-empty audio or video file up to ${SONG_LIMIT_MB} MB.`);
     }
     const raw = await file.arrayBuffer();
     signal.throwIfAborted();

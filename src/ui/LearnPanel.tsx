@@ -1,100 +1,117 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import type { CoachSnapshot } from "../learn/coach";
+import type { CourseUnit } from "../learn/course";
 import type { PracticeProgram, PracticeStep } from "../learn/lessons";
+import type { ProgressMap } from "../learn/session";
+import { PracticeControls, Stars } from "./PracticeControls";
+import "./panels.css";
+
+type ControlsProps = Parameters<typeof PracticeControls>[0];
 
 interface LearnPanelProps {
-  lessons: PracticeProgram[];
+  units: CourseUnit[];
   activeLesson: PracticeProgram;
-  completedIds: Set<string>;
+  progress: ProgressMap;
   coach: CoachSnapshot;
   currentStep: PracticeStep | null;
-  waitMode: boolean;
-  demoPlaying: boolean;
-  speed: number;
+  judgement: string | null;
+  controls: ControlsProps;
   onSelectLesson: (id: string) => void;
   onSelectAct: (actIndex: number | null) => void;
-  onToggleLoop: () => void;
-  onToggleWait: () => void;
-  onToggleDemo: () => void;
-  onChangeSpeed: (speed: number) => void;
-  onRestart: () => void;
   onJumpStep: (index: number) => void;
 }
 
 export const LearnPanel = memo(function LearnPanel({
-  lessons,
+  units,
   activeLesson,
-  completedIds,
+  progress,
   coach,
   currentStep,
-  waitMode,
-  demoPlaying,
-  speed,
+  judgement,
+  controls,
   onSelectLesson,
   onSelectAct,
-  onToggleLoop,
-  onToggleWait,
-  onToggleDemo,
-  onChangeSpeed,
-  onRestart,
   onJumpStep,
 }: LearnPanelProps) {
+  const lessons = units.flatMap((u) => u.lessons);
   const pct = coach.totalInScope > 0 ? Math.round((coach.stepInAct / coach.totalInScope) * 100) : 0;
   const nextLesson = lessons[lessons.findIndex((lesson) => lesson.id === activeLesson.id) + 1];
+  const unit = units.find((u) => u.lessons.some((l) => l.id === activeLesson.id));
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   return (
     <section className="studio-panel" aria-label="Piano Learning Studio">
-      <div className="lesson-strip" role="group" aria-label="Beginner lessons">
-        {lessons.map((lesson, idx) => {
-          const active = lesson.id === activeLesson.id;
-          const done = completedIds.has(lesson.id);
-          return (
-            <button
-              key={lesson.id}
-              type="button"
-              aria-pressed={active}
-              className={`lesson-card ${active ? "active" : ""} ${done ? "done" : ""}`}
-              onClick={() => onSelectLesson(lesson.id)}
-            >
-              <span className="lesson-badge">
-                {done ? "Done" : `Step ${idx + 1}`} · {lesson.level}
-              </span>
-              <strong>{lesson.title.replace(/^Step \d+ · /, "")}</strong>
-              <span className="lesson-sub">{lesson.subtitle}</span>
-            </button>
-          );
-        })}
+      <button
+        type="button"
+        className="lesson-picker-toggle"
+        aria-expanded={pickerOpen}
+        onClick={() => setPickerOpen((open) => !open)}
+      >
+        {pickerOpen ? "Hide lessons" : "Lessons"}
+      </button>
+      <div className={`lesson-strip${pickerOpen ? " open" : ""}`} role="group" aria-label="Lessons">
+        {units.map((u) => (
+          <div key={u.id} className="unit">
+            <span className="unit-title">{u.title}</span>
+            <div className="unit-lessons">
+              {u.lessons.map((lesson) => {
+                const idx = lessons.indexOf(lesson);
+                const active = lesson.id === activeLesson.id;
+                const stars = progress[lesson.id]?.stars ?? 0;
+                return (
+                  <button
+                    key={lesson.id}
+                    type="button"
+                    aria-pressed={active}
+                    className={`lesson-card ${active ? "active" : ""} ${stars ? "done" : ""}`}
+                    onClick={() => {
+                      onSelectLesson(lesson.id);
+                      setPickerOpen(false);
+                    }}
+                  >
+                    <span className="lesson-badge">
+                      {`Step ${idx + 1}`} · {lesson.level}
+                      {stars ? <Stars count={stars} /> : null}
+                    </span>
+                    <strong>{lesson.title.replace(/^Step \d+ · /, "")}</strong>
+                    <span className="lesson-sub">{lesson.subtitle}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
 
       <div className="coach-bar">
         <div className="coach-main">
           <div className="coach-header">
             <strong>{activeLesson.title}</strong>
+            {unit ? <span className="pill">{unit.title}</span> : null}
             <span className="pill">{activeLesson.keySignature}</span>
-            <span className="pill">{Math.round(activeLesson.bpm * speed)} BPM</span>
+            <span className="pill">{Math.round(activeLesson.bpm * controls.speed)} BPM</span>
             {coach.hits + coach.misses > 0 ? <span className="pill accent">Accuracy {coach.accuracy}%</span> : null}
             <span className="pill">Streak {coach.streak}</span>
           </div>
-          <p className="coach-tip">{activeLesson.handTip}</p>
+          <p className="coach-tip">{activeLesson.handTip}{activeLesson.credit ? ` Melody: ${activeLesson.credit}.` : ""}</p>
           <div className={`coach-feedback ${coach.feedbackKind}`} aria-live="polite">
-            {currentStep ? (
+            {currentStep && controls.mode === "wait" ? (
               <>
                 <span className="next-tag">Next Key</span>
                 <strong>{currentStep.label}</strong>
                 <span className="cue-list">
                   {currentStep.cues.map((c) => (
-                    <span
-                      key={`${c.hand}-${c.midi}`}
-                      className={`cue-chip ${coach.matchedNotes.includes(c.midi) ? "matched" : ""}`}
-                    >
+                    <span key={`${c.hand}-${c.midi}`} className={`cue-chip ${c.hand === "LH" ? "lh" : ""} ${coach.matchedNotes.includes(c.midi) ? "matched" : ""} ${coach.autoNotes.includes(c.midi) ? "auto" : ""}`}>
                       {c.note} · {c.hand} {c.finger}
                     </span>
                   ))}
                 </span>
                 <span className="feedback-msg">{coach.feedback}</span>
               </>
-            ) : (
+            ) : controls.mode === "wait" ? (
               <strong>{coach.feedback}</strong>
+            ) : (
+              <span className="feedback-msg">{judgement ?? (controls.mode === "listen" ? "Press Listen and watch the falling notes land on the keys." : "Press Count in & play. Four clicks, then play each note as it reaches the keys.")}</span>
             )}
           </div>
           <div
@@ -108,35 +125,11 @@ export const LearnPanel = memo(function LearnPanel({
             <div className="progress-fill" style={{ width: `${coach.completed ? 100 : pct}%` }} />
           </div>
         </div>
-
         <div className="coach-actions">
           {coach.completed && coach.activeActIndex === null && nextLesson ? (
             <button type="button" className="primary" onClick={() => onSelectLesson(nextLesson.id)}>Next lesson</button>
           ) : null}
-          <button type="button" className={demoPlaying ? "on" : ""} onClick={onToggleDemo}>
-            {demoPlaying ? "Stop Demo" : "Hear Demo"}
-          </button>
-          <button type="button" aria-pressed={waitMode} className={waitMode ? "on" : ""} onClick={onToggleWait}>
-            {waitMode ? "Wait Mode: On" : "Wait Mode: Off"}
-          </button>
-          <div className="speed-group" role="group" aria-label="Practice speed">
-            {[0.5, 0.75, 1].map((s) => (
-              <button
-                key={s}
-                type="button"
-                className={speed === s ? "on" : ""}
-                onClick={() => onChangeSpeed(s)}
-              >
-                {Math.round(s * 100)}%
-              </button>
-            ))}
-          </div>
-          <button type="button" aria-pressed={coach.loopAct} className={coach.loopAct ? "on" : ""} onClick={onToggleLoop}>
-            {coach.loopAct ? "Loop: On" : "Loop"}
-          </button>
-          <button type="button" onClick={onRestart}>
-            Restart
-          </button>
+          <PracticeControls {...controls} />
         </div>
       </div>
 
@@ -185,3 +178,5 @@ export const LearnPanel = memo(function LearnPanel({
     </section>
   );
 });
+
+export default LearnPanel;

@@ -2,7 +2,13 @@
 
 Playable internal piano at `npm run preview` → `http://127.0.0.1:4173`. Press Start.
 
-Sound: Salamander development pack, labeled **Development sound • reference match pending**. Fixture pack is pipeline-only. Neither is Yamaha 001.
+Live installable PWA: `https://vskrch.github.io/Piano/`. It deploys from the `pages` branch with `.github/workflows/pages.yml`.
+
+LAN iPad preview: `npm run ipad`, then `http://<LAN-IP>:4173`.
+
+Sound: Salamander development pack, labeled **Development sound • Salamander Grand**. Fixture pack is pipeline-only. Neither is Yamaha 001.
+
+New users start with a four-step tour (Middle C, finger numbers, practice loop); **Help** reopens it. Learn Steps has 18 lessons. Song Lab turns a local MP3 or the built-in sample into an Easy / Medium / Full map with key, tempo, chords, notes, acts, finger cues and a practice plan. A YouTube link is a watch-along reference, not downloaded audio.
 
 ## Blocked
 
@@ -30,6 +36,14 @@ npm run typecheck
 npm test
 npm run build
 npm run preview
+npm run ipad
+npm run check:a11y
+npm run check:pwa
+PW_CHANNEL=chrome npm run check:pages
+npm run check:perf
+npm run check:audio
+npm run check:songs
+QUALITY_BROWSER=1 python3 tools/quality_score.py
 ```
 
 Guide: `docs/user-guide.md`.

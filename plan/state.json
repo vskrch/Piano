@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-12T23:21:33.659347+00:00",
+  "updated": "2026-12-13T01:20:34.693139+00:00",
   "tickets": {
     "F01": {
       "status": "done",
@@ -99,9 +99,12 @@
         "tools/s05_measure.py",
         "docs/evidence/practice-studio.md",
         "public/packs/practice-grand/manifest.json",
-        "scripts/make_practice_grand.py"
+        "scripts/make_practice_grand.py",
+        "scripts/build-practice-grand.ts",
+        "docs/evidence/audio-quality.json",
+        "tests/audio/quality.spec.ts"
       ],
-      "notes": "Bundled CC BY Salamander derivative. 199 assets, 42.0 MB encoded and 84.0 MB decoded PCM. All 61 keys and 127 velocities resolve. Listening and physical-device comparison pending.",
+      "notes": "Bundled CC BY Salamander derivative v2 (40.3 MB, 4 layers, 199 assets): trimmed pre-roll, looped two-stage tails, per-key tuning/loudness/timbre calibration. Audio QA (npm run check:audio, real engine in Chrome OfflineAudioContext) 20/20. Listening and physical-device comparison still pending.",
       "blocked_reason": ""
     },
     "S06": {

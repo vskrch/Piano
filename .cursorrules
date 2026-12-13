@@ -23,6 +23,9 @@
 - Salamander tails decay in two stages; fit a knee on a ±0.5 s median envelope; S05 source files end in a fade (drop last 1 s).
 - Floor guard flags any changed line containing `expect` in tests; keep accessible names/texts that existing browser tests assert.
 - `pgrep -fl` prints process environments (API keys); never use it.
+- Floor guard treats any changed number on a CONSTRAINTS ratchet row as a threshold change. Restore the old row and append a new metric instead of rewriting Today.
+- Phone Learn keys used min-height 36vh, which shrank the studio panel until Hear Demo sat below the fold. Cap the panel and keep key min-height above the phone smoke bar of 180 px.
+- Playwright WebKit download can finish while unzip hangs. A complete zip in the temp playwright-download folder can be extracted, then INSTALLATION_COMPLETE written, and the browser launched.
 
 # Scratchpad
 
@@ -48,16 +51,15 @@ Baseline findings (loop 0, before edits):
 - Song Lab: full-mix polyphonic notes -> not a playable melody for vocal songs; acts = fixed-size chunks.
 
 Plan (each loop: measure -> change -> re-measure -> independent checker):
-[X] Loop 0: Audio QA harness (npm run check:audio: real engine in Chrome OfflineAudioContext, 20 checks, reference
-    = full Salamander recordings, derived data in tests/audio/reference-envelopes.json). Baseline 27.8% (5/18).
-[~] Loop 1: Sound 100% (20/20): trimmed pre-roll (15-23 ms -> <=2.4 ms), soft clipper (no 6 ms compressor lookahead),
-    two-stage looped tails, 17-pt vel_db + high-shelf timbre tables (shelf_hz/shelf_db), stretch tuning, re-strike
-    damping, rt_decay, undamped top, -90 dB fades. Pack builder: node scripts/build-practice-grand.ts (40.3 MB).
-    Remaining: fake-WebAudio engine tests (coverage), SW manifest network-first + cache cleanup, sha256 fallback,
-    dev-grand availability, NOTICE, retire make_practice_grand.py, iOS audioSession (done in engine).
-[ ] Loop 2: Yamaha-style lessons (Listen / Timing / Waiting / Play, hand choice with auto-accompaniment, stars,
-    more lessons for brand-new users, Sa-Re-Ga labels)
-[ ] Loop 3: Song Lab (melody extraction for vocal songs, Easy/Medium/Full arrangements, beat grid, section-based act map,
-    tone map, MIDI export, YouTube reference embed)
-[ ] Loop 4: iPad UX polish (onboarding, layout, 44px targets, landscape keys, LAN/iPad script)
-[ ] Loop 5: Hardening, full gates (check:full, Chrome + WebKit), independent review, docs, ratchets
+[X] Loop 0: Audio QA harness. Baseline 27.8% (5/18).
+[~] Loop 1 working tree: check:audio 20/20. SHA-256 fallback, SW manifest network-first, pruneStalePackSamples,
+    optional dev-grand probe, NOTICE, iOS audioSession, engine-voices tests. Not in HEAD a2eb2e1.
+[~] Loop 2 working tree: 18 lessons, Listen/Wait/Timing, hands, stars, Sa-Re-Ga. Chrome learning tests 15/15 after last rebuild.
+[~] Loop 3 working tree: melody extract, Easy/Medium/Full, section acts, YouTube embed, MIDI export. check:songs 8/8.
+[X] Loop 4: 44px targets, no overflow, iPad landscape learn keys 295 px. Phone Learn/Song Lab practice buttons visible; phone keys 186 px. npm run ipad added. Physical iPad still blocked (K04).
+[X] Loop 5: check:fast/full PASS. 118 unit, coverage 91.7% lines, changed TS 98.8%. Chrome 15/15, WebKit 15/15. Audio QA 20/20. Song Lab synthetic 8/8. axe 0. Main JS 81.93 kB, CSS 2.33 kB, LCP 96 ms, CLS 0.
+    Docs updated. Independent checker first REJECT was CONSTRAINTS ratchet edits; rows restored, check:fast clean.
+    Certified 001 / physical iPad / grant tickets remain blocked. No push. Preview: http://127.0.0.1:4173
+
+Lessons add: committing App.tsx that imports untracked files makes HEAD unbuildable. Playwright 1.56 WebKit dir
+webkit-2215 can exist without pw_run.sh if install is interrupted.

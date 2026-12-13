@@ -1,6 +1,23 @@
 import { noteName } from "../music/pitch";
 import type { PracticeAct, PracticeProgram, PracticeStep } from "./lessons";
 
+/** Which hand the learner plays; the app plays the other hand's notes. */
+export type HandChoice = "both" | "right" | "left";
+
+/** Notes the learner must play in a step for the chosen hand. */
+export function requiredNotes(step: PracticeStep, hand: HandChoice): number[] {
+  if (hand === "both") return step.notes;
+  const want = hand === "right" ? "RH" : "LH";
+  return step.cues.filter((c) => c.hand === want).map((c) => c.midi);
+}
+
+/** Notes the app plays for the learner in a step (the hand they are not practising). */
+export function accompanimentNotes(step: PracticeStep, hand: HandChoice): number[] {
+  if (hand === "both") return [];
+  const mine = new Set(requiredNotes(step, hand));
+  return step.notes.filter((m) => !mine.has(m));
+}
+
 export interface CoachSnapshot {
   programId: string;
   activeActIndex: number | null;
@@ -10,6 +27,9 @@ export interface CoachSnapshot {
   totalInScope: number;
   matchedNotes: number[];
   targetNotes: number[];
+  /** Notes the app plays for the hand the learner is not practising. */
+  autoNotes: number[];
+  hand: HandChoice;
   hits: number;
   misses: number;
   streak: number;
@@ -25,6 +45,7 @@ export class PracticeCoach {
   activeActIndex: number | null = null;
   loopAct = false;
   stepIndex = 0;
+  hand: HandChoice = "both";
   private matched = new Set<number>();
   hits = 0;
   misses = 0;
@@ -53,6 +74,27 @@ export class PracticeCoach {
     }
     this.loopAct = loopAct;
     return this.reset();
+  }
+
+  /** Practise one hand (the app plays the other) or both; restarts the current step's matching. */
+  setHand(hand: HandChoice): CoachSnapshot {
+    this.hand = hand;
+    this.matched.clear();
+    return this.snapshot();
+  }
+
+  /** True when the current step has nothing for the learner to play (the other hand only). */
+  isAutoStep(): boolean {
+    const step = this.currentStep();
+    return step != null && requiredNotes(step, this.hand).length === 0;
+  }
+
+  /** Moves past a step the app played on its own, without scoring it. */
+  advanceAuto(): CoachSnapshot {
+    if (!this.isAutoStep()) return this.snapshot();
+    this.matched.clear();
+    this.moveNext();
+    return this.snapshot();
   }
 
   setLoopAct(loop: boolean): CoachSnapshot {
@@ -107,12 +149,15 @@ export class PracticeCoach {
   onNotePlayed(midi: number): { advanced: boolean; matched: boolean; snapshot: CoachSnapshot } {
     const step = this.currentStep();
     if (!step) return { advanced: false, matched: false, snapshot: this.snapshot() };
+    const required = requiredNotes(step, this.hand);
+    if (!required.length) return { advanced: false, matched: false, snapshot: this.snapshot() };
+    const cues = step.cues.filter((c) => required.includes(c.midi));
 
-    if (step.notes.includes(midi)) {
+    if (required.includes(midi)) {
       this.matched.add(midi);
-      const allMatched = step.notes.every((n) => this.matched.has(n));
+      const allMatched = required.every((n) => this.matched.has(n));
       if (!allMatched) {
-        const remaining = step.cues.filter((c) => !this.matched.has(c.midi)).map((c) => c.note);
+        const remaining = cues.filter((c) => !this.matched.has(c.midi)).map((c) => c.note);
         this.feedback = `Nice! Now add ${remaining.join(" + ")}`;
         this.feedbackKind = "good";
         return { advanced: false, matched: true, snapshot: this.snapshot() };
@@ -122,30 +167,14 @@ export class PracticeCoach {
       this.streak += 1;
       if (this.streak > this.bestStreak) this.bestStreak = this.streak;
       this.matched.clear();
-
-      const { start, end } = this.scopeBounds();
-      if (this.stepIndex + 1 < end) {
-        this.stepIndex += 1;
-        const next = this.currentStep();
-        this.feedback = next?.tip ?? (next ? `Great! Next: ${next.label}` : "Well done!");
-        this.feedbackKind = "good";
-      } else if (this.loopAct && end > start) {
-        this.stepIndex = start;
-        this.feedback = "Looping section — great flow!";
-        this.feedbackKind = "good";
-      } else {
-        this.stepIndex = end;
-        this.completed = true;
-        this.feedback = `Completed with ${this.accuracy()}% accuracy!`;
-        this.feedbackKind = "done";
-      }
+      this.moveNext();
       return { advanced: true, matched: true, snapshot: this.snapshot() };
     }
 
     this.misses += 1;
     this.streak = 0;
-    const missing = step.cues.filter((c) => !this.matched.has(c.midi));
-    const target = missing[0] ?? step.cues[0];
+    const missing = cues.filter((c) => !this.matched.has(c.midi));
+    const target = missing[0] ?? cues[0];
     if (target) {
       const dir = midi < target.midi ? "higher (to the right)" : "lower (to the left)";
       this.feedback = `Played ${noteName(midi)} — try ${target.note} (${target.hand} finger ${target.finger}), ${dir}.`;
@@ -154,6 +183,25 @@ export class PracticeCoach {
     }
     this.feedbackKind = "hint";
     return { advanced: false, matched: false, snapshot: this.snapshot() };
+  }
+
+  private moveNext(): void {
+    const { start, end } = this.scopeBounds();
+    if (this.stepIndex + 1 < end) {
+      this.stepIndex += 1;
+      const next = this.currentStep();
+      this.feedback = next?.tip ?? (next ? `Great! Next: ${next.label}` : "Well done!");
+      this.feedbackKind = "good";
+    } else if (this.loopAct && end > start) {
+      this.stepIndex = start;
+      this.feedback = "Looping section — great flow!";
+      this.feedbackKind = "good";
+    } else {
+      this.stepIndex = end;
+      this.completed = true;
+      this.feedback = `Completed with ${this.accuracy()}% accuracy!`;
+      this.feedbackKind = "done";
+    }
   }
 
   accuracy(): number {
@@ -173,7 +221,9 @@ export class PracticeCoach {
       stepInAct: Math.max(0, this.stepIndex - start),
       totalInScope: Math.max(0, end - start),
       matchedNotes: [...this.matched],
-      targetNotes: step ? [...step.notes] : [],
+      targetNotes: step ? requiredNotes(step, this.hand) : [],
+      autoNotes: step ? accompanimentNotes(step, this.hand) : [],
+      hand: this.hand,
       hits: this.hits,
       misses: this.misses,
       streak: this.streak,

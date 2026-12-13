@@ -120,6 +120,12 @@ describe("Measurable Loop Engineering Scorecard (>99% across all 5 dimensions)",
     const hitRes = coach.onNotePlayed(firstNote);
     const jumped = coach.jumpToStep(coach.program.steps.length - 1);
     record("learn", "coach wait-mode, directional hint, advance & jumpToStep", !missRes.advanced && missRes.snapshot.misses === 1 && hitRes.advanced && jumped.stepIndex === coach.program.steps.length - 1);
+    const firstRun = readFileSync(resolve("src/ui/FirstRun.tsx"), "utf8");
+    record("learn", "first-run tour teaches Middle C, finger numbers and the practice loop",
+      firstRun.includes("Find Middle C") && firstRun.includes("Five fingers, five notes")
+      && firstRun.includes("Listen, wait, then play in time") && firstRun.includes("onHear([60, 62, 64, 65, 67])"));
+    record("learn", "first-run tour can reopen from Help and persists completion",
+      appSrc.includes('WELCOME_KEY = "piano61.welcome.v1"') && appSrc.includes("onClick={() => setWelcomeOpen(true)}"));
 
     // --- Dimension 4: MP3 & YouTube Song-to-Keys Studio ---
     const demo = synthesizeDemoMelodyPcm(22050);
@@ -152,6 +158,10 @@ describe("Measurable Loop Engineering Scorecard (>99% across all 5 dimensions)",
     record("songlab", "WAV file upload decode -> transcribe pipeline", trWav.program.steps.length >= 10 && trWav.program.acts.length >= 1);
     record("songlab", "chord recognizer covers C, Am, G, F", recognizeChord([60, 64, 67]) === "C" && recognizeChord([57, 60, 64]) === "Am" && recognizeChord([55, 59, 62]) === "G" && recognizeChord([53, 57, 60]) === "F");
     record("songlab", "YouTube URL validator strict & injection-safe", extractYouTubeId("https://youtu.be/dQw4w9WgXcQ") === "dQw4w9WgXcQ" && extractYouTubeId("dQw4w9WgXcQ;id") === null);
+    const labSrc = readFileSync(resolve("src/ui/SongLabPanel.tsx"), "utf8");
+    record("songlab", "Song Lab shows tones, a coach plan and the 3-step upload flow",
+      labSrc.includes("pitchHistogram.slice(0, 8)") && labSrc.includes("Coach&apos;s plan")
+      && labSrc.includes("Turn any song into your next lesson"));
 
     // --- Dimension 5: Contracts, Architecture & Honesty ---
     const engineFiles = readdirSync(resolve("src/engine")).filter((f) => f.endsWith(".ts"));
@@ -169,7 +179,7 @@ describe("Measurable Loop Engineering Scorecard (>99% across all 5 dimensions)",
     );
     record("contracts", "external hardware/grant gates stay honestly blocked", blockedIntact);
     const swSrc = readFileSync(resolve("public/sw.js"), "utf8");
-    record("contracts", "service worker bypasses /api/ routes", swSrc.includes('"/api/"'));
+    record("contracts", "service worker is scope-relative and bypasses API routes", swSrc.includes('"api/"') && swSrc.includes("self.registration.scope"));
 
     const passed = checks.filter((c) => c.pass).length;
     const score = (passed / checks.length) * 100;

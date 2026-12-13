@@ -5,10 +5,11 @@ import wasm from "@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm.wasm?url"
 import simd from "@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm-simd.wasm?url";
 import threaded from "@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm-threaded-simd.wasm?url";
 import { frequencyHz, noteName } from "../music/pitch";
+import { MODEL_SAMPLE_RATE } from "./songAnalysis";
 import { makePracticeMap, type DetectedTone, type TranscriptionResult } from "./transcribe";
 
-export const MODEL_PATH = "/models/basic-pitch-1/model.json";
-export const MODEL_SAMPLE_RATE = 22050;
+export { MODEL_SAMPLE_RATE };
+export const MODEL_PATH = `${import.meta.env.BASE_URL}models/basic-pitch-1/model.json`;
 
 export async function loadTranscriptionModel(): Promise<GraphModel> {
   setWasmPaths({
@@ -56,32 +57,83 @@ export function transcribeWithModel(
   onProgress(1);
   const durationSec = pcm.length / MODEL_SAMPLE_RATE;
   const tones: DetectedTone[] = [];
-  const events = frames.length
-    ? noteFramesToTime(outputToNotesPoly(frames, onsets, 0.5, 0.3, 7, false, null, null, false))
-    : [];
-  for (const note of events) {
+  const noteFrames = frames.length ? outputToNotesPoly(frames, onsets, 0.5, 0.3, 7, false, null, null, false) : [];
+  const events = noteFramesToTime(noteFrames);
+  events.forEach((note, n) => {
     const startMs = Math.max(0, Math.round(note.startTimeSeconds * 1000));
     const endMs = Math.min(Math.round(durationSec * 1000), Math.round((note.startTimeSeconds + note.durationSeconds) * 1000));
-    if (endMs <= startMs) continue;
+    if (endMs <= startMs) return;
     const midi = note.pitchMidi;
+    // Strength of the model's attack evidence where the note starts (Basic Pitch key 0 is MIDI 21).
+    const startFrame = noteFrames[n]!.startFrame;
+    let onset = 0;
+    for (let f = Math.max(0, startFrame - 1); f <= Math.min(onsets.length - 1, startFrame + 1); f++) onset = Math.max(onset, onsets[f]![midi - 21] ?? 0);
     tones.push({
       midi, note: noteName(midi), hz: frequencyHz(midi, 440), startMs, endMs,
       durationMs: endMs - startMs,
       velocity: Math.max(1, Math.min(127, Math.round(note.amplitude * 127))),
       confidence: note.amplitude,
+      onset,
     });
+  });
+  return makePracticeMap(cleanTones(tones), { durationSec, title, source: "audio" });
+}
+
+/** Onsets this close together are one strike (a chord), whatever model frame each note landed in. */
+const CHORD_ONSET_MS = 30;
+/** Same-pitch notes closer than this are touching (one held note split by the model, or a glide into it). */
+const TOUCH_MS = 30;
+/** Model attack evidence of a real (re)strike; vibrato or glide splits score far lower (~0.5-0.7). */
+const REAL_ATTACK = 0.85;
+
+/**
+ * Joins same-pitch fragments of one held note (sung vibrato makes the model split notes; the later fragment has
+ * no real attack) and drops faint, attack-less glide ghosts that run straight into a struck note of that pitch.
+ */
+function joinFragments(input: DetectedTone[]): DetectedTone[] {
+  const byPitch = [...input].sort((a, b) => a.midi - b.midi || a.startMs - b.startMs);
+  const kept: DetectedTone[] = [];
+  for (let i = 0; i < byPitch.length; i++) {
+    const t = byPitch[i]!;
+    const next = byPitch[i + 1];
+    const touchesNext = next && next.midi === t.midi && next.startMs - (t.startMs + t.durationMs) <= TOUCH_MS;
+    if (touchesNext && t.confidence < 0.3 && (t.onset ?? 1) < 0.6 && (next.onset ?? 1) >= REAL_ATTACK) continue;
+    const prev = kept.at(-1);
+    if (prev && prev.midi === t.midi && t.startMs - (prev.startMs + prev.durationMs) <= TOUCH_MS && (t.onset ?? 1) < REAL_ATTACK) {
+      prev.durationMs = Math.max(prev.durationMs, t.startMs + t.durationMs - prev.startMs);
+      prev.endMs = prev.startMs + prev.durationMs;
+      prev.confidence = Math.max(prev.confidence, t.confidence);
+      continue;
+    }
+    kept.push(t);
+  }
+  return kept;
+}
+
+/**
+ * Joins split notes, snaps chord notes to their shared onset, orders by time then pitch, and drops piano overtone
+ * ghosts: a faint, faster-decaying pitch an octave above a note that starts with it. Played octaves keep more
+ * level and length.
+ */
+export function cleanTones(input: readonly DetectedTone[]): DetectedTone[] {
+  const tones = joinFragments(input.map((t) => ({ ...t }))).sort((a, b) => a.startMs - b.startMs || a.midi - b.midi);
+  let clusterStart = Number.NEGATIVE_INFINITY;
+  for (const tone of tones) {
+    if (tone.startMs - clusterStart > CHORD_ONSET_MS) clusterStart = tone.startMs;
+    else {
+      tone.durationMs += tone.startMs - clusterStart;
+      tone.startMs = clusterStart;
+    }
   }
   tones.sort((a, b) => a.startMs - b.startMs || a.midi - b.midi);
   let first = 0;
-  const clearTones = tones.filter((tone) => {
+  return tones.filter((tone) => {
     while (tones[first]!.startMs < tone.startMs - 35) first++;
     for (let i = first; i < tones.length && tones[i]!.startMs <= tone.startMs + 35; i++) {
       const lower = tones[i]!;
-      // A faint, shorter pitch starting with its lower octave is often a piano overtone.
       if (lower.midi === tone.midi - 12 && tone.confidence < 0.45 && tone.confidence < lower.confidence * 0.56
-          && tone.durationMs < lower.durationMs * 0.75) return false;
+          && tone.durationMs < lower.durationMs * 0.78) return false;
     }
     return true;
   });
-  return makePracticeMap(clearTones, { durationSec, title, source: "audio" });
 }

@@ -4,26 +4,37 @@ The default sound is **Development sound • Salamander Grand**, sampled from a 
 
 ## Play
 
-1. Open the app. Press **Start**. Sound unlocks only from that gesture.
+1. Open the app. The first visit starts with a short tour: find Middle C, number your fingers, and learn the three practice steps. Press **Start**, or tap **Turn on sound**. Sound unlocks only from that gesture. **Help** in the header reopens the tour.
 2. Wait for **Ready**. Do not play during **Preparing**.
 3. Touch or click keys. Use two or more fingers. Drag across keys for a glissando.
 4. **Panic** stops every sounding note. Escape also panics.
-5. **Grand** returns to the development grand, transpose 0 and A4 440. Master level and saved takes stay.
+5. **Grand piano reset** in Settings returns to the development grand, transpose 0 and A4 440. Master level and saved takes stay.
 
 ## Learn Steps
 
-1. Select **Learn Steps** and start with **Meet Middle C**. Read the hand position guide.
-2. Press **Hear Demo** to hear an example. Choose 50% or 75% for a slower demo.
-3. With **Wait Mode** on, press the highlighted note. A missed note gives a direction cue. For a chord, add the highlighted notes until the step advances.
-4. Choose an act to practice a short section. Finish all acts and select **Next lesson** to continue.
+1. Select **Learn Steps**. Eighteen lessons run from **Meet Middle C** through **Sa Re Ga Ma**. On a phone, tap **Lessons** to open the list.
+2. Choose **1 Listen**, **2 Wait for me**, or **3 Play in time**.
+3. In Wait for me, press the highlighted note. A missed note gives a direction cue. For a chord, add the highlighted notes until the step advances.
+4. Choose **Right**, **Left**, or **Both**. With one hand selected, the app plays the other hand and moves on.
+5. **Play in time** counts four clicks, then scores each note. Stars stay on this device.
+6. Choose an act to practice a short section. Finish the lesson and select **Next lesson** to continue.
+7. Settings → **Key labels** → **Sa Re Ga** puts Sa on the key note of the current lesson.
 
 ## Song Lab
 
-1. Upload an MP3 or WAV recording up to 32 MB, or choose **Try Sample Song**. Start with solo piano or a clear melody. The map covers up to the first 150 seconds.
-2. Pick an act, hear it with **Play Keys**, then follow the highlighted notes. The practice map can fold notes into the 61-key range and simplify chords to three notes.
-3. To use a YouTube reference, add its link and upload a local audio copy you have permission to use. Open the reference to compare it with the practice map.
+1. Upload an audio or video file up to 100 MB, or choose **Try Sample Song**. Both paths use the on-device AI model; the sample is a clean 12-step melody. Start with solo piano or a clear melody. The map covers up to the first 150 seconds.
+2. Read the key, tempo, chords and detected notes. Pick **Easy · Melody**, **Medium · Melody + Bass**, or **Full · All notes**, then follow the coach plan: slow to 50%, loop one act, use Wait mode for one hand, then Play in time for stars.
+3. A YouTube link is a watch-along reference. The app does not download or isolate YouTube audio. Upload a local audio copy you have permission to use.
+4. **Watch here** embeds the reference. **Export practice MIDI** saves the current practice map.
 
-The model estimates pitches from the recording. Chords, key and tempo are estimates. If the model is unavailable, Song Lab reports that it used basic note detection.
+## iPad on your Wi-Fi
+
+```bash
+npm run build
+npm run ipad
+```
+
+`npm run ipad` serves the built app on your local network at port 4173. Open `http://<this-computer-LAN-IP>:4173` on the iPad. Plain HTTP is enough to play. Add to Home Screen and offline install need HTTPS, which this preview does not provide. Turn the Ring/Silent switch off if the iPad stays silent; the app asks iOS for playback audio, and that path is unverified on a physical iPad.
 
 ## Performance controls
 
