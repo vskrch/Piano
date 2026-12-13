@@ -89,7 +89,7 @@ npm run check:songs
 QUALITY_BROWSER=1 python3 tools/quality_score.py
 ```
 
-Latest verified on 2026-12-13: **185/185** unit tests, **28/28** scorecard checks, **21/21** browser tests, **17/17** composite quality checks, **20/20** audio checks, **11/11** Song Lab checks plus the built-in demo, **1/1** Pages PWA check, **92.66%** project coverage (**93.7%** changed lines), **85.83 kB** JS and **2.38 kB** CSS (Brotli), LCP **104 ms**, CLS **0**, and **0** critical/serious axe violations. The floor and thresholds live in [CONSTRAINTS.md](CONSTRAINTS.md).
+Latest verified on 2026-12-13: **192/192** unit tests, **28/28** scorecard checks, **21/21** browser tests, **17/17** composite quality checks, **20/20** audio checks, **11/11** Song Lab checks plus the built-in demo, **1/1** Pages PWA check, **92.71%** project coverage (**93.8%** changed lines), **85.83 kB** JS and **2.38 kB** CSS (Brotli), LCP **108 ms**, CLS **0**, and **0** critical/serious axe violations. The floor and thresholds live in [CONSTRAINTS.md](CONSTRAINTS.md).
 
 ## Architecture
 
