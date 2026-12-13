@@ -49,6 +49,24 @@ test("Play in time counts in, plays the passage and grades it with stars", async
   await expect(page.getByRole("button", { name: "Count in & play" })).toBeVisible();
 });
 
+test("backgrounding pauses a play-along and keeps the run", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Learn Steps" }).click();
+  await page.getByRole("button", { name: /Act 1 · Home Position/ }).click();
+  await page.getByRole("radiogroup", { name: "Practice step" }).getByRole("radio", { name: "3 Play in time" }).click();
+  await page.getByRole("button", { name: "Count in & play" }).click();
+  await expect(page.getByText(/Count in: 1 · 2 · 3 · 4/)).toBeVisible({ timeout: 170_000 });
+
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect(page.getByText(/Practice paused when the window lost focus/)).toBeVisible();
+  await page.getByRole("button", { name: "Resume practice" }).click();
+  await expect(page.getByText(/Practice paused when the window lost focus/)).toBeHidden();
+
+  const result = page.locator(".result-card");
+  await expect(result).toBeVisible({ timeout: 30_000 });
+  await expect(result).toContainText("0 perfect · 0 good · 6 missed");
+});
+
 test("Sa Re Ga labels follow the key of the lesson", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Settings" }).click();

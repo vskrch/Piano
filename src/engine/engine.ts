@@ -1,11 +1,6 @@
 import type { AttackToken, PartId, PrepState, SettingsSnapshot } from "../../contracts/engine";
 import { frequencyHz, playbackRate, soundingMidi } from "../music/pitch";
-import {
-  buildZoneIndex,
-  resolveAttackIndexed,
-  resolveReleaseIndexed,
-  type ZoneIndex,
-} from "../packs/manifest";
+import { buildZoneIndex, resolveAttackIndexed, resolveReleaseIndexed, type ZoneIndex } from "../packs/manifest";
 import type { LoadedPack } from "../packs/loader";
 import { releaseNoiseGain, tailTiming, zoneTimbre, zoneVelocityGain } from "./pcm";
 import { Ownership } from "./ownership";
@@ -75,7 +70,10 @@ export class PianoEngine {
   effects: EffectBus | null = null;
   effectSettings: EffectSettings = { ...DEFAULT_EFFECTS };
   bypassEffects = false;
+  private clicks = new Map<OscillatorNode, "metro" | "count">();
   private voices = new Map<string, VoiceRuntime[]>();
+  /** Damper-noise sources outlive their note and are not in `voices`, so Panic still has to reach them. */
+  private releaseNoises = new Set<{ src: AudioBufferSourceNode; gain: GainNode }>();
   private startLock = false;
   private generation = 0;
   private buffers = new Map<string, AudioBuffer>();
@@ -173,7 +171,15 @@ export class PianoEngine {
     this.effects?.apply(this.effectSettings);
   }
 
-  click(accent: boolean, when?: number, level = 0.2): void {
+  stopClicks(group?: "metro" | "count"): void {
+    for (const [osc, owner] of this.clicks) {
+      if (group && group !== owner) continue;
+      osc.stop();
+      this.clicks.delete(osc);
+    }
+  }
+
+  click(accent: boolean, when?: number, level = 0.2, group: "metro" | "count" = "metro"): void {
     if (!this.context || !this.master) return;
     const osc = this.context.createOscillator();
     const g = this.context.createGain();
@@ -187,6 +193,7 @@ export class PianoEngine {
     g.gain.exponentialRampToValueAtTime(Math.max(0.0001, level), t + 0.002);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.038);
     osc.onended = () => {
+      this.clicks.delete(osc);
       try {
         osc.disconnect();
         g.disconnect();
@@ -196,6 +203,7 @@ export class PianoEngine {
     };
     osc.start(t);
     osc.stop(t + 0.045);
+    this.clicks.set(osc, group);
   }
 
   async switchPack(pack: LoadedPack): Promise<void> {
@@ -222,11 +230,12 @@ export class PianoEngine {
   prepareProgress = 0;
 
   /**
-   * Copies the pack's PCM into AudioBuffers. Consumes `pack.samples`: each decoded array is dropped once its
-   * AudioBuffer exists, so the pack is resident once instead of twice.
+   * Copies the pack's PCM into AudioBuffers, then drops the decoded copies. The drop happens only
+   * after the ready commit so an interrupted prepare leaves the pack reusable for a retry.
    */
   async prepare(pack: LoadedPack, onProgress?: (done: number, total: number) => void): Promise<void> {
     if (this.startLock) return;
+    const previousState = this.state;
     this.startLock = true;
     this.state = "preparing";
     this.prepareProgress = 0;
@@ -236,28 +245,71 @@ export class PianoEngine {
       if (!ctx) throw new Error("audio locked");
       const buffers = new Map<string, AudioBuffer>();
       const names = [...pack.samples.keys()];
+      if (!names.length) throw new Error("pack preparation incomplete");
       let done = 0;
       for (const name of names) {
         const pcm = pack.samples.get(name)!;
-        if (gen !== this.generation) return;
+        if (gen !== this.generation) {
+          this.state = previousState;
+          throw new Error("pack preparation interrupted");
+        }
         const buf = ctx.createBuffer(pcm.channels.length, pcm.frames, pcm.sampleRate);
         for (let c = 0; c < pcm.channels.length; c++) buf.copyToChannel(pcm.channels[c]!, c);
         buffers.set(name, buf);
-        pack.samples.delete(name);
         done += 1;
         this.prepareProgress = done / Math.max(1, names.length);
         onProgress?.(done, names.length);
       }
-      if (gen !== this.generation || (typeof document !== "undefined" && document.visibilityState === "hidden")) {
+      if (gen !== this.generation) {
+        this.state = previousState;
+        throw new Error("pack preparation interrupted");
+      }
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
         this.state = "interrupted";
         return;
+      }
+      // A retried prepare must never commit an empty shell: this catches a second pass over a
+      // pack whose samples were already released by a previous successful prepare.
+      if (buffers.size < names.length) {
+        this.state = previousState;
+        throw new Error("pack preparation incomplete");
       }
       this.pack = pack;
       this.buffers = buffers;
       this.zoneIndex = buildZoneIndex(pack.manifest);
       this.state = "ready";
+      for (const name of names) pack.samples.delete(name);
+      if (pack.loadDeferred) void this.loadDeferred(pack, gen);
+    } catch (e) {
+      if (this.state === "preparing") this.state = previousState;
+      throw e;
     } finally {
       this.startLock = false;
+    }
+  }
+
+  /** Decodes release tails after the instrument is playable; a late note-off simply has no damper sample yet. */
+  private async loadDeferred(pack: LoadedPack, generation: number): Promise<void> {
+    const loader = pack.loadDeferred;
+    if (!loader) return;
+    let samples: Awaited<ReturnType<typeof loader>>;
+    try {
+      samples = await loader();
+    } catch {
+      return;
+    }
+    if (this.pack !== pack || this.generation !== generation || this.state !== "ready" || !this.context) return;
+    try {
+      const buffers = new Map(this.buffers);
+      for (const [name, pcm] of samples) {
+        if (buffers.has(name)) continue;
+        const buf = this.context.createBuffer(pcm.channels.length, pcm.frames, pcm.sampleRate);
+        for (let c = 0; c < pcm.channels.length; c++) buf.copyToChannel(pcm.channels[c]!, c);
+        buffers.set(name, buf);
+      }
+      this.buffers = buffers;
+    } catch {
+      /* the attack layer remains playable even if a release asset cannot be decoded */
     }
   }
 
@@ -382,7 +434,15 @@ export class PianoEngine {
       };
       src.onended = () => {
         this.allocator.release(runtime.handleId);
-        this.voices.delete(`ring:${runtime.handleId}`);
+        // The tail can end before note-off; drop the runtime from either map entry
+        // so a late release cannot try to fade a source that already finished.
+        for (const key of [token.id, `ring:${runtime.handleId}`]) {
+          const list = this.voices.get(key);
+          if (!list) continue;
+          const keep = list.filter((v) => v !== runtime);
+          if (keep.length) this.voices.set(key, keep);
+          else this.voices.delete(key);
+        }
         try {
           src.disconnect();
           filter?.disconnect();
@@ -403,6 +463,11 @@ export class PianoEngine {
 
   noteOff(token: AttackToken, when?: number): void {
     const result = this.ownership.release(token.id);
+    // The lookahead player may stop a note before its scheduled release.
+    if (result === "missing" && this.voices.get(token.id)?.[0]?.token === token) {
+      this.stopToken(token.id, true, when);
+      return;
+    }
     if (result !== "stopped") return;
     this.stopToken(token.id, false, when);
   }
@@ -425,9 +490,22 @@ export class PianoEngine {
   }
 
   panic(): void {
-    this.generation += 1;
+    this.stopClicks();
+    // Do not bump the pack generation here: a deferred release-tail load started after `prepare`
+    // would be discarded forever, and pressing Stop is not a reason to cancel pack loading.
     this.ownership.panic();
     for (const id of [...this.voices.keys()]) this.stopToken(id, true);
+    const now = this.context?.currentTime ?? 0;
+    for (const noise of [...this.releaseNoises]) {
+      noise.gain.gain.cancelScheduledValues(now);
+      noise.gain.gain.setTargetAtTime(0, now, PANIC_TAU);
+      try {
+        noise.src.stop(now + PANIC_STOP);
+      } catch {
+        /* already stopped by its own onended */
+      }
+      this.releaseNoises.delete(noise);
+    }
     this.allocator.clear();
     this.effects?.setPedalResonance(false, 0);
   }
@@ -440,7 +518,7 @@ export class PianoEngine {
     this.allocator.markReleasing(v.handleId);
     v.gain.gain.cancelScheduledValues(now);
     v.gain.gain.setTargetAtTime(0, now, tau);
-    const stopAt = Math.min(v.silentAt, now + stopAfter);
+    const stopAt = now < v.startedAt ? now : Math.min(v.silentAt, now + stopAfter);
     for (const src of v.sources) {
       try {
         src.stop(stopAt);
@@ -468,7 +546,9 @@ export class PianoEngine {
     const list = this.voices.get(tokenId);
     if (!list) return;
     const now = when ?? this.context?.currentTime ?? 0;
-    this.voices.delete(tokenId);
+    // Keep scheduled voices reachable by Stop and Panic until the source ends.
+    const scheduled = !immediate && now > (this.context?.currentTime ?? 0) && list[0]?.token.sourceId !== "offline";
+    if (!scheduled) this.voices.delete(tokenId);
     let damped: VoiceRuntime | undefined;
     for (const v of list) {
       if (immediate) {
@@ -478,7 +558,7 @@ export class PianoEngine {
       const ringsOut = v.undamped && (Number.isFinite(v.silentAt) || !v.sources.some((s) => s.loop));
       if (ringsOut) {
         this.allocator.markReleasing(v.handleId);
-        this.voices.set(`ring:${v.handleId}`, [v]);
+        if (!scheduled) this.voices.set(`ring:${v.handleId}`, [v]);
         continue;
       }
       const tau = Math.max(0.008, v.releaseSec / 4.2);
@@ -507,7 +587,9 @@ export class PianoEngine {
         cents: zone.cents,
         a4Hz: this.settings.a4Hz,
       });
+      const noise = { src, gain };
       src.onended = () => {
+        this.releaseNoises.delete(noise);
         try {
           src.disconnect();
           gain.disconnect();
@@ -516,6 +598,8 @@ export class PianoEngine {
         }
       };
       src.connect(gain);
+      this.releaseNoises.add(noise);
+      if (now > ctx.currentTime) voice.sources.push(src);
       src.start(now);
     }
   }

@@ -36,7 +36,7 @@ After the first load and the grand finishes preparing, the keyboard reloads offl
 3. Choose **Easy · Melody**, **Medium · Melody + Bass**, or **Full · All notes**, then follow the coach plan: slow to 50%, loop one act, use **Wait for me** for one hand, then **Play in time** for stars.
 4. **Export practice MIDI** to keep working in another tool.
 
-A YouTube link is a **watch-along reference** only. Piano61 does not download or isolate YouTube audio; upload a local audio copy you have the right to use. The map covers the first 150 seconds.
+A YouTube link is a **watch-along reference** only. Piano61 does not download or isolate YouTube audio; upload a local audio copy you have the right to use. Song Lab processes the full recording up to 10 minutes and 100 MB.
 
 ## Run locally
 
@@ -78,7 +78,7 @@ Open `http://127.0.0.1:4173/Piano/`. `npm run check:pages` builds and verifies t
 
 ## Quality gates
 
-`npm run check:full` is the release gate: types, floor guard, secrets, dependency boundaries, coverage, dependency vulnerabilities, production build, PWA validation, Core Web Vitals, and axe. Browser, audio, and Song Lab gates are separate because they need a browser:
+`npm run check:full` is the release gate: types, floor guard, secrets, dependency boundaries, coverage, dependency vulnerabilities, production build, PWA validation, Core Web Vitals, and axe. Browser, audio, and Pages gates are separate because they need Chrome; the Song Lab benchmark runs in Node:
 
 ```bash
 npm run check:full
@@ -89,7 +89,7 @@ npm run check:songs
 QUALITY_BROWSER=1 python3 tools/quality_score.py
 ```
 
-Latest verified on 2026-12-12: **118/118** unit tests, **28/28** scorecard checks, **16/16** browser tests, **20/20** audio checks, **8/8** Song Lab checks plus the built-in demo, **1/1** Pages PWA check, **90.63%** project coverage, **82.13 kB** JS and **2.35 kB** CSS (Brotli), LCP **304 ms**, CLS **0**, and **0** critical/serious axe violations. The floor and thresholds live in [CONSTRAINTS.md](CONSTRAINTS.md).
+Latest verified on 2026-12-12: **146/146** unit tests, **28/28** scorecard checks, **18/18** browser tests, **17/17** composite quality checks, **20/20** audio checks, **8/8** Song Lab checks plus the built-in demo, **1/1** Pages PWA check, **91.48%** project coverage (**92.8%** changed lines), **85.29 kB** JS and **2.36 kB** CSS (Brotli), LCP **112 ms**, CLS **0**, and **0** critical/serious axe violations. The floor and thresholds live in [CONSTRAINTS.md](CONSTRAINTS.md).
 
 ## Architecture
 
@@ -103,7 +103,7 @@ public/models/  Basic Pitch graph model and licence
 tests/          unit, browser, audio, benchmark, and Pages PWA suites
 ```
 
-The compact practice pack is **40.35 MB / 199 assets**: 4 velocity layers, 61 roots, and 115 release zones. The full S05 development pack is optional and local-only. A live note onset never fetches, decodes, reads layout, or waits on a timer.
+The compact practice pack is **40.35 MB / 199 assets**: four velocity layers at 21 sampled roots, key-tracked across all 61 keys, plus 115 release zones. The attack layer reaches Ready first; the release tails continue loading in the background, and each pack response is cached before it is reported loaded. The full S05 development pack is optional and local-only. A live note onset never fetches, decodes, reads layout, or waits on a timer.
 
 ## Rights and limits
 

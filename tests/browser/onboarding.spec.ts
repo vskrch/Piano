@@ -8,8 +8,11 @@ test("first-run tour teaches Middle C, finger numbers and the practice loop, the
 
   await dialog.getByRole("button", { name: "Show me the basics" }).click();
   await expect(page.getByRole("heading", { name: "Find Middle C" })).toBeVisible();
-  await dialog.getByRole("button", { name: "Hear Middle C" }).click();
+  const hearMiddleC = dialog.getByRole("button", { name: "Hear Middle C" });
+  await hearMiddleC.click();
   await expect(page.getByRole("button", { name: "Ready" })).toBeVisible({ timeout: 60_000 });
+  // Audio-status re-renders must not pull focus back to the dialog card.
+  await expect(hearMiddleC).toBeFocused();
 
   await dialog.getByRole("button", { name: "Next" }).click();
   await expect(page.getByRole("heading", { name: "Five fingers, five notes" })).toBeVisible();

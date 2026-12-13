@@ -7,8 +7,9 @@ import { decodeWav, type WavPcm } from "../../src/engine/decode";
 import { zoneVelocityGain } from "../../src/engine/pcm";
 import { arrangeSong, extractMelody, findSections } from "../../src/learn/arrange";
 import { fingeringProblems } from "../../src/learn/course";
+import { leadFromPcm, mixedRecordingLead } from "../../src/learn/leadTrack";
 import { MODEL_PATH, MODEL_SAMPLE_RATE, transcribeWithModel } from "../../src/learn/modelTranscription";
-import { detectKeySignature, synthesizeDemoMelodyPcm, type DetectedTone } from "../../src/learn/transcribe";
+import { detectKeySignature, makePracticeMap, synthesizeDemoMelodyPcm, type DetectedTone } from "../../src/learn/transcribe";
 import { resolveAttack, validateManifest } from "../../src/packs/manifest";
 
 // Song Lab benchmark: real piano samples, the shipped model, ground truth known by construction.
@@ -113,7 +114,7 @@ const SONGS: Song[] = [
   song("A# major 88", 46, false, 88), song("E major 116", 52, false, 116),
 ];
 
-function f1(found: DetectedTone[], truth: Note[], octaveFree = false): number {
+function f1(found: Pick<DetectedTone, "midi" | "startMs">[], truth: Note[], octaveFree = false): number {
   const used = new Set<number>();
   let hits = 0;
   for (const n of truth) {
@@ -169,14 +170,18 @@ describe("Song Lab benchmark", () => {
           const melody = extractMelody(result.tones);
           row[`${name}F1`] = f1(melody, s.melody);
           row[`${name}OctaveFreeF1`] = f1(melody, s.melody, true);
+          const easy = arrangeSong(result.program, result.tones, "melody", result.lead);
+          const played = easy.steps.map(step => ({ midi: step.notes[0]! - easy.octaveShift, startMs: step.startMs }));
+          row[`${name}PracticeF1`] = f1(played, s.melody, name === "vocal");
+          row[`${name}PracticeExactF1`] = f1(played, s.melody);
+          row[`${name}LeadSelected`] = mixedRecordingLead(result.tones, result.lead);
           if (name === "band") {
             row.key = detectKeySignature(result.tones);
             row.keyOk = row.key === s.key;
             const bpm = result.summary.bpm;
             row.bpm = bpm;
             row.tempoOk = [1, 2, 0.5].some((m) => Math.abs(bpm / (s.bpm * m) - 1) <= 0.05);
-            const easy = arrangeSong(result.program, result.tones, "melody");
-            const medium = arrangeSong(result.program, result.tones, "melody-bass");
+            const medium = arrangeSong(result.program, result.tones, "melody-bass", result.lead);
             const labels = findSections(easy.steps, s.bpm).map((x) => (x.repeat ? `${x.label}'` : x.label));
             row.sections = labels.join(" ");
             row.sectionsOk = labels.join(" ") === "A A' B A'";
@@ -193,6 +198,9 @@ describe("Song Lab benchmark", () => {
     const mean = (k: string) => rows.reduce((sum, r) => sum + (r[k] as number), 0) / rows.length;
     const count = (k: string) => rows.filter((r) => r[k] === true).length;
     const checks = [
+      { id: "S9", label: "Easy piano F1", value: mean("soloPracticeF1"), limit: ">= 0.90", pass: mean("soloPracticeF1") >= 0.9 },
+      { id: "S10", label: "Easy with accompaniment F1", value: mean("bandPracticeF1"), limit: ">= 0.80", pass: mean("bandPracticeF1") >= 0.8 },
+      { id: "S11", label: "Easy vocal F1 (octave-free)", value: mean("vocalPracticeF1"), limit: ">= 0.70", pass: mean("vocalPracticeF1") >= 0.7 },
       { id: "S1", label: "piano melody F1", value: mean("soloF1"), limit: ">= 0.90", pass: mean("soloF1") >= 0.9 },
       { id: "S2", label: "melody F1 under piano accompaniment", value: mean("bandF1"), limit: ">= 0.80", pass: mean("bandF1") >= 0.8 },
       { id: "S3", label: "vocal-style lead F1 (octave-free)", value: mean("vocalOctaveFreeF1"), limit: ">= 0.70", pass: mean("vocalOctaveFreeF1") >= 0.7 },
@@ -232,4 +240,37 @@ describe("Song Lab benchmark", () => {
       graph.dispose();
     }
   }, 600_000);
+});
+
+it("preserves attacks across analysis batches and past 150 seconds", async () => {
+  const graph = await model();
+  try {
+    const pcm = new Float32Array(SR * 154);
+    const notes = [59.45, 60.4, 119.3, 120.4, 152].map((start, i) => ({
+      midi: [60, 64, 67, 64, 60][i]!, start, dur: 0.8, vel: 90,
+    }));
+    renderPiano(pcm, notes);
+    const result = transcribeWithModel(pcm, "Boundary notes", graph, () => undefined);
+    expect(result.tones.map(t => t.midi)).toEqual(notes.map(n => n.midi));
+    result.tones.forEach((t, i) => expect(Math.abs(t.startMs - notes[i]!.start * 1000)).toBeLessThan(50));
+  } finally {
+    graph.dispose();
+  }
+});
+
+
+it("uses the tracked PCM lead when accompaniment detections jump", () => {
+  const notes = Array.from({ length: 12 }, (_, i) => ({ midi: [60, 62, 64, 65][i % 4]!, start: 0.3 + i * 0.5, dur: 0.4, vel: 100 }));
+  const pcm = new Float32Array(SR * 7);
+  renderVoice(pcm, notes, 0.05);
+  const lead = leadFromPcm(pcm, SR);
+  const tones: DetectedTone[] = notes.flatMap((n, i) => [n.midi, i % 2 ? 80 : 52].map(midi => ({
+    midi, note: "", hz: 440 * 2 ** ((midi - 69) / 12), startMs: n.start * 1000,
+    endMs: (n.start + n.dur) * 1000, durationMs: n.dur * 1000, velocity: n.vel, confidence: 0.9,
+  })));
+  const base = makePracticeMap(tones, { durationSec: 7, bpm: 120, title: "Mixed", source: "audio" });
+  expect(mixedRecordingLead(tones, lead)).toBe(true);
+  const easy = arrangeSong(base.program, tones, "melody", lead);
+  const played = easy.steps.map(step => ({ midi: step.notes[0]! - easy.octaveShift, startMs: step.startMs }));
+  expect(f1(played, notes)).toBeGreaterThanOrEqual(0.9);
 });

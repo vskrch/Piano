@@ -44,6 +44,31 @@ describe("polyphony", () => {
 });
 
 describe("pointers", () => {
+  it("caps pointer traces instead of retaining a session-long history", () => {
+    const router = new PointerRouter({ down: () => undefined, up: () => undefined }, () => 60, () => 96);
+    for (let i = 0; i < 3000; i++) {
+      router.down(i, 10, 10);
+      router.up(i);
+    }
+    expect(router.traces.length).toBeLessThanOrEqual(2048);
+    router.panic();
+    expect(router.traces).toHaveLength(0);
+  });
+
+  it("drops stale moves after cancel and re-arms only while still touching", () => {
+    const events: string[] = [];
+    const router = new PointerRouter({
+      down: (_id, note) => events.push("on " + note), up: () => events.push("off"),
+    }, x => x < 0 ? null : x < 20 ? 60 : 62, () => 96);
+    router.down(1, 10, 10);
+    router.move(1, -2, 10);
+    router.move(1, 32, 10);
+    router.cancel(1);
+    router.move(1, 10, 10);
+    expect(events).toEqual(["on 60", "off", "on 60", "off", "on 62", "off"]);
+    expect(router.heldMidis()).toEqual([]);
+  });
+
   it("two pointers on one key produce independent tokens", () => {
     const downs: string[] = [];
     const ups: string[] = [];
@@ -100,6 +125,12 @@ describe("smf", () => {
 });
 
 describe("fixture render", () => {
+  it("rejects a WAV whose data chunk runs past the buffer", () => {
+    const wav = readFileSync(resolve("public/packs/fixture-sine/samples/k60.wav"));
+    const cut = wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength - 64);
+    expect(() => decodeWav(cut)).toThrow(/shorter than header/);
+  });
+
   it("offline render is stereo and velocity changes level", () => {
     const wav = readFileSync(resolve("public/packs/fixture-sine/samples/k60.wav"));
     const pcm = decodeWav(wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength));

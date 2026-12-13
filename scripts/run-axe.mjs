@@ -25,7 +25,7 @@ async function waitForUrl(url, timeoutMs = 10_000) {
 
 try {
   if (!process.env.PREVIEW_URL) {
-    server = spawn("npx", ["vite", "preview", "--host", "127.0.0.1", "--port", "4183"], {
+    server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", "4183"], {
       stdio: "ignore",
     });
     await waitForUrl(targetUrl);
@@ -84,19 +84,21 @@ try {
       encoding: "utf8",
     });
     process.stdout.write(out);
-    process.exit(0);
+    process.exitCode = 0;
   } catch (err) {
     if (err.stdout) process.stdout.write(err.stdout);
     if (err.stderr) process.stderr.write(err.stderr);
     if (warnOnly && err.status === 1) {
       console.warn("run-axe [WARN]: blocking accessibility findings during rollout window");
-      process.exit(0);
+      process.exitCode = 0;
+    } else {
+      // Set the code instead of exiting so the finally block can stop the preview server.
+      process.exitCode = err.status ?? 2;
     }
-    process.exit(err.status ?? 2);
   }
 } catch (err) {
   console.error("run-axe:", err instanceof Error ? err.message : String(err));
-  process.exit(2);
+  process.exitCode = 2;
 } finally {
   if (server) server.kill("SIGTERM");
 }

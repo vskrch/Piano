@@ -88,4 +88,70 @@ describe("Reliability & input sanitization", () => {
       globalThis.fetch = origFetch;
     }
   });
+
+  it("can defer release tails until after the attack layer is ready", async () => {
+    const wav = encodeWav(new Float32Array(64), new Float32Array(64), 44100);
+    const digest = await sha256Hex(wav);
+    const zone = (asset: string, trigger: "attack" | "release") => ({
+      id: `${trigger}-${asset}`,
+      asset,
+      lokey: 36,
+      hikey: 96,
+      lovel: 1,
+      hivel: 127,
+      root: 60,
+      cents: 0,
+      gain_db: 0,
+      amp_veltrack: 100,
+      release_sec: 0.1,
+      rt_decay: 0,
+      pitch_keytrack: 100,
+      trigger,
+      loop_start: null,
+      loop_end: null,
+      offset: 0,
+    });
+    const manifest = {
+      pack_id: "deferred-pack",
+      version: "1",
+      provider: "test",
+      grant: "test",
+      development_only: true,
+      label: "Deferred",
+      key_range: [36, 96],
+      assets: {
+        "attack.wav": { sha256: digest, bytes: wav.byteLength, channels: 2, sample_rate: 44100, frames: 64 },
+        "release.wav": { sha256: digest, bytes: wav.byteLength, channels: 2, sample_rate: 44100, frames: 64 },
+      },
+      zones: [zone("attack.wav", "attack"), zone("release.wav", "release")],
+    };
+    const fetched: string[] = [];
+    let failRelease = false;
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url: string | URL | Request) => {
+      const value = String(url);
+      if (value.endsWith("/manifest.json")) return new Response(JSON.stringify(manifest), { status: 200 });
+      fetched.push(value);
+      if (failRelease && value.endsWith("release.wav")) return new Response("", { status: 500 });
+      return new Response(wav.slice(0), { status: 200 });
+    }) as typeof fetch;
+    try {
+      const pack = await loadPack("/packs/deferred", undefined, undefined, { deferRelease: true });
+      expect([...pack.samples.keys()]).toEqual(["attack.wav"]);
+      expect(fetched.some((url) => url.endsWith("release.wav"))).toBe(false);
+      expect(pack.loadDeferred).toBeTypeOf("function");
+      // A failed deferred load must be retryable; a memoized rejection would leave the piano
+      // without damper noise for the rest of the session.
+      failRelease = true;
+      await expect(pack.loadDeferred!()).rejects.toBeTruthy();
+      failRelease = false;
+      const release = await pack.loadDeferred!();
+      expect([...release.keys()]).toEqual(["release.wav"]);
+      expect(fetched.some((url) => url.endsWith("release.wav"))).toBe(true);
+      const again = await pack.loadDeferred!();
+      expect(again).toBe(release);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

@@ -4,9 +4,13 @@ export interface StorageEstimate {
 }
 
 export async function estimateStorage(): Promise<StorageEstimate> {
-  if (!navigator.storage?.estimate) return { usage: null, quota: null };
-  const e = await navigator.storage.estimate();
-  return { usage: e.usage ?? null, quota: e.quota ?? null };
+  if (typeof navigator === "undefined" || !navigator.storage?.estimate) return { usage: null, quota: null };
+  try {
+    const e = await navigator.storage.estimate();
+    return { usage: e.usage ?? null, quota: e.quota ?? null };
+  } catch {
+    return { usage: null, quota: null };
+  }
 }
 
 export function quotaDecision(opts: {
@@ -17,7 +21,8 @@ export function quotaDecision(opts: {
   if (opts.estimate.quota == null || opts.estimate.usage == null) return "ok";
   const free = opts.estimate.quota - opts.estimate.usage;
   if (opts.needed <= free) return "ok";
-  if (opts.pinnedBytes > 0 && free + 0 >= 0) return "repair";
+  // Space held by pinned packs can be released only if it covers the shortfall.
+  if (opts.pinnedBytes > 0 && opts.needed <= free + opts.pinnedBytes) return "repair";
   return "deny";
 }
 

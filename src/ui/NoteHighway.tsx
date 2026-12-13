@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import type { HandChoice } from "../learn/coach";
 import type { PracticeProgram } from "../learn/lessons";
 import type { KeyboardLayout } from "./geometry";
@@ -21,6 +21,7 @@ const COLORS = { RH: "#2eb88a", LH: "#8f7cff", auto: "#5b6478" };
 /** Falling notes above the keys. Draws on a canvas; never touches the key layout or input path. */
 export const NoteHighway = memo(function NoteHighway({ program, layout, scope, hand, stepIndex, speed, height, clock }: NoteHighwayProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const keyX = useMemo(() => new Map(layout.keys.map((k) => [k.midi, k.rect])), [layout]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -43,7 +44,7 @@ export const NoteHighway = memo(function NoteHighway({ program, layout, scope, h
       }
       ctx.font = "700 11px system-ui, sans-serif";
       ctx.textAlign = "center";
-      for (const bar of highwayBars(program, layout, scope, hand, view)) {
+      for (const bar of highwayBars(program, layout, scope, hand, view, keyX)) {
         ctx.globalAlpha = bar.auto ? 0.55 : 1;
         ctx.fillStyle = bar.auto ? COLORS.auto : COLORS[bar.hand];
         ctx.beginPath();
@@ -68,7 +69,7 @@ export const NoteHighway = memo(function NoteHighway({ program, layout, scope, h
     };
     draw();
     return () => cancelAnimationFrame(frame);
-  }, [program, layout, scope.start, scope.end, hand, stepIndex, speed, height, clock]);
+  }, [program, layout, scope.start, scope.end, hand, stepIndex, speed, height, clock, keyX]);
 
   return <canvas ref={canvasRef} className="highway" style={{ height, width: layout.width }} aria-hidden="true" />;
 });

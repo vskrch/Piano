@@ -49,19 +49,24 @@ export async function stagePack(opts: {
   let processed = 0;
   for (const file of opts.files) {
     if (journal.done.includes(file.url)) {
-      const staged = await opts.store.get<number[]>("staging", file.url);
-      if (!staged) {
-        journal.done = journal.done.filter((u) => u !== file.url);
-      } else {
-        const buf = new Uint8Array(staged).buffer;
-        await verifyAsset(buf, file.sha256, file.bytes);
-        continue;
+      const staged = await opts.store.get<ArrayBuffer>("staging", file.url);
+      let reusable = false;
+      if (staged instanceof ArrayBuffer) {
+        try {
+          await verifyAsset(staged, file.sha256, file.bytes);
+          reusable = true;
+        } catch {
+          // A truncated or stale staged copy must be evicted so the resume refetches it.
+          await opts.store.delete("staging", file.url).catch(() => undefined);
+        }
       }
+      if (reusable) continue;
+      journal.done = journal.done.filter((u) => u !== file.url);
     }
     if (opts.signal?.aborted) throw new Error("aborted");
     const buf = await opts.fetcher.get(file.url, opts.signal);
     await verifyAsset(buf, file.sha256, file.bytes);
-    await opts.store.put("staging", file.url, Array.from(new Uint8Array(buf)));
+    await opts.store.put("staging", file.url, buf);
     journal.done.push(file.url);
     journal.phase = "verifying";
     await opts.store.put("install", `${opts.packId}@${opts.version}`, journal);

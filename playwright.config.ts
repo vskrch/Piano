@@ -11,7 +11,10 @@ export default defineConfig({
     ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL as "chrome" } : {}),
   },
   webServer: {
-    command: `npm run preview -- --port ${port} --strictPort`,
+    // Build at / before preview; a Pages build left in dist/ would otherwise 404 every asset.
+    command: `npm run build && npm run preview -- --port ${port} --strictPort`,
     port,
+    timeout: 120_000,
+    reuseExistingServer: false,
   },
 });

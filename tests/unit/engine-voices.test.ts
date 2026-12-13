@@ -75,6 +75,50 @@ describe("PianoEngine voices", () => {
     expect(validateManifest(manifest()).zones).toHaveLength(3);
   });
 
+  it("keeps an interrupted pack reusable, then releases it after the retry succeeds", async () => {
+    const engine = new PianoEngine();
+    engine.attach(new FakeContext(SR) as unknown as BaseAudioContext);
+    const p = pack();
+    vi.stubGlobal("document", { visibilityState: "hidden" });
+    await engine.prepare(p);
+    expect(engine.state).toBe("interrupted");
+    expect(p.samples.size).toBe(3);
+    vi.stubGlobal("document", { visibilityState: "visible" });
+    await engine.prepare(p);
+    expect(engine.state).toBe("ready");
+    expect(p.samples.size).toBe(0);
+  });
+
+  it("becomes ready on attack samples before deferred release decoding finishes", async () => {
+    const engine = new PianoEngine();
+    const ctx = new FakeContext(SR);
+    engine.attach(ctx as unknown as BaseAudioContext);
+    const p = pack();
+    const releasePcm = p.samples.get("r.wav")!;
+    p.samples.delete("r.wav");
+    let finish!: (samples: Map<string, typeof releasePcm>) => void;
+    p.loadDeferred = () => new Promise((resolve) => {
+      finish = resolve;
+    });
+    await engine.prepare(p);
+    expect(engine.state).toBe("ready");
+    expect(p.samples.size).toBe(0);
+    finish(new Map([["r.wav", releasePcm]]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    engine.noteOn(token("deferred", 60), 80);
+    const before = ctx.sources.length;
+    engine.noteOff({ id: "deferred", origin: "pointer", sourceId: "deferred", note: 60 });
+    expect(ctx.sources.length).toBeGreaterThan(before);
+  });
+
+  it("rejects a second prepare over an already-consumed pack without killing the loaded one", async () => {
+    const { engine, ctx, p } = await engineOn();
+    await expect(engine.prepare(p)).rejects.toThrow(/incomplete/);
+    expect(engine.state).toBe("ready");
+    engine.noteOn(token("still-here", 60), 90, 0);
+    expect(ctx.sources.length).toBeGreaterThan(0);
+  });
+
   it("schedules the attack ramp, a two-stage looped tail and an automatic stop", async () => {
     const { engine, ctx } = await engineOn();
     engine.noteOn(token("a", 60), 64, 1);
@@ -142,6 +186,19 @@ describe("PianoEngine voices", () => {
     expect(ctx.sources[0]!.stoppedAt).toBeCloseTo(1.25, 6);
   });
 
+  it("forgets a runtime whose tail ends before note-off", async () => {
+    const { engine, ctx } = await engineOn();
+    engine.noteOn(token("early", 60), 90, 0);
+    const src = ctx.sources[0]!;
+    src.end();
+    const sourcesAfterTail = ctx.sources.length;
+    engine.noteOff(token("early", 60), 0.1);
+    expect(ctx.sources.length).toBe(sourcesAfterTail);
+    const voices = (engine as unknown as { voices: Map<string, unknown[]> }).voices;
+    expect(voices.has("early")).toBe(false);
+    expect(voices.size).toBe(0);
+  });
+
   it("steals the oldest voice with a 50 ms fade when polyphony is full", async () => {
     const { engine, ctx } = await engineOn(new FakeContext(SR), { polyphony: 1 });
     engine.noteOn(token("a", 60), 90, 0);
@@ -164,6 +221,29 @@ describe("PianoEngine voices", () => {
     expect(engine.liveVoiceCount()).toBe(0);
   });
 
+  it("cancels scheduled lesson attacks and their release samples before they sound", async () => {
+    const { engine, ctx } = await engineOn();
+    const key = { ...token("plan", 60), origin: "playback" as const, sourceId: "lesson" };
+    engine.noteOn(key, 90, 0.2);
+    engine.noteOff(key, 1);
+    expect(ctx.sources.length).toBeGreaterThan(1);
+    engine.cancelNote(key, 0.18);
+    expect(ctx.sources.every(src => src.stoppedAt === 0.18)).toBe(true);
+  });
+
+  it("stops count-in independently and cancels queued metronome clicks on panic", async () => {
+    const { engine, ctx } = await engineOn();
+    const oscillators = vi.spyOn(ctx, "createOscillator");
+    engine.click(true, 2, 0.3, "count");
+    engine.click(false, 3);
+    const [count, metro] = oscillators.mock.results.map(r => r.value);
+    engine.stopClicks("count");
+    expect(count.stoppedAt).toBe(0);
+    expect(metro.stoppedAt).toBeGreaterThan(3);
+    engine.panic();
+    expect(metro.stoppedAt).toBe(0);
+  });
+
   it("panics every voice to silence within 70 ms", async () => {
     const { engine, ctx } = await engineOn();
     engine.noteOn(token("a", 60), 90, 0);
@@ -172,6 +252,39 @@ describe("PianoEngine voices", () => {
     engine.panic();
     expect(ctx.sources.slice(0, 2).every((s) => Math.abs(s.stoppedAt! - 2.07) < 1e-9)).toBe(true);
     expect(engine.liveVoiceCount()).toBe(0);
+  });
+
+  it("stops a damper-noise tail that is still sounding when Panic is pressed", async () => {
+    const { engine, ctx } = await engineOn();
+    engine.noteOn(token("rel", 60), 90, 0);
+    engine.noteOff({ id: "rel", origin: "pointer", sourceId: "rel", note: 60 }, 0);
+    const noise = ctx.sources.find((s) => s.buffer?.length === SR / 2)!;
+    expect(noise).toBeDefined();
+    expect(noise.stoppedAt).toBeUndefined();
+    ctx.currentTime = 0.1;
+    engine.panic();
+    expect(noise.stoppedAt).toBeCloseTo(0.17, 9);
+  });
+
+  it("keeps deferred release decoding alive when Panic is pressed while it runs", async () => {
+    const engine = new PianoEngine();
+    const ctx = new FakeContext(SR);
+    engine.attach(ctx as unknown as BaseAudioContext);
+    const p = pack();
+    const releasePcm = p.samples.get("r.wav")!;
+    p.samples.delete("r.wav");
+    let finish!: (samples: Map<string, typeof releasePcm>) => void;
+    p.loadDeferred = () => new Promise((resolve) => {
+      finish = resolve;
+    });
+    await engine.prepare(p);
+    engine.panic();
+    finish(new Map([["r.wav", releasePcm]]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    engine.noteOn(token("after-panic", 60), 80);
+    const before = ctx.sources.length;
+    engine.noteOff({ id: "after-panic", origin: "pointer", sourceId: "after-panic", note: 60 });
+    expect(ctx.sources.length).toBeGreaterThan(before);
   });
 
   it("chooses samples by the sounding pitch when transposed", async () => {
@@ -270,6 +383,8 @@ describe("calibrated pack fields and output protection", () => {
     expect(bad({ tail_knee_sec: -1 })).toThrow(/knee/);
     expect(bad({ tail_start: SR * 1.2 })).toThrow(/tail/);
     expect(bad({ loop_end: SR * 3 })).toThrow(/loop past end/);
+    // A velocity gap between layer boundaries is invisible to a five-point check.
+    expect(bad({ hivel: 100 })).toThrow(/uncovered/);
   });
 
   it("soft clipper is transparent below the knee and never reaches full scale", () => {

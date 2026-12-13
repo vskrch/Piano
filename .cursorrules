@@ -26,6 +26,9 @@
 - Floor guard treats any changed number on a CONSTRAINTS ratchet row as a threshold change. Restore the old row and append a new metric instead of rewriting Today.
 - Phone Learn keys used min-height 36vh, which shrank the studio panel until Hear Demo sat below the fold. Cap the panel and keep key min-height above the phone smoke bar of 180 px.
 - Playwright WebKit download can finish while unzip hangs. A complete zip in the temp playwright-download folder can be extracted, then INSTALLATION_COMPLETE written, and the browser launched.
+- Mixed film recordings make a highest-note skyline jump off the tune. Use a lead-register pitch track only when that skyline leap is high; the same pitch track mis-hears clean piano chords.
+- Playwright default workers can drop the preview mid-suite (`Port 4177 is already in use` / connection refused). Rerun with `--workers=1` before treating those as product failures.
+- A published simplified piano sheet can disagree with the commercial recording's audible lead. Measure the file, then report both.
 
 # Scratchpad
 
@@ -63,3 +66,12 @@ Plan (each loop: measure -> change -> re-measure -> independent checker):
 
 Lessons add: committing App.tsx that imports untracked files makes HEAD unbuildable. Playwright 1.56 WebKit dir
 webkit-2215 can exist without pw_run.sh if install is interrupted.
+Song Lab tests upload 22.05 kHz WAV/MP3. Chrome OfflineAudioContext(22050).decodeAudioData resamples 44.1 kHz files to 22050. A clean 44.1 kHz C-E-G-A-G-E-C clip transcribed exactly; a mixed vocal+chord+noise clip added an extra first step (G3). Synthetic check:songs 8/8 does not measure commercial film mixes.
+
+Task (2026-12-12, explain Song Lab transcription): User asked what AI converts MP3 to notes and why it is still inaccurate. Answered from code + live preview. No code change.
+
+Task (2026-12-12, YouTube rluBxtIt2Jw mismatch): Link is Neeti Mullai (Varsham) lyrics video, 1:20. App parses rluBxtIt2Jw, embeds watch-along, never reads YouTube audio. Live preview: after Add video reference, zero key steps. Try Sample Song still leaves the YouTube link on screen and shows Sample Concert Melody C4-E4-G4... That looks like a failed transcription of the film song.
+
+Task (2026-12-12, transcribe sample/Neeti Mullai MP3): User uploaded the local 80s 320kbps 44.1kHz MP3. Chrome decode 22050 OK. Song Lab AI path: title = filename, Key D Minor, 103 BPM, 430 tones, Easy 236 steps / Full 304. Easy opens D5 F5 C5 D5, not published G A# F G. Motif G A# F G absent. Full Act Map chip still shows one act because visibleAct falls back to currentStep.actIndex. No code change. Next: if user wants a fix, melody extraction + YouTube/sample UX.
+
+Task (2026-12-12, Neeti Easy melody): User said Song Lab was not giving correct tunes. Previous skyline/snap Easy opened A#3 F5 C4 D4 and missed the recording lead. Added `leadFromPcm` (harmonic salience + Viterbi in MIDI 55-79). Easy/Medium use that line only when skyline leap >= 7. Live preview upload: Key D Minor, 103 BPM, 202 Easy steps, opens G3 A#3 C4 D4 A#3 C4 D4 C4 D4 F4. Sample stays C Major, 12 steps, C4 E4. Published sheet GA#FG is absent from this recording's pitch track. check:fast clean, 141/141 unit, coverage 91.41%/92.8% changed, check:songs 8/8, Chrome 18/18. Preview http://127.0.0.1:4173. No commit.

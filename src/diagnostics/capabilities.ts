@@ -14,11 +14,12 @@ export function probeCapabilities(forceMissing: string[] = []): CapabilityReport
   return {
     audioContext:
       !missing.has("audio") &&
-      (typeof AudioContext !== "undefined" || typeof (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext !== "undefined"),
+      (typeof AudioContext !== "undefined" ||
+        (typeof window !== "undefined" && typeof (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext !== "undefined")),
     pointer: !missing.has("pointer") && typeof PointerEvent !== "undefined",
-    midi: !missing.has("midi") && typeof navigator.requestMIDIAccess === "function",
-    storage: !missing.has("storage") && typeof navigator.storage !== "undefined",
-    serviceWorker: !missing.has("sw") && "serviceWorker" in navigator,
+    midi: !missing.has("midi") && typeof navigator !== "undefined" && typeof navigator.requestMIDIAccess === "function",
+    storage: !missing.has("storage") && typeof navigator !== "undefined" && typeof navigator.storage !== "undefined",
+    serviceWorker: !missing.has("sw") && typeof navigator !== "undefined" && "serviceWorker" in navigator,
     indexedDB: !missing.has("idb") && typeof indexedDB !== "undefined",
     viewport: {
       w: typeof window === "undefined" ? 0 : window.innerWidth,

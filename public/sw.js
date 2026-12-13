@@ -7,17 +7,46 @@ const BASE = SCOPE.pathname;
 const shellUrl = (path) => new URL(path, SCOPE).href;
 
 // Relative entries are resolved against the registration scope, so the same worker works at / and at /<repo>/.
-const SHELL_PATHS = ["", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png" /* build assets */];
+const SHELL_PATHS = ["", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-512-maskable.png" /* build assets */];
 const SHELL_URLS = SHELL_PATHS.map(shellUrl);
 const SHELL_SET = new Set(SHELL_URLS);
 const INDEX_URL = shellUrl("index.html");
+
+/**
+ * Registers the event lifetime promise synchronously, then resolves it after the response path and
+ * every optional cache write settle. This avoids calling waitUntil from inside respondWith's chain.
+ */
+function trackWrites(event) {
+  let pending = 0;
+  let finished = false;
+  let resolve;
+  const settled = new Promise((done) => {
+    resolve = done;
+  });
+  event.waitUntil(settled);
+  const flush = () => {
+    if (finished && pending === 0) resolve();
+  };
+  return {
+    add(promise) {
+      pending += 1;
+      promise.catch(console.warn).finally(() => {
+        pending -= 1;
+        flush();
+      });
+    },
+    done() {
+      finished = true;
+      flush();
+    },
+  };
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(SHELL)
-      .then((cache) => cache.addAll(SHELL_URLS.map((url) => new Request(url, { cache: "reload" }))))
-      .then(() => self.skipWaiting()),
+      .then((cache) => cache.addAll(SHELL_URLS.map((url) => new Request(url, { cache: "reload" })))),
   );
 });
 
@@ -47,19 +76,20 @@ self.addEventListener("fetch", (event) => {
 
   const html = req.mode === "navigate" || path === "" || path.endsWith(".html") || path === "sw.js";
   if (html) {
+    const writes = trackWrites(event);
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            event.waitUntil(caches.open(SHELL).then((cache) => cache.put(req, copy)).catch(console.warn));
-          }
+      (async () => {
+        try {
+          const res = await fetch(req);
+          if (res.ok) writes.add(caches.open(SHELL).then((cache) => cache.put(req, res.clone())));
           return res;
-        })
-        .catch(async () => {
+        } catch {
           const cache = await caches.open(SHELL);
           return (await cache.match(req)) || (await cache.match(INDEX_URL)) || Response.error();
-        }),
+        } finally {
+          writes.done();
+        }
+      })(),
     );
     return;
   }
@@ -68,15 +98,20 @@ self.addEventListener("fetch", (event) => {
   // never receives an updated pack; offline they fall back to the cached copy.
   if (path.startsWith("packs/") && path.endsWith("/manifest.json")) {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
+      (async () => {
+        try {
+          const res = await fetch(req);
           if (res.ok) {
-            const copy = res.clone();
-            event.waitUntil(caches.open(CONTENT).then((cache) => cache.put(req.url, copy)).catch(console.warn));
+            // Resolve only after the manifest is durable; the next load may be offline.
+            const cache = await caches.open(CONTENT);
+            await cache.put(req.url, res.clone()).catch(console.warn);
           }
           return res;
-        })
-        .catch(async () => (await caches.open(CONTENT)).match(req.url, { ignoreVary: true }).then((hit) => hit || Response.error())),
+        } catch {
+          const cache = await caches.open(CONTENT);
+          return (await cache.match(req.url, { ignoreVary: true })) || Response.error();
+        }
+      })(),
     );
     return;
   }
@@ -84,20 +119,25 @@ self.addEventListener("fetch", (event) => {
   const content = path.startsWith("packs/") || path.startsWith("models/");
   if (!content && !path.startsWith("assets/") && !SHELL_SET.has(req.url)) return;
   const name = content ? CONTENT : SHELL;
+  const writes = trackWrites(event);
   event.respondWith(
-    // These same-origin files are static even when the server sends Vary: Origin.
-    caches
-      .open(name)
-      .then((cache) => cache.match(req, { ignoreVary: true }))
-      .then((hit) => {
+    (async () => {
+      try {
+        // These same-origin files are static even when the server sends Vary: Origin.
+        const cache = await caches.open(name);
+        const hit = await cache.match(req, { ignoreVary: true });
         if (hit) return hit;
-        return fetch(req).then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            event.waitUntil(caches.open(name).then((cache) => cache.put(req, copy)).catch(console.warn));
-          }
-          return res;
-        });
-      }),
+        const res = await fetch(req);
+        if (res.ok) {
+          const write = cache.put(req, res.clone()).catch(console.warn);
+          // Pack and model bytes must be durable before the loader can call this file loaded.
+          if (content) await write;
+          else writes.add(write);
+        }
+        return res;
+      } finally {
+        writes.done();
+      }
+    })(),
   );
 });
