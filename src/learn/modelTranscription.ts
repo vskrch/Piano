@@ -42,7 +42,7 @@ export async function loadVocalModels(): Promise<{ separator: Separator | null; 
     return { separator, pitch: createPitchModel(pitchWeights), error: null };
   } catch (error) {
     separator?.dispose();
-    return { separator: null, pitch: null, error: error instanceof Error ? error.message : String(error) };
+    return { separator: null, pitch: null, error: (error instanceof Error ? error.message || error.name : String(error)) || "unknown error" };
   }
 }
 

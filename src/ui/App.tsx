@@ -632,7 +632,7 @@ export function App() {
       bindProgram(programs[arrangement], null);
       const methodText = method === "ai"
         ? result.summary.vocalModelError
-          ? "Transcribed with on-device AI, but the vocal models could not load, so the melody comes from the instruments. Connect to the internet and analyse again for the sung tune."
+          ? "Transcribed with on-device AI, but the vocal models could not load, so the melody comes from the instruments. Check your connection and analyse again for the sung tune."
           : "Transcribed with on-device AI."
         : method === "basic" ? "AI model unavailable. Used basic note detection." : "";
       setAnalyzeMessage(methodText || null);

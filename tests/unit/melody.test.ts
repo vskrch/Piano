@@ -97,6 +97,12 @@ describe("arranging a sung tune", () => {
     expect(easy.steps.map((s) => s.reviewReason ?? "")).toEqual(["", "Sung pitch is unclear here", "", ""]);
   });
 
+  it("flags long notes below 0.65 confidence and short notes below 0.8, and no others", () => {
+    const line = [sungNote(69, 0, 600, 0.6), sungNote(71, 1000, 120, 0.75), sungNote(72, 2000, 600, 0.7), sungNote(74, 3000, 120, 0.85)];
+    const steps = arrangeSong(base, [...backing, ...line], "melody", line).steps;
+    expect(steps.map((s) => s.reviewReason ?? "")).toEqual(["Sung pitch is unclear here", "Sung pitch is unclear here", "", ""]);
+  });
+
   it("builds the left-hand bass from the instruments, never the voice", () => {
     const medium = arrangeSong(base, tones, "melody-bass", sung);
     const lh = medium.steps.flatMap((s) => s.cues.filter((c) => c.hand === "LH").map((c) => c.midi));

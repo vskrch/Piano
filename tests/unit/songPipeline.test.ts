@@ -106,6 +106,13 @@ describe("Song Lab vocal model loading", () => {
     expect(vocal.error).toContain("HTTP 404");
   });
 
+  it("still reports an error when the failure has an empty message", async () => {
+    stub.fetchError = new Error("");
+    const vocal = await loadVocalModels();
+    expect(vocal.error).not.toBe("");
+    expect(vocal.error).toBeTruthy();
+  });
+
   it("frees the separator when the pitch model cannot be built", async () => {
     const dispose = vi.fn();
     stub.separator = { dispose };

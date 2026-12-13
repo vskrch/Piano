@@ -110,7 +110,7 @@ The compact practice pack is **40.35 MB / 199 assets**: four velocity layers at 
 
 Piano61 is an independent project, not Yamaha software. The included sound is an independent **Salamander Grand** derivative, labelled **Development sound • Salamander Grand**. It is **not Yamaha voice 001**, and it is not presented as a certified Yamaha instrument. Exact voice 001, certified effects, and physical iPad qualification remain blocked on rights, reference vectors, and hardware. See [docs/handoff.md](docs/handoff.md) and [NOTICE](NOTICE) for attribution.
 
-Song analysis is a practice aid built on [Basic Pitch](https://github.com/spotify/basic-pitch-ts), [Spleeter](https://github.com/deezer/spleeter) and [CREPE](https://github.com/marl/crepe), not a commercial transcription service. On two full commercial songs the sung melody matched a studio-grade reference on 71% and 83% of sung frames (see [evidence](docs/evidence/practice-studio.md)); flagged steps and unflagged ones can still be wrong, so check them by ear with **Review notes**.
+Song analysis is a practice aid built on [Basic Pitch](https://github.com/spotify/basic-pitch-ts), [Spleeter](https://github.com/deezer/spleeter) and [CREPE](https://github.com/marl/crepe), not a commercial transcription service. On two full commercial songs the sung melody matched a studio-grade reference on 71% and 83% of sung frames (see [evidence](docs/evidence/practice-studio.md)); 25–30% of sung notes are flagged for review, catching 56–61% of the notes that differ from the reference (about half the flags fall on notes that were right). Unflagged notes can still be wrong, so check by ear with **Review notes**.
 
 ## Project docs
 

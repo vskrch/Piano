@@ -12,8 +12,10 @@ export const ARRANGEMENT_LABELS: Record<Arrangement, string> = {
 };
 
 const CLUSTER_MS = 60;
-/** Mean pitch-tracker confidence below which a sung note is worth checking by ear. */
-const VOICE_REVIEW_CONFIDENCE = 0.55;
+/** Short or less confident sung notes disagree with a reference melody far more often, so they are worth checking by ear. */
+const VOICE_REVIEW_CONFIDENCE = 0.65;
+const VOICE_SHORT_NOTE_MS = 150;
+const VOICE_SHORT_NOTE_CONFIDENCE = 0.8;
 
 function clusters(tones: readonly DetectedTone[]): DetectedTone[][] {
   const sorted = [...tones].sort((a, b) => a.startMs - b.startMs || a.midi - b.midi);
@@ -308,7 +310,7 @@ export function arrangeSong(
     steps = melody.map((t, i) => {
       const r = rhStep(i, { ...t, midi: t.midi + octaveShift }, anchor);
       if (t.source === "voice") {
-        if (t.confidence < VOICE_REVIEW_CONFIDENCE) r.step.reviewReason = "Sung pitch is unclear here";
+        if (t.confidence < VOICE_REVIEW_CONFIDENCE || (t.durationMs < VOICE_SHORT_NOTE_MS && t.confidence < VOICE_SHORT_NOTE_CONFIDENCE)) r.step.reviewReason = "Sung pitch is unclear here";
       } else if (lead?.length && !byPitch.get(t.midi)?.some(n => n.startMs < t.endMs && t.startMs < n.endMs)) {
         r.step.reviewReason = "Lead and note detectors disagree";
       } else if (t.confidence < 0.4) r.step.reviewReason = "Weak pitch evidence";
