@@ -1,15 +1,65 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+/** GitHub project Pages live under /<repo>/. Set PAGES_BASE for that build; local builds stay at /. */
+const rawBase = process.env.PAGES_BASE?.trim();
+const base = !rawBase || rawBase === "/" ? "/" : `/${rawBase.replace(/^\/+|\/+$/g, "")}/`;
+const siteUrl = (() => {
+  const configured = process.env.SITE_URL?.trim();
+  if (configured) return configured.endsWith("/") ? configured : `${configured}/`;
+  return base === "/Piano/" ? "https://vskrch.github.io/Piano/" : "";
+})();
 
 export default defineConfig({
-  plugins: [react()],
+  base,
+  plugins: [
+    react(),
+    {
+      name: "piano61-site-url",
+      transformIndexHtml(html) {
+        if (siteUrl) return html.replaceAll("%SITE_URL%", siteUrl);
+        // A local or custom root deployment has no public origin to advertise.
+        return html
+          .replace(/\n\s*<meta property="og:(?:url|image)"[^>]*>/g, "")
+          .replace(/\n\s*<link rel="canonical"[^>]*>/g, "");
+      },
+    },
+    {
+      name: "piano61-offline-shell",
+      apply: "build",
+      enforce: "post",
+      generateBundle(_options, bundle) {
+        const assets = Object.keys(bundle).filter((name) => /\.(js|css)$/.test(name)).sort();
+        const files = assets.filter((name) => !name.includes("modelTranscription"));
+        // Include the shell inputs, not just hashed JS/CSS: a manifest, icon, or HTML-only change must
+        // rotate the cache name or installed clients keep the old shell indefinitely.
+        const hash = createHash("sha256").update(assets.join("\n"));
+        const html = bundle["index.html"];
+        if (html?.type === "asset") hash.update(String(html.source));
+        for (const file of ["public/manifest.webmanifest", "public/icon-192.png", "public/icon-512.png", "public/icon-512-maskable.png", "public/sw.js"]) {
+          hash.update(readFileSync(file));
+        }
+        const revision = hash.digest("hex").slice(0, 12);
+        const template = readFileSync("public/sw.js", "utf8");
+        // Relative names let the worker resolve the shell against its registration scope, which is
+        // / on localhost and /<repo>/ on GitHub project Pages.
+        const source = template
+          .replace("piano61-shell-dev", `piano61-shell-${revision}`)
+          .replace("/* build assets */", files.map((name) => `, ${JSON.stringify(name)}`).join(""));
+        this.emitFile({ type: "asset", fileName: "sw.js", source });
+      },
+    },
+  ],
+  worker: { format: "es" },
   server: { host: "127.0.0.1", port: 5173 },
   preview: {
     host: "127.0.0.1",
     port: 4173,
     headers: {
       "Content-Security-Policy":
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; worker-src 'self'; connect-src 'self'; font-src 'self'",
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; worker-src 'self'; connect-src 'self'; font-src 'self'; frame-src https://www.youtube-nocookie.com",
       "Permissions-Policy": "microphone=(), camera=(), geolocation=()",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",

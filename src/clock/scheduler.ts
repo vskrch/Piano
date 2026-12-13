@@ -4,12 +4,10 @@ export class AudioScheduler {
   generation = 0;
   horizonSec = 0.1;
   private lastClickTime = -1;
-  scheduled: ClickEvent[] = [];
 
   bump(): number {
     this.generation += 1;
     this.lastClickTime = -1;
-    this.scheduled = [];
     return this.generation;
   }
 
@@ -21,7 +19,6 @@ export class AudioScheduler {
     const fresh: ClickEvent[] = [];
     for (const c of clicks) {
       if (c.time <= this.lastClickTime) continue;
-      this.scheduled.push(c);
       this.lastClickTime = c.time;
       fresh.push(c);
     }

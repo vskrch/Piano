@@ -7,14 +7,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
+      - run: npm run check:arch
+      - run: npm run check:floor
+      - run: npm run check:coverage
       - run: npm run build
+      - run: npm run check:pwa
+      - run: npx size-limit
       - name: public bundle has no private fixtures
         run: |
           if grep -R "PSR-E383_DL" dist; then exit 1; fi

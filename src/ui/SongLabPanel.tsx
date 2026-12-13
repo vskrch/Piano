@@ -1,0 +1,395 @@
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { ARRANGEMENT_LABELS, type Arrangement } from "../learn/arrange";
+import type { CoachSnapshot } from "../learn/coach";
+import type { PracticeProgram, PracticeStep } from "../learn/lessons";
+import type { TranscriptionResult } from "../learn/transcribe";
+import { SONG_LIMIT_MB, SONG_LIMIT_SECONDS } from "../learn/songAnalysis";
+import { MIDI_MIN, MIDI_MAX } from "../music/pitch";
+import { extractYouTubeId } from "../learn/youtube";
+import { NoteReview } from "./NoteReview";
+import { PracticeControls } from "./PracticeControls";
+import "./panels.css";
+
+type ControlsProps = Parameters<typeof PracticeControls>[0];
+
+const MELODY_SOURCE: Record<NonNullable<TranscriptionResult["summary"]["melodySource"]>, string> = {
+  voice: "Melody from the vocals",
+  mix: "Melody from the lead line",
+  notes: "Melody from the top notes",
+};
+
+interface SongLabPanelProps {
+  review: boolean;
+  setReview: (open: boolean) => void;
+  originalFile: File | null;
+  originalAudio: React.RefObject<HTMLAudioElement | null>;
+  onOriginalPlay: () => void;
+  onPreview: (notes: number[]) => void;
+  onRevise: (program: PracticeProgram, index: number) => void;
+  result: TranscriptionResult | null;
+  program: PracticeProgram | null;
+  arrangement: Arrangement;
+  analyzing: boolean;
+  analyzeMessage: string | null;
+  /** Percent done while the models run; null while loading or idle. */
+  analyzeProgress: number | null;
+  analyzeError: string | null;
+  coach: CoachSnapshot | null;
+  currentStep: PracticeStep | null;
+  judgement: string | null;
+  controls: ControlsProps;
+  onArrangement: (level: Arrangement) => void;
+  onUploadFile: (file: File) => void;
+  onCancelAnalysis: () => void;
+  onRunSample: () => void;
+  onSelectAct: (actIndex: number | null) => void;
+  onJumpStep: (index: number) => void;
+  onExportMidi: () => void;
+}
+
+export const SongLabPanel = memo(function SongLabPanel({
+  review,
+  setReview,
+  originalFile,
+  originalAudio,
+  onOriginalPlay,
+  onPreview,
+  onRevise,
+  result,
+  program,
+  arrangement,
+  analyzing,
+  analyzeMessage,
+  analyzeProgress,
+  analyzeError,
+  coach,
+  currentStep,
+  judgement,
+  controls,
+  onArrangement,
+  onUploadFile,
+  onCancelAnalysis,
+  onRunSample,
+  onSelectAct,
+  onJumpStep,
+  onExportMidi,
+}: SongLabPanelProps) {
+  const [revision, setRevision] = useState(0);
+  const [undo, setUndo] = useState<{ previous: PracticeProgram; next: PracticeProgram; index: number } | null>(null);
+  const [ytUrl, setYtUrl] = useState("");
+  const [videoId, setVideoId] = useState<string | null>(null);
+  const [showVideo, setShowVideo] = useState(false);
+  const [linkError, setLinkError] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [inputsOpen, setInputsOpen] = useState(true);
+  const fileRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (result) setInputsOpen(false);
+    setUndo(null);
+  }, [result]);
+  useEffect(() => {
+    const audio = originalAudio.current;
+    if (!originalFile || !audio) return;
+    const url = URL.createObjectURL(originalFile);
+    audio.src = url;
+    return () => {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      URL.revokeObjectURL(url);
+    };
+  }, [originalFile, originalAudio]);
+  // Keep long songs responsive while the coach advances through the full map.
+  const actIndex = coach?.activeActIndex ?? (program && program.steps.length > 120 ? currentStep?.actIndex : null);
+  const visibleAct = actIndex == null ? undefined : program?.acts[actIndex];
+  const flagged = useMemo(() => program?.steps.filter(s => s.reviewReason) ?? [], [program]);
+  const visibleSteps = !program ? [] : visibleAct ? program.steps.slice(visibleAct.stepStart, visibleAct.stepEnd) : program.steps;
+
+  return (
+    <section className="studio-panel" aria-label="Song to Keys Studio">
+      <div className={`songlab-inputs${result && !inputsOpen ? " collapsed" : ""}`}>
+        <div
+          className={`dropzone ${dragOver ? "over" : ""}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            const f = e.dataTransfer.files?.[0];
+            if (f && !analyzing) onUploadFile(f);
+          }}
+        >
+          <input
+            ref={fileRef}
+            type="file"
+            accept="audio/*,video/mp4,video/quicktime,.mp3,.wav,.m4a,.aac,.ogg,.flac,.mp4,.mov"
+            aria-label="Upload MP3 or audio file"
+            className="sr-only-input"
+            disabled={analyzing}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onUploadFile(f);
+              e.target.value = "";
+            }}
+          />
+          <button type="button" className="primary" disabled={analyzing} onClick={() => fileRef.current?.click()}>
+            Upload MP3 / Audio
+          </button>
+          <span className="muted-inline">MP3, M4A, WAV or a video file · up to {SONG_LIMIT_MB} MB · up to {SONG_LIMIT_SECONDS / 60} min</span>
+        </div>
+
+        <form
+          className="yt-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const id = extractYouTubeId(ytUrl);
+            setVideoId(id);
+            setShowVideo(false);
+            setLinkError(!id);
+          }}
+        >
+          <input
+            type="text"
+            inputMode="url"
+            value={ytUrl}
+            onChange={(e) => {
+              setYtUrl(e.target.value);
+              setVideoId(null);
+              setShowVideo(false);
+              setLinkError(false);
+            }}
+            placeholder="YouTube link (to watch along)"
+            aria-label="YouTube URL"
+            disabled={analyzing}
+          />
+          <button type="submit" disabled={analyzing || !ytUrl.trim()}>
+            Add video reference
+          </button>
+          <button type="button" disabled={analyzing} onClick={onRunSample}>
+            Try Sample Song
+          </button>
+          {result ? (
+            <button type="button" className="phone-export" onClick={onExportMidi}>Export practice MIDI</button>
+          ) : null}
+        </form>
+      </div>
+
+      {linkError ? <div className="lab-error" role="alert">Enter a valid YouTube link.</div> : null}
+      {videoId ? (
+        <div className="lab-info">
+          <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noreferrer">Open video on YouTube</a>
+          {" · "}
+          <button type="button" className="link-button" onClick={() => setShowVideo((v) => !v)}>{showVideo ? "Hide player" : "Watch here"}</button>
+          {" · YouTube does not allow apps to take a video's audio, so upload an audio copy you have permission to use to build its keys."}
+          {showVideo ? (
+            <iframe
+              className="yt-embed"
+              title="YouTube reference video"
+              src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0`}
+              allow="encrypted-media; picture-in-picture"
+              referrerPolicy="strict-origin-when-cross-origin"
+              loading="lazy"
+            />
+          ) : null}
+        </div>
+      ) : null}
+      {analyzeMessage ? (
+        <div className="lab-info" aria-live="polite">
+          {analyzeMessage}{analyzing && analyzeProgress != null ? ` · ${analyzeProgress}%` : ""}
+          {analyzing && analyzeProgress != null ? (
+            <div className="banner-progress" role="progressbar" aria-label="Song analysis" aria-valuemin={0} aria-valuemax={100} aria-valuenow={analyzeProgress}>
+              <div className="banner-progress-fill" style={{ width: `${analyzeProgress}%` }} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {analyzing ? <button type="button" onClick={onCancelAnalysis}>Cancel analysis</button> : null}
+      {analyzeError ? <div className="lab-error" role="alert">{analyzeError}</div> : null}
+
+      {result && program && coach ? (
+        <>
+          <div className="tone-summary">
+            <div className="tone-meta">
+              <button type="button" className="song-inputs-toggle" aria-expanded={inputsOpen} onClick={() => setInputsOpen((open) => !open)}>
+                {inputsOpen ? "Hide source" : "Change song"}
+              </button>
+              <strong>{result.program.title}</strong>
+              {originalFile ? (
+                <label className="original-track">
+                  Original
+                  <audio ref={originalAudio} controls preload="metadata" aria-label="Original recording" onPlay={onOriginalPlay} />
+                </label>
+              ) : null}
+              <span className="pill accent">Key: {program.keySignature}</span>
+              <span className="pill">Est. {result.summary.bpm} BPM</span>
+              {result.summary.melodySource ? <span className="pill">{MELODY_SOURCE[result.summary.melodySource]}</span> : null}
+              {Math.abs(result.summary.tuningCents ?? 0) >= 10 ? (
+                <span className="pill" title="Notes are rounded to the nearest piano key after this offset">
+                  Recording {Math.abs(result.summary.tuningCents!)}¢ {result.summary.tuningCents! > 0 ? "sharp" : "flat"}
+                </span>
+              ) : null}
+              <span className="pill">{result.summary.noteCount} tones</span>
+              <span className="pill">{program.acts.length} Acts</span>
+              {result.summary.dominantChords.length > 0 ? (
+                <>
+                  <span className="chip-label">Chords:</span>
+                  {result.summary.dominantChords.map((c) => (
+                    <span key={c} className="pill chord">{c}</span>
+                  ))}
+                </>
+              ) : null}
+              {result.summary.pitchHistogram.length > 0 ? (
+                <span className="notes-group">
+                  <span className="chip-label">Notes:</span>
+                  {result.summary.pitchHistogram.slice(0, 8).map((n) => (
+                    <span key={n.midi} className="pill note">{n.note}</span>
+                  ))}
+                </span>
+              ) : null}
+            </div>
+            <p className="practice-plan">
+              <b>Coach&apos;s plan</b>{" "}
+              {result.summary.bpm > 100
+                ? "Start at 50%, loop one act, then join the full song."
+                : "Loop one act at 75%, then play the full song at tempo."}{" "}
+              Use Wait mode for one hand, then Play in time for stars.
+            </p>
+            <div className="tone-meta">
+              <div className="segmented" role="radiogroup" aria-label="Arrangement">
+                {(Object.keys(ARRANGEMENT_LABELS) as Arrangement[]).map((level) => (
+                  <button key={level} type="button" role="radio" aria-checked={arrangement === level} className={arrangement === level ? "on" : ""} disabled={analyzing} onClick={() => onArrangement(level)}>
+                    {ARRANGEMENT_LABELS[level]}
+                  </button>
+                ))}
+              </div>
+              <span className="muted-inline">{program.steps.length} steps</span>
+              {arrangement === "full" && result.tones.some(t => t.midi < MIDI_MIN || t.midi > MIDI_MAX) ? (
+                <span>Playback keeps original octaves. Out-of-range cues move by octaves to fit the keys.</span>
+              ) : null}
+              <button type="button" className="quiet" onClick={onExportMidi}>Export practice MIDI</button>
+            </div>
+          </div>
+
+          {originalFile && (
+            <div className="song-review">
+              <div className="tone-meta">
+                <span role="status">Estimated notes · {flagged.length} flagged for review</span>
+                {flagged.length > 0 && <button type="button" disabled={analyzing} onClick={() => {
+                  const target = flagged.find(s => s.index > coach.stepIndex) ?? flagged[0]!;
+                  onJumpStep(!review && currentStep?.reviewReason ? currentStep.index : target.index);
+                  setReview(true);
+                }}>Next flagged step</button>}
+                <button type="button" disabled={analyzing} aria-expanded={review} onClick={() => {
+                  if (!review) onJumpStep(currentStep?.index ?? 0);
+                  setReview(!review);
+                }}>{review ? "Close review" : "Review notes"}</button>
+                {undo?.next === program && <button type="button" disabled={analyzing} onClick={() => {
+                  setRevision(n => n + 1);
+                  onRevise(undo.previous, undo.index);
+                  setUndo(null);
+                }}>Undo last edit</button>}
+              </div>
+              {review && currentStep && !controls.running && !analyzing && (
+                <NoteReview key={program.id + "-" + currentStep.index + "-" + revision}
+                  program={program} step={currentStep} audio={originalAudio} onPreview={onPreview}
+                  onApply={(next, index) => {
+                    setRevision(n => n + 1);
+                    setUndo({ previous: program, next, index });
+                    onRevise(next, index);
+                  }} />
+              )}
+            </div>
+          )}
+          <div className="coach-bar">
+            <div className="coach-main">
+              <div className={`coach-feedback ${coach.feedbackKind}`} aria-live="polite">
+                {currentStep && controls.mode === "wait" ? (
+                  <>
+                    <span className="next-tag">Step {currentStep.index + 1}</span>
+                    <strong>{currentStep.label}</strong>
+                    <span className="cue-list">
+                      {currentStep.cues.map((c) => (
+                        <span key={`${c.hand}-${c.midi}`} className={`cue-chip ${c.hand === "LH" ? "lh" : ""} ${coach.matchedNotes.includes(c.midi) ? "matched" : ""} ${coach.autoNotes.includes(c.midi) ? "auto" : ""}`}>
+                          {c.note} · {c.hand} {c.finger}
+                        </span>
+                      ))}
+                    </span>
+                    <span className="feedback-msg">{coach.feedback}</span>
+                  </>
+                ) : controls.mode === "wait" ? (
+                  <strong>{coach.feedback}</strong>
+                ) : (
+                  <span className="feedback-msg">{judgement ?? "Watch the falling notes land on the keys."}</span>
+                )}
+              </div>
+            </div>
+            <div className="coach-actions">
+              <PracticeControls {...controls} />
+            </div>
+          </div>
+
+          <div className="act-strip" aria-label="Song Act Map">
+            <button
+              type="button"
+              className={`act-chip ${coach.activeActIndex === null ? "active" : ""}`}
+              aria-pressed={coach.activeActIndex === null}
+              onClick={() => onSelectAct(null)}
+            >
+              <span>Full Act Map</span>
+              <small>{program.steps.length} key steps</small>
+            </button>
+            {program.acts.map((act) => (
+              <button
+                key={act.index}
+                type="button"
+                className={`act-chip ${coach.activeActIndex === act.index ? "active" : ""}`}
+                aria-pressed={coach.activeActIndex === act.index}
+                onClick={() => onSelectAct(act.index)}
+              >
+                <span>
+                  {act.title} · <em>{act.difficulty}</em>
+                </span>
+                <small>{act.summary}</small>
+              </button>
+            ))}
+          </div>
+
+          <div className="steps-timeline" aria-label="Transcribed key steps">
+            {visibleSteps.map((step) => {
+              const isCurrent = currentStep?.index === step.index;
+              const isDone = step.index < coach.stepIndex;
+              return (
+                <button
+                  key={step.index}
+                  type="button"
+                  className={`step-pill ${isCurrent ? "current" : ""} ${isDone ? "done" : ""}`}
+                  aria-current={isCurrent ? "step" : undefined}
+                  onClick={() => onJumpStep(step.index)}
+                >
+                  <span className="step-num">{step.index + 1}</span>
+                  {originalFile && step.reviewReason && <small className="review-mark">Check</small>}
+                  <strong>{step.label}</strong>
+                  <small>{step.cues.map((c) => `${c.hand}${c.finger}`).join(" ")}</small>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <div className="songlab-empty">
+          <strong>Turn any song into your next lesson</strong>
+          <ol>
+            <li><b>1 · Add a song</b><span>Upload an MP3, M4A or WAV you have permission to use. A YouTube link stays beside the practice map as a watch-along reference.</span></li>
+            <li><b>2 · Read the map</b><span>On-device AI separates the vocals, follows the sung melody, finds the key, tempo, chords and phrases, then builds Easy, Medium and Full versions.</span></li>
+            <li><b>3 · Practise</b><span>Pick one act, slow to 50%, use Wait mode for one hand, then Play in time for stars.</span></li>
+          </ol>
+        </div>
+      )}
+    </section>
+  );
+});
+
+export default SongLabPanel;

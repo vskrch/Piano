@@ -7,23 +7,39 @@ export interface PresetRecord {
   development: boolean;
   certified: boolean;
   reason?: string;
+  /** Not bundled (gitignored local pack): offered only when the app can reach it. */
+  optional?: boolean;
 }
+
+export const DEFAULT_PRESET = "practice-grand";
+
+const PACK_ROOT = `${import.meta.env.BASE_URL}packs`;
 
 export const INTERNAL_PRESETS: PresetRecord[] = [
   {
-    id: "dev-grand",
-    display: "Development grand",
+    id: DEFAULT_PRESET,
+    display: "Salamander Grand",
     category: "piano",
-    packUrl: "/packs/dev-grand",
+    packUrl: `${PACK_ROOT}/practice-grand`,
     available: true,
     development: true,
     certified: false,
   },
   {
+    id: "dev-grand",
+    display: "Development grand",
+    category: "piano",
+    packUrl: `${PACK_ROOT}/dev-grand`,
+    available: true,
+    development: true,
+    certified: false,
+    optional: true,
+  },
+  {
     id: "fixture-sine",
     display: "Pipeline fixture",
     category: "fixture",
-    packUrl: "/packs/fixture-sine",
+    packUrl: `${PACK_ROOT}/fixture-sine`,
     available: true,
     development: true,
     certified: false,

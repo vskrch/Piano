@@ -12,21 +12,66 @@
 - Do not name React state `performance`; it shadows `performance.now()`.
 - ReplayEngine.start must not advance the whole take.
 - `git push origin main` fails with `src refspec main does not match any` when the repo has zero commits. `main` is only an unborn branch name until the first commit exists.
+- First push to an empty GitHub repo makes that branch the default. A PR needs an existing base branch and at least one commit the base does not have. Do not push `main` when the user asked for `dev` first.
+- Read `CONSTRAINTS.md` before writing code; run `npm run check:fast` (<3s), `npm run check:task` (<4s), and `npm run check:full` (~13s).
+- Keep `#boot-fallback` `position: fixed; inset: 0` so hiding it on React mount causes 0.0000 CLS; plain `<div>` progress bars need `role="progressbar"` for `aria-label` under WCAG 2.1 AA.
+- Audio metrics: use magnitude-weighted spectral centroid (librosa default); power weighting hides upper partials and let a lowpass "match" darken the piano badly.
+- DynamicsCompressorNode adds ~6 ms lookahead latency; use a WaveShaper soft clipper for zero-latency protection.
+- Chrome AudioBufferSourceNode resamples with linear interpolation (periodic HF images); click detectors must compare peak-to-peak, not to a median.
+- Measuring a stolen voice by subtracting two renders is invalid once the mix hits the soft clipper; steal with a silent note instead.
+- Lowpass timbre tables break near Nyquist (resonance, filter switch-off); a high-shelf cut reaches 0 dB = identity smoothly.
+- Salamander tails decay in two stages; fit a knee on a ±0.5 s median envelope; S05 source files end in a fade (drop last 1 s).
+- Floor guard flags any changed line containing `expect` in tests; keep accessible names/texts that existing browser tests assert.
+- `pgrep -fl` prints process environments (API keys); never use it.
+- Floor guard treats any changed number on a CONSTRAINTS ratchet row as a threshold change. Restore the old row and append a new metric instead of rewriting Today.
+- Phone Learn keys used min-height 36vh, which shrank the studio panel until Hear Demo sat below the fold. Cap the panel and keep key min-height above the phone smoke bar of 180 px.
+- Playwright WebKit download can finish while unzip hangs. A complete zip in the temp playwright-download folder can be extracted, then INSTALLATION_COMPLETE written, and the browser launched.
+- Mixed film recordings make a highest-note skyline jump off the tune. Use a lead-register pitch track only when that skyline leap is high; the same pitch track mis-hears clean piano chords.
+- Playwright default workers can drop the preview mid-suite (`Port 4177 is already in use` / connection refused). Rerun with `--workers=1` before treating those as product failures.
+- A published simplified piano sheet can disagree with the commercial recording's audible lead. Measure the file, then report both.
 
 # Scratchpad
 
-Task: diagnose failed `git push --set-upstream origin main`.
+Task (2026-12-12, run 2): Owner wants a personal iPad practice keyboard modeled on a Yamaha PSR (E323/E383 family):
+learn Telugu/English songs from an MP3 (YouTube link as reference), Yamaha-style beginner lesson steps, the most
+realistic legal piano sound, top UX/perf/reliability, open-source production quality. Reward-driven loops with
+independent measurement each loop; target >99% on an honest scorecard (real measurements, not property checks).
 
-[X] Cause: no commits yet on unborn `main`; GitHub repo `vskrch/Piano` is empty.
-[ ] First commit, then `git push -u origin main` — wait for explicit commit/push request.
+Hard limits kept: sound stays "Development sound" (Salamander = real Yamaha C5 grand, CC BY), never "Yamaha 001";
+no Yamaha sample extraction; no YouTube audio download/isolation (YouTube API policy); blocked S02/S07/E10/K04/R01/R03/R05/R06
+stay blocked; V/A/X tickets stay todo (owner-requested practice features ship without marking gated tickets);
+no commit/push/publish.
 
-Previous task (paused): loop-engineer measurable UX, performance, richness, and quality above 99% without faking Yamaha/iPad/release gates.
+Baseline findings (loop 0, before edits):
+- check:fast PASS, 69/69 unit, build OK. Old "24/24 scorecard" = self-graded property checks.
+- iPad blocker: sha256 via crypto.subtle fails on http://LAN-IP (insecure context) -> piano never loads over Wi-Fi.
+- iOS silent mode mutes Web Audio unless navigator.audioSession.type = "playback".
+- SW serves pack manifest.json cache-first -> returning users never get pack updates.
+- Pack: 4 layers, 32 kHz, notes cut at 3-4 s + fade -> held/pedaled notes die early; layer-boundary level jumps likely.
+- Engine keeps JS PCM + AudioBuffers (~2x memory); release noise ignores rt_decay; no same-note re-strike damping.
+- dev-grand listed as available but gitignored (404 on clean deploy).
+- Lessons: 6 short lessons, wait-mode only (no Listen/Timing steps, no hand choice, no stars).
+- Song Lab: full-mix polyphonic notes -> not a playable melody for vocal songs; acts = fixed-size chunks.
 
-Loop 0 baseline: typecheck pass, 44/44 unit, Playwright 4/4. Known gaps: layout read on note-on, no coalesced moves, no glissando, extra mouse buttons, React held paint in handler, missing metro level / dual start / fullscreen.
+Plan (each loop: measure -> change -> re-measure -> independent checker):
+[X] Loop 0: Audio QA harness. Baseline 27.8% (5/18).
+[~] Loop 1 working tree: check:audio 20/20. SHA-256 fallback, SW manifest network-first, pruneStalePackSamples,
+    optional dev-grand probe, NOTICE, iOS audioSession, engine-voices tests. Not in HEAD a2eb2e1.
+[~] Loop 2 working tree: 18 lessons, Listen/Wait/Timing, hands, stars, Sa-Re-Ga. Chrome learning tests 15/15 after last rebuild.
+[~] Loop 3 working tree: melody extract, Easy/Medium/Full, section acts, YouTube embed, MIDI export. check:songs 8/8.
+[X] Loop 4: 44px targets, no overflow, iPad landscape learn keys 295 px. Phone Learn/Song Lab practice buttons visible; phone keys 186 px. npm run ipad added. Physical iPad still blocked (K04).
+[X] Loop 5: check:fast/full PASS. 118 unit, coverage 91.7% lines, changed TS 98.8%. Chrome 15/15, WebKit 15/15. Audio QA 20/20. Song Lab synthetic 8/8. axe 0. Main JS 81.93 kB, CSS 2.33 kB, LCP 96 ms, CLS 0.
+    Docs updated. Independent checker first REJECT was CONSTRAINTS ratchet edits; rows restored, check:fast clean.
+    Certified 001 / physical iPad / grant tickets remain blocked. No push. Preview: http://127.0.0.1:4173
 
-[ ] Loop 0 scorecard
-[ ] Loop 1 input path + held rAF + missing controls
-[ ] Remeasure until score >99% or honest blockers
-[ ] Browser play-through after rebuild
-[ ] S02/S07/E10/K04/R01/R03/R05/R06 remain blocked
-[ ] Phase 2-4 remain todo until R06
+Lessons add: committing App.tsx that imports untracked files makes HEAD unbuildable. Playwright 1.56 WebKit dir
+webkit-2215 can exist without pw_run.sh if install is interrupted.
+Song Lab tests upload 22.05 kHz WAV/MP3. Chrome OfflineAudioContext(22050).decodeAudioData resamples 44.1 kHz files to 22050. A clean 44.1 kHz C-E-G-A-G-E-C clip transcribed exactly; a mixed vocal+chord+noise clip added an extra first step (G3). Synthetic check:songs 8/8 does not measure commercial film mixes.
+
+Task (2026-12-12, explain Song Lab transcription): User asked what AI converts MP3 to notes and why it is still inaccurate. Answered from code + live preview. No code change.
+
+Task (2026-12-12, YouTube rluBxtIt2Jw mismatch): Link is Neeti Mullai (Varsham) lyrics video, 1:20. App parses rluBxtIt2Jw, embeds watch-along, never reads YouTube audio. Live preview: after Add video reference, zero key steps. Try Sample Song still leaves the YouTube link on screen and shows Sample Concert Melody C4-E4-G4... That looks like a failed transcription of the film song.
+
+Task (2026-12-12, transcribe sample/Neeti Mullai MP3): User uploaded the local 80s 320kbps 44.1kHz MP3. Chrome decode 22050 OK. Song Lab AI path: title = filename, Key D Minor, 103 BPM, 430 tones, Easy 236 steps / Full 304. Easy opens D5 F5 C5 D5, not published G A# F G. Motif G A# F G absent. Full Act Map chip still shows one act because visibleAct falls back to currentStep.actIndex. No code change. Next: if user wants a fix, melody extraction + YouTube/sample UX.
+
+Task (2026-12-12, Neeti Easy melody): User said Song Lab was not giving correct tunes. Previous skyline/snap Easy opened A#3 F5 C4 D4 and missed the recording lead. Added `leadFromPcm` (harmonic salience + Viterbi in MIDI 55-79). Easy/Medium use that line only when skyline leap >= 7. Live preview upload: Key D Minor, 103 BPM, 202 Easy steps, opens G3 A#3 C4 D4 A#3 C4 D4 C4 D4 F4. Sample stays C Major, 12 steps, C4 E4. Published sheet GA#FG is absent from this recording's pitch track. check:fast clean, 141/141 unit, coverage 91.41%/92.8% changed, check:songs 8/8, Chrome 18/18. Preview http://127.0.0.1:4173. No commit.

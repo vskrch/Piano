@@ -1,4 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { sargamName, tonicPitchClass } from "../../src/music/pitch";
+
+describe("sargam labels", () => {
+  it("names keys from a movable Sa", () => {
+    expect([60, 62, 64, 65, 67, 69, 71, 72].map((m) => sargamName(m))).toEqual(["Sa", "Re", "Ga", "Ma", "Pa", "Dha", "Ni", "Sa"]);
+    expect([61, 63, 66, 68, 70].map((m) => sargamName(m))).toEqual(["re", "ga", "Ma'", "dha", "ni"]);
+    expect(sargamName(62, tonicPitchClass("D Major"))).toBe("Sa");
+    expect(sargamName(57, tonicPitchClass("A Minor"))).toBe("Sa");
+    expect(tonicPitchClass("A# Minor")).toBe(10);
+    expect(tonicPitchClass("Eb Major")).toBe(3);
+    expect(tonicPitchClass("Cb")).toBe(11);
+    expect(tonicPitchClass("unknown")).toBe(0);
+  });
+});
 import {
   DEFAULT_A4,
   frequencyHz,

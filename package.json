@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "ipad": "npm run build && vite preview --host 0.0.0.0 --port 4173",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "test": "vitest run",
@@ -18,21 +19,43 @@
     "plan:check": "python3 tools/plan.py check",
     "plan:next": "python3 tools/plan.py next",
     "pack:fixture": "python3 scripts/make_fixture_pack.py",
-    "ci": "npm run typecheck && npm test && npm run build"
+    "check:floor": "node scripts/floor-guard.mjs",
+    "check:arch": "depcruise src --config .dependency-cruiser.cjs",
+    "check:secrets": "gitleaks dir . --config .gitleaks.toml --redact --no-banner",
+    "check:security": "npm run check:secrets && osv-scanner scan source --lockfile=package-lock.json",
+    "check:coverage": "vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=lcov --coverage.reporter=json-summary && node scripts/coverage-gate.mjs --min-project 90.0 --min-changed 90",
+    "check:a11y": "node scripts/run-axe.mjs",
+    "check:pwa": "node scripts/check-pwa.mjs",
+    "check:pages": "playwright test -c playwright.pages.config.ts",
+    "check:perf": "node scripts/run-perf.mjs",
+    "check:audio": "playwright test -c playwright.audio.config.ts",
+    "check:fast": "tsc --noEmit && npm run check:floor && npm run check:secrets && npm run check:arch",
+    "check:task": "npm run check:fast && vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=lcov --coverage.reporter=json-summary && node scripts/coverage-gate.mjs --min-project 90.0 --min-changed 90 --warn",
+    "check:full": "npm run check:fast && npm run check:coverage && npm run check:security && npm run build && npm run check:pwa && npm run check:perf && npm run check:a11y",
+    "ci": "npm run typecheck && npm test && npm run build",
+    "check:songs": "vitest run -c vitest.bench.config.ts"
   },
   "dependencies": {
+    "@spotify/basic-pitch": "1.0.1",
+    "@tensorflow/tfjs": "3.21.0",
+    "@tensorflow/tfjs-backend-wasm": "3.21.0",
     "react": "19.2.0",
     "react-dom": "19.2.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.56.1",
+    "@size-limit/file": "^14.3.0",
     "@types/node": "^24.10.1",
     "@types/react": "19.2.2",
     "@types/react-dom": "19.2.2",
     "@vitejs/plugin-react": "5.1.0",
+    "@vitest/coverage-v8": "^4.1.12",
+    "dependency-cruiser": "^18.9.1",
     "jsdom": "27.0.1",
+    "size-limit": "^14.3.0",
     "typescript": "5.9.3",
-    "vite": "7.1.12",
-    "vitest": "3.2.4"
+    "vite": "^7.3.7",
+    "vitest": "^4.1.12"
   }
 }

@@ -1,0 +1,3 @@
+Spleeter is copyright (c) 2019-present Deezer SA and licensed under MIT.
+Source: https://github.com/deezer/spleeter (v1.4.0 2stems model, vocals U-Net only).
+Converted to float16 by tools/export_song_models.py for in-browser separation.

@@ -15,9 +15,11 @@ const MAP: Record<string, number> = {
 };
 
 export function isTypingTarget(el: EventTarget | null): boolean {
-  if (!(el instanceof HTMLElement)) return false;
-  const tag = el.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable;
+  if (!el || typeof el !== "object") return false;
+  if (typeof HTMLElement !== "undefined" && !(el instanceof HTMLElement)) return false;
+  const candidate = el as { tagName?: unknown; isContentEditable?: unknown };
+  const tag = typeof candidate.tagName === "string" ? candidate.tagName.toUpperCase() : "";
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || candidate.isContentEditable === true;
 }
 
 export function keyToMidi(code: string, octaveShift: number): number | null {

@@ -50,6 +50,8 @@ function renderA4(a4Hz: number, transpose: number): Float32Array {
 describe("F04 forced missing APIs", () => {
   it("query flags force actionable missing states without prompting", () => {
     expect(forcedMissingFromSearch("?forceMissing=audio,midi")).toEqual(["audio", "midi"]);
+    // Probe must be safe in a non-browser process and report no audio there.
+    expect(probeCapabilities().audioContext).toBe(false);
     const report = probeCapabilities(["audio", "pointer", "idb", "sw"]);
     expect(report.audioContext).toBe(false);
     expect(report.pointer).toBe(false);
@@ -148,6 +150,13 @@ describe("T01 T02 journal and replay clock", () => {
     replay.start(events);
     expect(replay.cursor).toBe(0);
     expect(replay.advance(events, 10, 0).map((e) => e.serial)).toEqual([1]);
+    expect(replay.drainActive()).toEqual([["a", 60]]);
+    replay.start([
+      { serial: 1, t: 0, kind: "on", tokenId: "a", note: 60, velocity: 96 },
+      { serial: 2, t: 500, kind: "off", tokenId: "a", note: 60 },
+    ]);
+    replay.advance(events, 1000, 0);
+    expect(replay.drainActive()).toEqual([]);
     const clock = new ReplayClock();
     clock.start(1);
     expect(clock.timeMs(1.2)).toBeCloseTo(200, 6);

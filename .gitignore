@@ -1,12 +1,14 @@
 node_modules/
 dist/
 coverage/
+axe-results.json
 playwright-report/
 test-results/
 .vite/
 *.log
 .DS_Store
 private/
+sample/
 .env
 .env.*
 !.env.example
@@ -16,3 +18,4 @@ docs/evidence/private/
 *.sfz
 public/packs/dev-*/
 !public/packs/.gitkeep
+__pycache__/

@@ -60,6 +60,23 @@ export function noteName(midi: number, style: "scientific" | "flats" | "sharps" 
   return `${names[pc]}${oct}`;
 }
 
+/** Indian sargam degrees from Sa: lowercase are komal (flat), Ma' is tivra (sharp) Ma. */
+const SARGAM = ["Sa", "re", "Re", "ga", "Ga", "Ma", "Ma'", "Pa", "dha", "Dha", "ni", "Ni"] as const;
+
+/** Sargam name of a key with Sa on `tonicPc` (0 = C). Sa is movable, so a song in D uses D as Sa. */
+export function sargamName(midi: number, tonicPc = 0): string {
+  assertMidi(midi);
+  return SARGAM[(((midi - tonicPc) % 12) + 12) % 12]!;
+}
+
+/** Pitch class of a key name such as "D Major", "A# Minor" or "Eb"; C when it cannot be read. */
+export function tonicPitchClass(keySignature: string): number {
+  const m = /^([A-G])(#|b)?/.exec(keySignature.trim());
+  if (!m) return 0;
+  const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1] as "C"];
+  return (base + (m[2] === "#" ? 1 : m[2] === "b" ? 11 : 0)) % 12;
+}
+
 export function isBlackKey(midi: number): boolean {
   const pc = ((midi % 12) + 12) % 12;
   return pc === 1 || pc === 3 || pc === 6 || pc === 8 || pc === 10;
@@ -78,4 +95,13 @@ export function clampView(start: number, spanWhite: number): number {
 
 export function inKeyRange(note: number): boolean {
   return Number.isInteger(note) && note >= MIDI_MIN && note <= MIDI_MAX;
+}
+
+export function clampTo61(midi: number): number {
+  if (!Number.isFinite(midi)) return 60;
+  let m = Math.round(midi);
+  // Move by whole octaves in constant time; a malformed/Infinity pitch must never spin the UI.
+  if (m < MIDI_MIN) m += Math.ceil((MIDI_MIN - m) / 12) * 12;
+  else if (m > MIDI_MAX) m -= Math.ceil((m - MIDI_MAX) / 12) * 12;
+  return m;
 }

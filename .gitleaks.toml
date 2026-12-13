@@ -1,0 +1,17 @@
+title = "Piano61 gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore binary audio packs, private local captures, build artifacts, and installed dependencies"
+paths = [
+  '''^public/packs/''',
+  '''^private/''',
+  '''^dist/''',
+  '''^coverage/''',
+  '''^node_modules/''',
+  '''^playwright-report/''',
+  '''^test-results/''',
+  '''^package-lock\.json$''',
+]

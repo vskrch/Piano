@@ -1,0 +1,12 @@
+[
+  {
+    "name": "Main JS bundle (brotli)",
+    "path": "dist/assets/index-*.js",
+    "limit": "90 kB"
+  },
+  {
+    "name": "Main CSS bundle (brotli)",
+    "path": "dist/assets/index-*.css",
+    "limit": "3.5 kB"
+  }
+]
