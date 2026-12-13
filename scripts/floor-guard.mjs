@@ -6,7 +6,12 @@ import { existsSync, readFileSync } from "node:fs";
 
 const git = (args, { diffExit = false } = {}) => {
   try {
-    return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    return execFileSync("git", args, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      // A release can legitimately diff hundreds of files and a 40 MB sample pack.
+      maxBuffer: 64 * 1024 * 1024,
+    });
   } catch (e) {
     return diffExit && e.status === 1 && typeof e.stdout === "string" ? e.stdout : null;
   }
