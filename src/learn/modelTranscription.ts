@@ -26,6 +26,24 @@ export interface SongModels {
   notes: GraphModel;
   separator: Separator | null;
   pitch: PitchModel | null;
+  /** Why the vocal pair is missing (fetch, checksum or parse failure), or null when it loaded or was not asked for. */
+  vocalError: string | null;
+}
+
+/**
+ * The vocal pair, all or nothing. Any failure (download, checksum, parse, construction) frees whatever was built
+ * and comes back as `error`, so analysis can continue on Basic Pitch alone and say why.
+ */
+export async function loadVocalModels(): Promise<{ separator: Separator | null; pitch: PitchModel | null; error: string | null }> {
+  let separator: Separator | null = null;
+  try {
+    const [separatorWeights, pitchWeights] = await Promise.all([fetchWeights(SEPARATOR_PATH), fetchWeights(PITCH_PATH)]);
+    separator = createSeparator(separatorWeights);
+    return { separator, pitch: createPitchModel(pitchWeights), error: null };
+  } catch (error) {
+    separator?.dispose();
+    return { separator: null, pitch: null, error: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 export async function loadSongModels(): Promise<SongModels> {
@@ -36,15 +54,8 @@ export async function loadSongModels(): Promise<SongModels> {
   });
   setThreadsCount(1);
   if (!await setBackend("wasm")) throw new Error("WebAssembly inference is unavailable");
-  const [notes, vocal] = await Promise.all([
-    loadGraphModel(MODEL_PATH),
-    Promise.all([fetchWeights(SEPARATOR_PATH), fetchWeights(PITCH_PATH)]).catch(() => null),
-  ]);
-  return {
-    notes,
-    separator: vocal ? createSeparator(vocal[0]) : null,
-    pitch: vocal ? createPitchModel(vocal[1]) : null,
-  };
+  const [notes, vocal] = await Promise.all([loadGraphModel(MODEL_PATH), loadVocalModels()]);
+  return { notes, separator: vocal.separator, pitch: vocal.pitch, vocalError: vocal.error };
 }
 
 export function disposeSongModels(models: SongModels): void {
@@ -145,6 +156,8 @@ export function isSungLine(notes: readonly DetectedTone[], vocals: Float32Array,
 
 /** Share of the work each stage takes, measured on full songs: separation, the sung line, then instrument notes. */
 const STAGE_WEIGHTS: Record<AnalysisStage, [number, number]> = { voice: [0, 0.12], melody: [0.12, 0.6], notes: [0.6, 1] };
+/** Without the vocal stages the instrument notes are the whole job. */
+const NOTES_ONLY_WEIGHTS: [number, number] = [0, 1];
 
 /**
  * Song analysis on 22.05 kHz mono PCM. With the vocal models, the tune comes from the separated voice and the
@@ -157,8 +170,9 @@ export function transcribeWithModel(
   models: SongModels,
   onProgress: (fraction: number, stage: AnalysisStage) => void,
 ): TranscriptionResult {
+  const vocal = !!(models.separator && models.pitch);
   const report = (stage: AnalysisStage) => (value: number) => {
-    const [a, b] = STAGE_WEIGHTS[stage];
+    const [a, b] = vocal ? STAGE_WEIGHTS[stage] : NOTES_ONLY_WEIGHTS;
     onProgress(a + (b - a) * value, stage);
   };
   const durationSec = pcm.length / MODEL_SAMPLE_RATE;
@@ -179,11 +193,12 @@ export function transcribeWithModel(
     return { ...result, lead: sung.notes, summary: { ...result.summary, melodySource: "voice", tuningCents: sung.tuningCents } };
   }
   const result = makePracticeMap(instruments, { durationSec, title, source: "audio" });
+  const missing = !vocal && models.vocalError !== null ? { vocalModelError: models.vocalError } : {};
   // No separated voice: a lead-register pitch line stands in only when the note skyline leaps off the tune.
   const lead = leadFromPcm(pcm, MODEL_SAMPLE_RATE);
   return mixedRecordingLead(instruments, lead)
-    ? { ...result, lead, summary: { ...result.summary, melodySource: "mix" } }
-    : { ...result, summary: { ...result.summary, melodySource: "notes" } };
+    ? { ...result, lead, summary: { ...result.summary, ...missing, melodySource: "mix" } }
+    : { ...result, summary: { ...result.summary, ...missing, melodySource: "notes" } };
 }
 
 /** Onsets this close together are one strike (a chord), whatever model frame each note landed in. */

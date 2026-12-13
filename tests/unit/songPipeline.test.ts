@@ -1,13 +1,27 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { disposeSongModels, MODEL_SAMPLE_RATE, transcribeWithModel, type SongModels } from "../../src/learn/modelTranscription";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { disposeSongModels, loadVocalModels, MODEL_SAMPLE_RATE, transcribeWithModel, type SongModels } from "../../src/learn/modelTranscription";
 import { synthesizeDemoMelodyPcm } from "../../src/learn/transcribe";
 import type { PitchTrack } from "../../src/learn/vocalPitch";
 import { loadModels } from "../songModels";
 
 // The networks have their own parity tests (songModels.test.ts); here they are fixed so the routing is under test.
-const stub = vi.hoisted(() => ({ voiceShare: 0.5, track: null as PitchTrack | null }));
+const stub = vi.hoisted(() => ({
+  voiceShare: 0.5,
+  track: null as PitchTrack | null,
+  fetchError: null as Error | null,
+  pitchError: null as Error | null,
+  separator: { dispose: () => undefined },
+}));
+vi.mock("../../src/learn/weights", async (original) => ({
+  ...await original<typeof import("../../src/learn/weights")>(),
+  fetchWeights: async () => {
+    if (stub.fetchError) throw stub.fetchError;
+    return new Map();
+  },
+}));
 vi.mock("../../src/learn/separate", async (original) => ({
   ...await original<typeof import("../../src/learn/separate")>(),
+  createSeparator: () => stub.separator,
   separateVocals: (_sep: unknown, pcm: Float32Array, onProgress: (f: number) => void) => {
     onProgress(1);
     return pcm.map((s) => s * stub.voiceShare);
@@ -15,6 +29,10 @@ vi.mock("../../src/learn/separate", async (original) => ({
 }));
 vi.mock("../../src/learn/vocalPitch", async (original) => ({
   ...await original<typeof import("../../src/learn/vocalPitch")>(),
+  createPitchModel: () => {
+    if (stub.pitchError) throw stub.pitchError;
+    return { dispose: () => undefined };
+  },
   trackPitch: (_model: unknown, _vocals: Float32Array, _rate: number, onProgress: (f: number) => void) => {
     onProgress(1);
     return stub.track;
@@ -70,5 +88,48 @@ describe("Song Lab routing", () => {
     expect(result.summary.melodySource).not.toBe("voice");
     expect(result.tones.some((t) => t.source === "voice")).toBe(false);
     expect(result.summary.tuningCents).toBeUndefined();
+  });
+});
+
+describe("Song Lab vocal model loading", () => {
+  afterEach(() => {
+    stub.fetchError = null;
+    stub.pitchError = null;
+    stub.separator = { dispose: () => undefined };
+  });
+
+  it("returns no vocal pair and the reason when a weight download fails", async () => {
+    stub.fetchError = new Error("HTTP 404");
+    const vocal = await loadVocalModels();
+    expect(vocal.separator).toBeNull();
+    expect(vocal.pitch).toBeNull();
+    expect(vocal.error).toContain("HTTP 404");
+  });
+
+  it("frees the separator when the pitch model cannot be built", async () => {
+    const dispose = vi.fn();
+    stub.separator = { dispose };
+    stub.pitchError = new Error("bad tensor shape");
+    const vocal = await loadVocalModels();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(vocal.separator).toBeNull();
+    expect(vocal.pitch).toBeNull();
+    expect(vocal.error).toContain("bad tensor shape");
+  });
+
+  it("loads both models with no error when nothing fails", async () => {
+    const vocal = await loadVocalModels();
+    expect(vocal.separator).toBe(stub.separator);
+    expect(vocal.pitch).not.toBeNull();
+    expect(vocal.error).toBeNull();
+  });
+
+  it("reports the missing vocal models in the summary and spends the whole progress range on the notes", () => {
+    const progress: number[] = [];
+    const result = transcribeWithModel(pcm, "Offline", { ...models, separator: null, pitch: null, vocalError: "x" }, (f) => progress.push(f));
+    expect(result.summary.vocalModelError).toBe("x");
+    expect(result.summary.melodySource).not.toBe("voice");
+    expect(progress[0]).toBeLessThan(0.1);
+    expect(progress.at(-1)).toBe(1);
   });
 });

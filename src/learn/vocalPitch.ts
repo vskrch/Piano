@@ -17,6 +17,8 @@ const CENTS_A4 = 1200 * Math.log2(44);
 /** Frames this far below the loud part of the vocal are breath or bleed; the network never sees them. */
 const GATE_DB = -35;
 const BATCH = 256;
+/** At most 30 s of frames per Viterbi region bounds its memory; a longer voiced stretch continues as the next region. */
+export const MAX_REGION_FRAMES = 3000;
 
 interface Layer {
   kernel: Tensor4D;
@@ -225,7 +227,7 @@ export function trackPitch(
       continue;
     }
     let end = start;
-    while (end < frames && levelDb[end]! >= GATE_DB) end++;
+    while (end < frames && end - start < MAX_REGION_FRAMES && levelDb[end]! >= GATE_DB) end++;
     // One gated region: activations, then its own Viterbi path, so memory follows the longest phrase.
     const n = end - start;
     const acts = new Float32Array(n * BINS);

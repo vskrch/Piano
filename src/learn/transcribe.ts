@@ -18,6 +18,8 @@ export interface ToneMapSummary {
   melodySource?: "voice" | "mix" | "notes";
   /** The recording's distance from A4 = 440 Hz in cents, measured on the sung line. */
   tuningCents?: number;
+  /** Why the vocal models were not used (failed to load); the melody then comes from the instruments. */
+  vocalModelError?: string;
 }
 
 export interface TranscriptionResult {

@@ -29,6 +29,6 @@ export async function loadModels(vocal = true): Promise<SongModels> {
     weightSpecs: data.weightsManifest[0].weights,
     weightData: new Uint8Array(readFileSync(resolve(path, "../group1-shard1of1.bin"))).buffer,
   }));
-  if (!vocal) return { notes, separator: null, pitch: null };
-  return { notes, separator: createSeparator(await readWeights(SEPARATOR_PATH)), pitch: createPitchModel(await readWeights(PITCH_PATH)) };
+  if (!vocal) return { notes, separator: null, pitch: null, vocalError: null };
+  return { notes, separator: createSeparator(await readWeights(SEPARATOR_PATH)), pitch: createPitchModel(await readWeights(PITCH_PATH)), vocalError: null };
 }

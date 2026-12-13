@@ -15,6 +15,7 @@ self.onmessage = async ({ data }: MessageEvent<AnalysisInput>) => {
     send({ progress: 0, stage: "load" });
     const { transcribeWithModel, loadSongModels, disposeSongModels } = await import("./modelTranscription");
     const models = await loadSongModels();
+    if (models.vocalError) console.warn(`Song Lab vocal models unavailable: ${models.vocalError}`);
     try {
       let last = -1;
       const result = transcribeWithModel(pcm, data.title, models, (value, stage) => {

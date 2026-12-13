@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { conv2d, conv2dTranspose, depthToSpace, tensor4d } from "@tensorflow/tfjs";
 import { PITCH_PATH, SEPARATOR_PATH } from "../../src/learn/modelTranscription";
 import { createSeparator, polyphaseKernel, separateVocals, vocalMask } from "../../src/learn/separate";
-import { createPitchModel, decodePitchPath, pitchActivations, resample, trackPitch } from "../../src/learn/vocalPitch";
+import { createPitchModel, decodePitchPath, MAX_REGION_FRAMES, pitchActivations, resample, trackPitch } from "../../src/learn/vocalPitch";
 import { decodeWeights, halfToFloat } from "../../src/learn/weights";
 import { readWeights, useWasm } from "../songModels";
 
@@ -180,4 +180,28 @@ describe("sung pitch", () => {
       model.dispose();
     }
   });
+
+  it("tracks a voiced stretch longer than one Viterbi region without a gap at the boundary", async () => {
+    const model = createPitchModel(await readWeights(PITCH_PATH));
+    try {
+      const rate = 22_050;
+      const audio = new Float32Array(Math.round(rate * (MAX_REGION_FRAMES + 150) * 0.01));
+      for (let i = 0; i < audio.length; i++) {
+        let s = 0;
+        for (let h = 1; h <= 8; h++) s += Math.sin((2 * Math.PI * h * 220 * i) / rate) / h;
+        audio[i] = 0.2 * s;
+      }
+      const progress: number[] = [];
+      const track = trackPitch(model, audio, rate, (p) => progress.push(p));
+      // Two regions (the cap, then the remainder) plus the closing report.
+      expect(progress).toHaveLength(3);
+      expect(progress[0]! * track.midi.length).toBeCloseTo(MAX_REGION_FRAMES, 5);
+      expect(track.midi.length).toBeGreaterThan(MAX_REGION_FRAMES + 100);
+      for (let t = MAX_REGION_FRAMES - 10; t < MAX_REGION_FRAMES + 10; t++) {
+        expect(Math.abs(track.midi[t]! - 57)).toBeLessThan(0.5);
+      }
+    } finally {
+      model.dispose();
+    }
+  }, 120_000);
 });
