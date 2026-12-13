@@ -39,6 +39,9 @@ export function decodeWav(buffer: ArrayBuffer): WavPcm {
     offset = payload + size + (size & 1);
   }
   if (!channels || !sampleRate || bits !== 16 || !dataSize) throw new Error("unsupported wav layout");
+  if (channels > 8) throw new Error("unsupported wav channel count");
+  if (dataOffset < 0 || dataOffset > view.byteLength) throw new Error("wav data offset past end");
+  if (dataSize > view.byteLength - dataOffset) throw new Error("wav data shorter than header");
   const frames = Math.floor(dataSize / (channels * 2));
   const out = Array.from({ length: channels }, () => new Float32Array(frames));
   let p = dataOffset;

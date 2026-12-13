@@ -27,7 +27,7 @@ self.onmessage = async ({ data }: MessageEvent<AnalysisInput>) => {
     // Keep analysis usable when model assets or the browser backend are unavailable.
   }
   try {
-    const result = transcribeAudioPcm(pcm, sampleRate, { title: data.title });
+    const result = transcribeAudioPcm(pcm, sampleRate, { title: data.title, maxSeconds: pcm.length / sampleRate });
     send({ result, method: fallback });
   } catch {
     send({ error: "Analysis stopped. Try again with a short MP3 or WAV recording." });

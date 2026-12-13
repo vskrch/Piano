@@ -1,18 +1,9 @@
-import { frequencyHz, MIDI_MAX, MIDI_MIN, noteName } from "../music/pitch";
+import { clampTo61, frequencyHz, MIDI_MAX, MIDI_MIN, noteName } from "../music/pitch";
 import type { FingerCue, Hand, PracticeAct, PracticeProgram, PracticeStep } from "./lessons";
+import { leadFromPcm } from "./leadTrack";
+import type { DetectedTone } from "./tone";
 
-export interface DetectedTone {
-  midi: number;
-  note: string;
-  hz: number;
-  startMs: number;
-  endMs: number;
-  durationMs: number;
-  velocity: number;
-  confidence: number;
-  /** Model attack evidence at the start (0..1), when the transcriber provides it. */
-  onset?: number;
-}
+export type { DetectedTone } from "./tone";
 
 export interface ToneMapSummary {
   keySignature: string;
@@ -29,6 +20,8 @@ export interface TranscriptionResult {
   program: PracticeProgram;
   tones: DetectedTone[];
   summary: ToneMapSummary;
+  /** Stable lead-register pitch line from the recording, used when the mix skyline jumps off the tune. */
+  lead?: DetectedTone[];
 }
 
 const NOTE_NAMES_SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
@@ -100,13 +93,6 @@ function downsampleMono(pcm: Float32Array, srcRate: number, targetRate: number):
   return { mono: out, rate: targetRate };
 }
 
-function clampTo61(midi: number): number {
-  let m = Math.round(midi);
-  while (m < MIDI_MIN) m += 12;
-  while (m > MIDI_MAX) m -= 12;
-  return m;
-}
-
 function interpMag(mag: Float32Array, binFloat: number): number {
   const b0 = Math.floor(binFloat);
   if (b0 < 1 || b0 + 1 >= mag.length) return 0;
@@ -160,41 +146,19 @@ export function detectKeySignature(tones: DetectedTone[]): string {
  * Recognizes the cleanest chord label for a set of MIDI notes (Major, Minor, 7, Sus4).
  */
 export function recognizeChord(midis: number[]): string | undefined {
-  const pcs = [...new Set(midis.map((m) => ((m % 12) + 12) % 12))];
-  if (pcs.length < 2) return undefined;
-  const pcSet = new Set(pcs);
-
-  const templates: Array<{ suffix: string; intervals: number[]; bonus: number }> = [
-    { suffix: "", intervals: [0, 4, 7], bonus: 1.08 },
-    { suffix: "m", intervals: [0, 3, 7], bonus: 1.06 },
-    { suffix: "7", intervals: [0, 4, 7, 10], bonus: 0.96 },
-    { suffix: "m7", intervals: [0, 3, 7, 10], bonus: 0.94 },
-    { suffix: "sus4", intervals: [0, 5, 7], bonus: 0.88 },
-  ];
-
-  const lowestPc = ((Math.min(...midis) % 12) + 12) % 12;
-  let bestName: string | undefined;
-  let bestScore = 0;
-
-  for (let root = 0; root < 12; root++) {
-    for (const tpl of templates) {
-      let matched = 0;
-      for (const iv of tpl.intervals) {
-        if (pcSet.has((root + iv) % 12)) matched += 1;
-      }
-      if (matched < 2) continue;
-      const coverage = matched / tpl.intervals.length;
-      const precision = matched / pcs.length;
-      const bassBoost = root === lowestPc ? 1.15 : 1;
-      const score = coverage * 0.65 + precision * 0.35;
-      const total = score * tpl.bonus * bassBoost;
-      if (total > bestScore && coverage >= 0.66) {
-        bestScore = total;
-        bestName = `${NOTE_NAMES_SHARP[root]}${tpl.suffix}`;
+  const pcs = new Set(midis.map(m => ((m % 12) + 12) % 12));
+  if (pcs.size < 3 || pcs.size > 4) return undefined;
+  for (const root of pcs) {
+    for (const [suffix, intervals] of [
+      ["", [0, 4, 7]], ["m", [0, 3, 7]], ["7", [0, 4, 7, 10]],
+      ["m7", [0, 3, 7, 10]], ["sus4", [0, 5, 7]],
+    ] as const) {
+      if (intervals.length === pcs.size && intervals.every(iv => pcs.has((root + iv) % 12))) {
+        return NOTE_NAMES_SHARP[root]! + suffix;
       }
     }
   }
-  return bestName;
+  return undefined;
 }
 
 /**
@@ -242,13 +206,12 @@ export function assignFingering(midis: number[], prevAnchorRh = 60, prevAnchorLh
     if (m < 57) lhNotes.push(m);
     else rhNotes.push(m);
   } else {
-    for (const m of sorted) {
-      if (m < 58 && sorted[sorted.length - 1]! - sorted[0]! > 10) lhNotes.push(m);
-      else rhNotes.push(m);
-    }
-    if (!rhNotes.length && lhNotes.length) {
-      rhNotes.push(...lhNotes.splice(0, lhNotes.length));
-    }
+    // Low chords belong to the left hand even when they are close together; only a wide mixed
+    // chord should be split across both hands. The old span test sent C3-E3-G3 to the right hand.
+    const split = 58;
+    if (sorted[sorted.length - 1]! < split) lhNotes.push(...sorted);
+    else if (sorted[0]! >= split) rhNotes.push(...sorted);
+    else for (const m of sorted) (m < split ? lhNotes : rhNotes).push(m);
   }
 
   let anchorRh = prevAnchorRh;
@@ -315,9 +278,8 @@ export function assignFingering(midis: number[], prevAnchorRh = 60, prevAnchorLh
   return { cues, anchorRh, anchorLh };
 }
 
-function buildActs(steps: PracticeStep[], bpm: number): PracticeAct[] {
+function buildActs(steps: PracticeStep[]): PracticeAct[] {
   if (!steps.length) return [];
-  const barMs = (60_000 / Math.max(40, bpm)) * 4;
   const targetStepsPerAct = steps.length <= 12 ? steps.length : Math.min(16, Math.max(8, Math.ceil(steps.length / 4)));
   const acts: PracticeAct[] = [];
   let startIdx = 0;
@@ -345,19 +307,10 @@ function buildActs(steps: PracticeStep[], bpm: number): PracticeAct[] {
     const last = slice[slice.length - 1]!;
     const endMs = last.startMs + last.durationMs;
 
-    // Derive chord progression across bars inside this act
     const chordList: string[] = [];
-    const barBuckets = new Map<number, number[]>();
-    for (const s of slice) {
-      s.actIndex = actNum;
-      const bar = Math.floor((s.startMs - startMs) / Math.max(800, barMs));
-      const arr = barBuckets.get(bar) ?? [];
-      arr.push(...s.notes);
-      barBuckets.set(bar, arr);
-    }
-    for (const notesInBar of barBuckets.values()) {
-      const ch = recognizeChord(notesInBar);
-      if (ch && chordList[chordList.length - 1] !== ch) chordList.push(ch);
+    for (const step of slice) {
+      step.actIndex = actNum;
+      if (step.chord && chordList.at(-1) !== step.chord) chordList.push(step.chord);
     }
 
     const polyCount = slice.filter((s) => s.notes.length > 1).length;
@@ -603,7 +556,8 @@ export function transcribeAudioPcm(
   }
   for (const tr of active.values()) finalizeTrack(tr);
 
-  return makePracticeMap(rawTones, { durationSec, bpm, title, source });
+  const result = makePracticeMap(rawTones, { durationSec, bpm, title, source });
+  return { ...result, lead: leadFromPcm(mono, rate) };
 }
 
 export function makePracticeMap(
@@ -628,13 +582,20 @@ export function makePracticeMap(
     const t0 = rawTones[i]!.startMs;
     i += 1;
     while (i < rawTones.length && rawTones[i]!.startMs - t0 <= 65) {
-      if (!group.some((g) => g.midi === rawTones[i]!.midi)) {
-        group.push(rawTones[i]!);
-      }
+      group.push(rawTones[i]!);
       i += 1;
     }
-    const strongest = group.sort((a, b) => b.velocity - a.velocity);
-    const midis = [...new Set(strongest.map((g) => clampTo61(g.midi)))].slice(0, 3).sort((a, b) => a - b);
+    // One key cannot strike twice at the same onset; a model that split a vibrato into two
+    // same-pitch detections would otherwise play (and schedule) the note twice.
+    const seenPitches = new Set<number>();
+    const strikes = group
+      .filter(({ midi }) => {
+        if (seenPitches.has(midi)) return false;
+        seenPitches.add(midi);
+        return true;
+      })
+      .map(({ midi, startMs, durationMs, velocity }) => ({ midi, startMs, durationMs, velocity }));
+    const midis = [...new Set(strikes.map((g) => clampTo61(g.midi)))].sort((a, b) => a - b);
     const assigned = assignFingering(midis, anchorRh, anchorLh);
     anchorRh = assigned.anchorRh;
     anchorLh = assigned.anchorLh;
@@ -650,13 +611,15 @@ export function makePracticeMap(
       startMs: t0,
       durationMs: Math.max(120, Math.min(2400, avgDur)),
       velocity: maxVel,
+      strikes,
     };
+    if (group.some(t => t.confidence < 0.4)) step.reviewReason = "Weak pitch evidence";
     if (chord) step.chord = chord;
     steps.push(step);
   }
 
   const keySignature = detectKeySignature(rawTones);
-  const acts = buildActs(steps, bpm);
+  const acts = buildActs(steps);
 
   // Build pitch histogram & dominant chords
   const histMap = new Map<number, number>();

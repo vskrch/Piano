@@ -1,5 +1,6 @@
-import { MIDI_MAX, MIDI_MIN, noteName } from "../music/pitch";
+import { clampTo61, MIDI_MAX, MIDI_MIN, noteName } from "../music/pitch";
 import type { FingerCue, PracticeAct, PracticeProgram, PracticeStep } from "./lessons";
+import { mixedRecordingLead } from "./leadTrack";
 import { assignFingering, recognizeChord, type DetectedTone } from "./transcribe";
 
 /** Practice versions of a song: tune only, tune with left-hand bass on chord changes, or every detected note. */
@@ -27,7 +28,8 @@ function clusters(tones: readonly DetectedTone[]): DetectedTone[][] {
 /**
  * The tune as one line: per onset, the highest clearly-present note ("skyline"), skipping quieter onsets that
  * only accompany a melody note still ringing above them, ignoring bass-only onsets, and pulling isolated octave
- * jumps back next to their neighbours. A legato melody note may overlap the previous one; it is not quieter.
+ * jumps back next to their neighbours. When the recording's weight sits in the middle register, short high mix
+ * notes are replaced by the nearby lead note. A legato melody note may overlap the previous one; it is not quieter.
  */
 export function extractMelody(tones: readonly DetectedTone[]): DetectedTone[] {
   const melody: DetectedTone[] = [];
@@ -41,6 +43,13 @@ export function extractMelody(tones: readonly DetectedTone[]): DetectedTone[] {
     if (top.midi < 48 && (!prev || prev.midi >= 48)) continue;
     melody.push(top);
   }
+  // A bass-only recording has no note above the skip threshold. Rather than returning an empty
+  // practice map, keep its highest line and let comfortShift move it into playing range.
+  if (!melody.length) {
+    for (const group of clusters(tones)) {
+      melody.push(group.reduce((best, t) => (t.midi > best.midi ? t : best)));
+    }
+  }
   // A note far from the median of its two neighbours each side is an octave error when moving it by an octave
   // lands it among them; this also mends runs of two misplaced notes.
   for (let i = 0; i < melody.length; i++) {
@@ -52,7 +61,69 @@ export function extractMelody(tones: readonly DetectedTone[]): DetectedTone[] {
     const moved = b.midi + (b.midi > local ? -12 : 12);
     if (Math.abs(moved - local) <= 7) melody[i] = { ...b, midi: moved, note: noteName(moved) };
   }
-  return melody;
+  return mergeLeadFragments(snapLeadRegister(melody, tones));
+}
+
+function medianMidi(notes: readonly number[]): number {
+  const sorted = [...notes].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)]!;
+}
+
+/** True when sustained energy sits in the middle register rather than above it. */
+function midRegisterLead(tones: readonly DetectedTone[]): boolean {
+  let mid = 0;
+  let high = 0;
+  for (const tone of tones) {
+    const weight = tone.durationMs * tone.confidence;
+    if (tone.midi >= 57 && tone.midi <= 69) mid += weight;
+    else if (tone.midi >= 70 && tone.midi <= 84) high += weight;
+  }
+  return mid > high * 1.15;
+}
+
+/**
+ * Mixed recordings put high notes above the sung or played lead. When the middle register carries the song,
+ * replace those high skyline notes with a nearby lead-register detection.
+ */
+function snapLeadRegister(melody: DetectedTone[], tones: readonly DetectedTone[]): DetectedTone[] {
+  if (melody.length < 3) return melody;
+  const skyCenter = medianMidi(melody.map((t) => t.midi));
+  const mixedLead = midRegisterLead(tones);
+  return melody.map((note, i) => {
+    const farAboveLine = note.midi > skyCenter + 9;
+    const shortHighMix = mixedLead && note.midi >= 70 && note.durationMs < 220;
+    if (!farAboveLine && !shortHighMix) return note;
+    const center = skyCenter;
+    const windowStart = note.startMs - 40;
+    const windowEnd = note.startMs + Math.max(note.durationMs, 80);
+    const prev = i > 0 ? melody[i - 1]!.midi : center;
+    const cands = tones.filter((t) => t.startMs >= windowStart && t.startMs <= windowEnd
+      && t.midi >= 57 && t.midi <= 69 && t.durationMs >= 100);
+    if (!cands.length) return note;
+    cands.sort((a, b) => Math.abs(a.midi - center) - Math.abs(b.midi - center)
+      || Math.abs(a.midi - prev) - Math.abs(b.midi - prev)
+      || b.confidence - a.confidence);
+    const pick = cands[0]!;
+    return { ...pick, note: noteName(pick.midi) };
+  });
+}
+
+/** Joins same-pitch fragments and drops isolated blips shorter than a sung syllable. */
+function mergeLeadFragments(melody: DetectedTone[]): DetectedTone[] {
+  const joined: DetectedTone[] = [];
+  for (const tone of melody) {
+    const prev = joined.at(-1);
+    const fragment = prev != null && (prev.durationMs < 200 || tone.durationMs < 200);
+    if (prev && fragment && prev.midi === tone.midi && tone.startMs - (prev.startMs + prev.durationMs) <= 90) {
+      prev.durationMs = Math.max(prev.durationMs, tone.startMs + tone.durationMs - prev.startMs);
+      prev.endMs = prev.startMs + prev.durationMs;
+      prev.confidence = Math.max(prev.confidence, tone.confidence);
+      continue;
+    }
+    joined.push({ ...tone });
+  }
+  const kept = joined.filter((tone, i) => tone.durationMs >= 90 || i === 0);
+  return kept.length ? kept : melody;
 }
 
 /** Octaves to move a melody so its middle sits in comfortable right-hand range (around C4-E5). */
@@ -70,9 +141,11 @@ export function comfortShift(melody: readonly DetectedTone[]): number {
  * One left-hand bass note per bar where the harmony changes: the lowest note heard at the start of the bar, in
  * the octave nearest the previous bass note (between E2 and B3) so the left hand moves as little as possible.
  */
-export function bassLine(tones: readonly DetectedTone[], bpm: number): Array<{ startMs: number; midi: number; chord?: string }> {
+type BassNote = Pick<DetectedTone, "startMs" | "midi" | "velocity" | "durationMs"> & { chord?: string };
+
+export function bassLine(tones: readonly DetectedTone[], bpm: number): BassNote[] {
   const barMs = (60_000 / Math.max(40, bpm)) * 4;
-  const out: Array<{ startMs: number; midi: number; chord?: string }> = [];
+  const out: BassNote[] = [];
   const bars = new Map<number, DetectedTone[]>();
   for (const t of tones) {
     const bar = Math.floor(t.startMs / barMs);
@@ -82,14 +155,18 @@ export function bassLine(tones: readonly DetectedTone[], bpm: number): Array<{ s
   }
   for (const bar of [...bars.keys()].sort((a, b) => a - b)) {
     const notes = bars.get(bar)!;
-    const lowest = notes.reduce((lo, t) => (t.midi < lo.midi ? t : lo));
+    const bass = notes.filter(t => t.midi < 60 && t.durationMs >= 100);
+    const candidates = bass.length ? bass : notes;
+    const lowest = candidates.reduce((lo, t) => t.midi < lo.midi ? t : lo);
     const pc = ((lowest.midi % 12) + 12) % 12;
     const options = [36, 48].map((c) => c + pc).filter((m) => m >= 40 && m <= 59);
     const previous = out.at(-1)?.midi ?? 48;
     const root = options.reduce((best, m) => (Math.abs(m - previous) < Math.abs(best - previous) ? m : best));
-    const chord = recognizeChord(notes.map((t) => t.midi));
-    if (out.at(-1)?.midi === root) continue;
-    out.push({ startMs: Math.round(lowest.startMs), midi: root, ...(chord ? { chord } : {}) });
+    const simultaneous = notes.filter(t => Math.abs(t.startMs - lowest.startMs) <= CLUSTER_MS);
+    const sustained = simultaneous.filter(t => t.durationMs >= lowest.durationMs * 0.6);
+    const chord = recognizeChord(sustained.map(t => t.midi)) ?? recognizeChord(simultaneous.map(t => t.midi));
+    if (out.at(-1)?.midi === root && out.at(-1)?.chord === chord) continue;
+    out.push({ startMs: Math.round(lowest.startMs), midi: root, durationMs: lowest.durationMs, velocity: lowest.velocity, ...(chord ? { chord } : {}) });
   }
   return out;
 }
@@ -138,7 +215,9 @@ export function findSections(steps: readonly PracticeStep[], bpm: number): Secti
     if (last && e - s < 4) last[1] = e;
     else merged.push([s, e]);
   }
-  const shapes = merged.map(([s, e]) => steps.slice(s + 1, e).map((st, k) => st.notes.at(-1)! - steps[s + k]!.notes.at(-1)!));
+  // Melody+bass steps list the bass first, so the top note is a maximum, not the last array entry.
+  const top = (st: { notes: number[] }) => Math.max(...st.notes);
+  const shapes = merged.map(([s, e]) => steps.slice(s + 1, e).map((st, k) => top(st) - top(steps[s + k]!)));
   const labels: string[] = [];
   const firstOf = new Map<string, number>();
   return merged.map(([s, e], i) => {
@@ -205,46 +284,127 @@ export function arrangeSong(
   base: PracticeProgram,
   tones: readonly DetectedTone[],
   level: Arrangement,
+  lead?: readonly DetectedTone[],
 ): PracticeProgram & { arrangement: Arrangement; octaveShift: number } {
   let steps: PracticeStep[];
   let octaveShift = 0;
   if (level === "full") {
     steps = base.steps.map((s) => ({ ...s, cues: s.cues.map((c) => ({ ...c })), notes: [...s.notes] }));
   } else {
-    const melody = extractMelody(tones);
+    const tracked = mixedRecordingLead(tones, lead);
+    const melody = tracked ? lead : extractMelody(tones);
+    const byPitch = new Map<number, DetectedTone[]>();
+    if (tracked) {
+      for (const tone of tones) {
+        const list = byPitch.get(tone.midi) ?? [];
+        list.push(tone);
+        byPitch.set(tone.midi, list);
+      }
+    }
     octaveShift = comfortShift(melody);
     let anchor = 60;
     steps = melody.map((t, i) => {
       const r = rhStep(i, { ...t, midi: t.midi + octaveShift }, anchor);
+      if (tracked && !byPitch.get(t.midi)?.some(n => n.startMs < t.endMs && t.startMs < n.endMs)) {
+        r.step.reviewReason = "Lead and note detectors disagree";
+      } else if (t.confidence < 0.4) r.step.reviewReason = "Weak pitch evidence";
       anchor = r.anchor;
       return r.step;
     });
     if (level === "melody-bass") {
       for (const b of bassLine(tones, base.bpm)) {
         const cue: FingerCue = { midi: b.midi, note: noteName(b.midi), finger: 5, hand: "LH" };
-        const near = steps.find((s) => Math.abs(s.startMs - b.startMs) <= 120);
+        const near = steps.find(s => Math.abs(s.startMs - b.startMs) <= CLUSTER_MS);
         if (near) {
-          near.cues = [cue, ...near.cues.filter((c) => c.midi !== b.midi)];
+          if (near.notes.includes(b.midi) || near.strikes) continue;
+          near.strikes = [
+            { midi: b.midi, startMs: b.startMs, durationMs: b.durationMs, velocity: b.velocity },
+            { midi: near.notes[0]!, startMs: near.startMs, durationMs: near.durationMs, velocity: near.velocity },
+          ].sort((a, b) => a.startMs - b.startMs);
+          near.startMs = near.strikes[0]!.startMs;
+          // The bass onset can precede the melody, so keep the step's end at the last strike.
+          near.durationMs = Math.max(...near.strikes.map(s => s.startMs + s.durationMs)) - near.startMs;
+          near.cues = [cue, ...near.cues];
           near.notes = near.cues.map((c) => c.midi);
           if (b.chord) { near.chord = b.chord; near.label = `${b.chord} · ${near.label}`; }
         } else {
-          steps.push({ index: 0, actIndex: 0, notes: [b.midi], cues: [cue], label: b.chord ?? cue.note, startMs: b.startMs, durationMs: 600, velocity: 70, ...(b.chord ? { chord: b.chord } : {}) });
+          steps.push({ index: 0, actIndex: 0, notes: [b.midi], cues: [cue], label: b.chord ?? cue.note, startMs: b.startMs, durationMs: b.durationMs, velocity: b.velocity, ...(b.chord ? { chord: b.chord } : {}) });
         }
       }
       steps.sort((a, b) => a.startMs - b.startMs);
       steps.forEach((s, i) => { s.index = i; });
     }
   }
+  for (const step of steps) checkReach(step);
   const sections = findSections(steps, base.bpm);
   const acts = sectionActs(steps, sections);
+  // An arrangement changes voicing, not tonality. Re-detecting from simplified top notes lets a
+  // repeated chord tone pull the displayed key away from the transcription's actual key.
+  const keySignature = base.keySignature;
   const note = octaveShift > 0 ? " · melody moved up an octave for easy playing" : octaveShift < 0 ? " · melody moved down an octave" : "";
   return {
     ...base,
     id: `${base.id}-${level}`,
-    subtitle: `${base.keySignature} · ${base.bpm} BPM · ${acts.length} ${acts.length === 1 ? "Act" : "Acts"} · ${steps.length} steps${note}`,
+    keySignature,
+    subtitle: `${keySignature} · ${base.bpm} BPM · ${acts.length} ${acts.length === 1 ? "Act" : "Acts"} · ${steps.length} steps${note}`,
     steps,
     acts,
     arrangement: level,
     octaveShift,
   };
+}
+
+function checkReach(step: PracticeStep): void {
+  for (const hand of ["LH", "RH"] as const) {
+    const notes = step.cues.filter(c => c.hand === hand).map(c => c.midi);
+    if (notes.length > 5 || Math.max(...notes) - Math.min(...notes) > 12) {
+      step.reviewReason = "Wide chord. Check the hand position or simplify it";
+    }
+  }
+}
+
+/** Keep the source performance intact. Edits apply only to this arrangement. */
+export function reviseStep(program: PracticeProgram, index: number, pitches: readonly (number | null)[]): PracticeProgram {
+  const step = program.steps[index];
+  if (!step || !Number.isInteger(index)) throw new Error("Select a step to review.");
+  const original = step.strikes ?? step.notes.map(midi => ({
+    midi, startMs: step.startMs, durationMs: step.durationMs, velocity: step.velocity,
+  }));
+  if (pitches.length !== original.length) throw new Error("Select the step again.");
+  const strikes = original.flatMap((strike, i) => {
+    const midi = pitches[i];
+    if (midi === null) return [];
+    if (midi == null || !Number.isInteger(midi) || midi < 21 || midi > 108) throw new Error("Choose a piano note from A0 to C8.");
+    return [{ ...strike, midi }];
+  });
+  if (strikes.some((strike, i) => strikes.slice(0, i).some(n => n.midi === strike.midi && n.startMs === strike.startMs)) &&
+      pitches.some((m, i) => m !== original[i]!.midi)) throw new Error("Two notes have the same pitch and start. Remove one.");
+  const steps = program.steps.map(s => ({ ...s }));
+  if (!strikes.length) {
+    if (steps.length === 1) throw new Error("Keep at least one note in the song.");
+    steps.splice(index, 1);
+  } else {
+    const updated = steps[index]!;
+    delete updated.reviewReason;
+    if (pitches.every((m, i) => m === original[i]!.midi)) return { ...program, steps };
+    const notes = [...new Set(strikes.map(n => clampTo61(n.midi)))].sort((a, b) => a - b);
+    const assigned = assignFingering(notes);
+    if (step.cues.length === 1 && (program.id.endsWith("-melody") || program.id.endsWith("-melody-bass"))) {
+      assigned.cues[0]!.hand = step.cues[0]!.hand;
+    }
+    const chord = recognizeChord(notes);
+    delete updated.chord;
+    if (chord) updated.chord = chord;
+    updated.notes = notes;
+    updated.cues = assigned.cues;
+    updated.label = chord ?? assigned.cues.map(c => c.note).join(" + ");
+    updated.strikes = strikes;
+    updated.startMs = strikes[0]!.startMs;
+    updated.durationMs = Math.max(...strikes.map(n => n.startMs + n.durationMs)) - updated.startMs;
+    updated.velocity = Math.max(...strikes.map(n => n.velocity));
+    checkReach(updated);
+  }
+  steps.forEach((s, i) => { s.index = i; });
+  const acts = sectionActs(steps, findSections(steps, program.bpm));
+  return { ...program, steps, acts, subtitle: `${program.keySignature} · ${program.bpm} BPM · ${acts.length} acts · ${steps.length} steps` };
 }

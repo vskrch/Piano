@@ -12,7 +12,7 @@ const fail = (message) => failures.push(message);
 const read = (file) => readFileSync(resolve(dist, file), "utf8");
 const exists = (file) => existsSync(resolve(dist, file));
 
-const required = ["index.html", "manifest.webmanifest", "sw.js", "icon-192.png", "icon-512.png"];
+const required = ["index.html", "manifest.webmanifest", "sw.js", "icon-192.png", "icon-512.png", "icon-512-maskable.png"];
 for (const file of required) if (!exists(file)) fail(`missing dist/${file}`);
 
 if (!failures.length) {
@@ -49,7 +49,7 @@ if (!failures.length) {
     if (typeof icon.src !== "string" || icon.src.startsWith("/") || !exists(icon.src)) fail(`manifest icon missing: ${icon.src}`);
   }
 
-  for (const [file, size] of [["icon-192.png", 192], ["icon-512.png", 512]]) {
+  for (const [file, size] of [["icon-192.png", 192], ["icon-512.png", 512], ["icon-512-maskable.png", 512]]) {
     const png = readFileSync(resolve(dist, file));
     if (png.toString("ascii", 1, 4) !== "PNG") {
       fail(`${file} is not a PNG`);

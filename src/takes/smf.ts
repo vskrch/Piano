@@ -51,14 +51,25 @@ export function parseSmf(bytes: Uint8Array): ParsedSmf {
         cur.n += 1;
         running = status;
       }
-      if (status === 0xff) {
-        const type = bytes[cur.n++]!;
-        const mlen = readVar(bytes, cur);
-        if (type === 0x51 && mlen === 3) {
-          tempoUs = (bytes[cur.n]! << 16) | (bytes[cur.n + 1]! << 8) | bytes[cur.n + 2]!;
+      if (status >= 0xf0) {
+        // System/meta messages cancel running status. F0/F7 carry a varlen payload; FF carries
+        // a type byte and payload. Legal sysex must not make an otherwise valid file unreadable.
+        running = 0;
+        if (status === 0xf0 || status === 0xf7) {
+          const mlen = readVar(bytes, cur);
+          cur.n += mlen;
+          continue;
         }
-        cur.n += mlen;
-        continue;
+        if (status === 0xff) {
+          const type = bytes[cur.n++]!;
+          const mlen = readVar(bytes, cur);
+          if (type === 0x51 && mlen === 3) {
+            tempoUs = (bytes[cur.n]! << 16) | (bytes[cur.n + 1]! << 8) | bytes[cur.n + 2]!;
+          }
+          cur.n += mlen;
+          continue;
+        }
+        throw new Error(`unsupported status ${status}`);
       }
       const cmd = status & 0xf0;
       const channel = status & 0x0f;

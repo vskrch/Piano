@@ -1,4 +1,4 @@
-import { noteFramesToTime, outputToNotesPoly } from "@spotify/basic-pitch";
+import { outputToNotesPoly } from "@spotify/basic-pitch";
 import { loadGraphModel, setBackend, tensor3d, tidy, type GraphModel, type Tensor3D } from "@tensorflow/tfjs";
 import { setThreadsCount, setWasmPaths } from "@tensorflow/tfjs-backend-wasm";
 import wasm from "@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm.wasm?url";
@@ -6,6 +6,7 @@ import simd from "@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm-simd.wasm
 import threaded from "@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm-threaded-simd.wasm?url";
 import { frequencyHz, noteName } from "../music/pitch";
 import { MODEL_SAMPLE_RATE } from "./songAnalysis";
+import { leadFromPcm } from "./leadTrack";
 import { makePracticeMap, type DetectedTone, type TranscriptionResult } from "./transcribe";
 
 export { MODEL_SAMPLE_RATE };
@@ -35,9 +36,15 @@ export function transcribeWithModel(
   const hop = 256;
   const windowSize = MODEL_SAMPLE_RATE * 2 - hop;
   const stride = windowSize - 2 * context * hop;
-  const frameLimit = Math.floor(pcm.length * Math.floor(MODEL_SAMPLE_RATE / hop) / MODEL_SAMPLE_RATE);
+  const frameTimes: number[] = [];
   const segment = new Float32Array(windowSize);
-  for (let offset = 0; frames.length < frameLimit; offset += stride) {
+  const durationSec = pcm.length / MODEL_SAMPLE_RATE;
+  const tones: DetectedTone[] = [];
+  // Keep a minute of predictions plus release context. Each attack belongs to one batch.
+  const batchFrames = Math.ceil(60 * MODEL_SAMPLE_RATE / hop);
+  const tailFrames = Math.ceil(12 * MODEL_SAMPLE_RATE / hop);
+  let firstBatch = true;
+  for (let offset = 0; offset < pcm.length; offset += stride) {
     onProgress(Math.min(0.99, offset / pcm.length));
     const start = offset - context * hop;
     segment.fill(0);
@@ -45,7 +52,8 @@ export function transcribeWithModel(
     const [f, o] = tidy(() => {
       const input = tensor3d(segment, [1, windowSize, 1], "float32");
       const [notes, attacks] = model.execute(input, ["Identity_1", "Identity_2"]) as [Tensor3D, Tensor3D];
-      const count = Math.min(notes.shape[1] - 2 * context, frameLimit - frames.length);
+      const count = Math.min(notes.shape[1] - 2 * context, Math.ceil((pcm.length - offset) / hop));
+      if (count <= 0) throw new Error("Empty prediction window");
       return [
         notes.slice([0, context, 0], [1, count, -1]).arraySync()[0]!,
         attacks.slice([0, context, 0], [1, count, -1]).arraySync()[0]!,
@@ -53,30 +61,39 @@ export function transcribeWithModel(
     });
     frames.push(...f);
     onsets.push(...o);
+
+    // Anchor each window to its PCM position. The stride is not an integer number of hops.
+    for (let i = 0; i < f.length; i++) frameTimes.push(Math.round((offset + i * hop) * 1000 / MODEL_SAMPLE_RATE));
+    const last = offset + stride >= pcm.length;
+    if (!last && frames.length < batchFrames + tailFrames) continue;
+    const end = last ? frames.length : batchFrames;
+    const predictions = outputToNotesPoly(frames, onsets, 0.5, 0.3, 7, false, null, null, false);
+    for (const note of predictions) {
+      const startFrame = note.startFrame;
+      if (startFrame >= end || (!firstBatch && startFrame < 2)) continue;
+      const startMs = frameTimes[startFrame]!;
+      const endMs = frameTimes[startFrame + note.durationFrames] ?? Math.round(durationSec * 1000);
+      if (endMs <= startMs) continue;
+      const midi = note.pitchMidi;
+      let onset = 0;
+      for (let i = startFrame - 1; i <= startFrame + 1; i++) onset = Math.max(onset, onsets[i]?.[midi - 21] ?? 0);
+      tones.push({
+        midi, note: noteName(midi), hz: frequencyHz(midi, 440), startMs, endMs,
+        durationMs: endMs - startMs,
+        velocity: Math.max(1, Math.min(127, Math.round(note.amplitude * 127))),
+        confidence: note.amplitude, onset,
+      });
+    }
+    if (last) break;
+    // Retain the preceding frames for local onset peak detection at the boundary.
+    frames.splice(0, end - 2);
+    onsets.splice(0, end - 2);
+    frameTimes.splice(0, end - 2);
+    firstBatch = false;
   }
   onProgress(1);
-  const durationSec = pcm.length / MODEL_SAMPLE_RATE;
-  const tones: DetectedTone[] = [];
-  const noteFrames = frames.length ? outputToNotesPoly(frames, onsets, 0.5, 0.3, 7, false, null, null, false) : [];
-  const events = noteFramesToTime(noteFrames);
-  events.forEach((note, n) => {
-    const startMs = Math.max(0, Math.round(note.startTimeSeconds * 1000));
-    const endMs = Math.min(Math.round(durationSec * 1000), Math.round((note.startTimeSeconds + note.durationSeconds) * 1000));
-    if (endMs <= startMs) return;
-    const midi = note.pitchMidi;
-    // Strength of the model's attack evidence where the note starts (Basic Pitch key 0 is MIDI 21).
-    const startFrame = noteFrames[n]!.startFrame;
-    let onset = 0;
-    for (let f = Math.max(0, startFrame - 1); f <= Math.min(onsets.length - 1, startFrame + 1); f++) onset = Math.max(onset, onsets[f]![midi - 21] ?? 0);
-    tones.push({
-      midi, note: noteName(midi), hz: frequencyHz(midi, 440), startMs, endMs,
-      durationMs: endMs - startMs,
-      velocity: Math.max(1, Math.min(127, Math.round(note.amplitude * 127))),
-      confidence: note.amplitude,
-      onset,
-    });
-  });
-  return makePracticeMap(cleanTones(tones), { durationSec, title, source: "audio" });
+  const result = makePracticeMap(cleanTones(tones), { durationSec, title, source: "audio" });
+  return { ...result, lead: leadFromPcm(pcm, MODEL_SAMPLE_RATE) };
 }
 
 /** Onsets this close together are one strike (a chord), whatever model frame each note landed in. */

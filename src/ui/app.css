@@ -115,7 +115,12 @@ html[data-theme="light"] .live-readout { background: #3a2b0d; color: #ffe39e; }
 #boot-fallback[hidden] { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; transform: none !important; }
+  * { transition: none !important; animation: none !important; }
+  .key.held { transform: none; }
+}
+@media (max-height: 520px) {
+  .keys { min-height: 110px; }
+  .rail.secondary { max-height: 28vh; }
 }
 @media (max-width: 520px) {
   .banner { flex-wrap: nowrap; gap: 8px; padding: 4px 8px; }
@@ -124,7 +129,7 @@ html[data-theme="light"] .live-readout { background: #3a2b0d; color: #ffe39e; }
   .rail.secondary { flex-wrap: nowrap; overflow-x: auto; }
   .rail.secondary > button { flex: 0 0 auto; }
   .status { display: none; }
-  .app.studying .banner { display: none; }
+  .app.studying .start-banner { display: none; }
   .compact-slider { font-size: 0; }
   .compact-slider input[type="range"] { width: 72px; }
   .brand { font-size: 14px; }

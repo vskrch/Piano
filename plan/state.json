@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-13T01:20:34.693139+00:00",
+  "updated": "2026-12-13T06:00:00.581535+00:00",
   "tickets": {
     "F01": {
       "status": "done",
@@ -188,7 +188,9 @@
     "E08": {
       "status": "done",
       "evidence": [
-        "src/engine/engine.ts"
+        "src/engine/engine.ts",
+        "tests/unit/engine-voices.test.ts",
+        "docs/evidence/playability-audit.md"
       ],
       "notes": "",
       "blocked_reason": ""
@@ -221,7 +223,10 @@
     "K02": {
       "status": "done",
       "evidence": [
-        "src/input/pointers.ts"
+        "src/input/pointers.ts",
+        "tests/browser/smoke.spec.ts",
+        "tests/unit/engine-core.test.ts",
+        "docs/evidence/playability-audit.md"
       ],
       "notes": "",
       "blocked_reason": ""
@@ -275,7 +280,9 @@
         "src/input/midi.ts",
         "docs/evidence/K08-midi.md",
         "tests/unit/phase1-remaining.test.ts",
-        "docs/evidence/permissions-reprobe.md"
+        "docs/evidence/permissions-reprobe.md",
+        "tests/browser/smoke.spec.ts",
+        "docs/evidence/playability-audit.md"
       ],
       "notes": "Mock FIFO tests pass. Cursor browser MIDI still NotAllowedError after owner permissions statement. No MIDI keyboard attached. CoreMIDI port count recorded in permissions-reprobe.",
       "blocked_reason": ""
@@ -414,7 +421,9 @@
       "evidence": [
         "src/takes/replay.ts",
         "src/takes/replayClock.ts",
-        "src/ui/App.tsx"
+        "src/ui/App.tsx",
+        "tests/unit/phase1-remaining.test.ts",
+        "docs/evidence/playability-audit.md"
       ],
       "notes": "Replay uses audio clock, pause/resume clock, highlight, pedal. start() no longer dumps the take.",
       "blocked_reason": ""

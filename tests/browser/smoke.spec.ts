@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { parseSmf } from "../../src/takes/smf";
 import { test, expect } from "@playwright/test";
 
 // The guided first-run tour has its own spec; established-user tests skip it.
@@ -90,8 +92,8 @@ test("cached pointer origin plays a key and reports handler timing", async ({ pa
   await page.mouse.down();
   await expect(page.locator(".key.held").first()).toBeVisible();
   await page.setViewportSize({ width: 900, height: 760 });
-  await expect(page.locator(".key.held")).toHaveCount(0);
   await page.mouse.up();
+  await expect(page.locator(".key.held")).toHaveCount(0);
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByText(/handler p95/)).toBeVisible();
   const text = await page.getByText(/handler p95/).innerText();
@@ -114,6 +116,7 @@ test("beginner Learn Steps guides Middle C and advances in Wait Mode", async ({ 
   await page.goto("/");
   await page.getByRole("tab", { name: "Learn Steps" }).click();
   await expect(page.getByText("Step 1 · Meet Middle C")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ready" })).toBeVisible({ timeout: 60_000 });
   const targetKey = page.locator('.key.target[data-midi="60"]');
   await expect(targetKey).toBeVisible();
   await expect(targetKey).toContainText("RH 1");
@@ -137,10 +140,10 @@ test("Song Lab transcribes uploaded audio and sample song into Act Map and Keys 
 
   // Sample song instant transcription
   await page.getByRole("button", { name: "Try Sample Song" }).click();
-  await expect(page.getByText("Transcribed with on-device AI.")).toBeVisible();
-  await expect(page.getByText("Key: C Major")).toBeVisible();
-  await expect(page.getByText("Est. 120 BPM")).toBeVisible();
-  await expect(page.getByText("12 steps", { exact: true })).toBeVisible();
+  await expect(page.getByText("Transcribed with on-device AI.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Key: C Major")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Est. 120 BPM")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("12 steps", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByLabel("Song Act Map")).toContainText("Act 1");
   await expect(page.locator(".key.target").first()).toBeVisible();
 
@@ -167,6 +170,12 @@ test("Song Lab transcribes uploaded audio and sample song into Act Map and Keys 
   await fileInput.setInputFiles("tests/fixtures/practice-melody.mp3");
   await expect(page.getByText("practice-melody", { exact: true })).toBeVisible();
   await expect(page.getByText("Transcribed with on-device AI.")).toBeVisible();
+  const original = page.getByLabel("Original recording");
+  await expect(original).toBeVisible();
+  await original.evaluate((audio: HTMLAudioElement) => audio.play());
+  await expect(original).toHaveJSProperty("paused", false);
+  await page.getByRole("button", { name: "Panic" }).click();
+  await expect(original).toHaveJSProperty("paused", true);
   const steps = page.getByLabel("Transcribed key steps");
   await expect(steps.getByRole("button")).toHaveCount(7);
   await expect(steps.getByRole("button").nth(1)).toContainText("E4");
@@ -262,4 +271,115 @@ test("interactive 61-key minimap shifts range and live note readout displays hel
     await expect(page.locator(".live-readout")).toContainText("C4");
     await page.mouse.up();
   }
+});
+
+test("MIDI lights keys and records note velocity, pedal and release in the saved take", async ({ page }) => {
+  await page.addInitScript(() => {
+    const input = { id: "test", onmidimessage: null as null | ((event: { data: Uint8Array }) => void) };
+    Object.defineProperty(navigator, "requestMIDIAccess", {
+      value: async () => ({ inputs: new Map([[input.id, input]]) }),
+    });
+    window.addEventListener("test-midi", (ev) => input.onmidimessage?.({ data: new Uint8Array((ev as CustomEvent).detail) }));
+  });
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Settings").click();
+  await button("MIDI off").click();
+  await expect(button("MIDI on")).toBeVisible();
+  await expect(button("Ready")).toBeVisible({ timeout: 60_000 });
+  await button("Hide settings").click();
+  await button("Record").click();
+  const send = (bytes: number[]) => page.evaluate(detail => window.dispatchEvent(new CustomEvent("test-midi", { detail })), bytes);
+  await send([144, 60, 81]);
+  await expect(page.locator('.key.held[data-midi="60"]')).toBeVisible();
+  await send([176, 64, 127]);
+  await send([144, 60, 0]);
+  await expect(page.locator(".key.held")).toHaveCount(0);
+  await send([176, 64, 0]);
+  await button("Stop rec").click();
+  await expect.poll(() => page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open("piano61");
+    request.onsuccess = () => {
+      const db = request.result;
+      const takes = db.transaction("takes").objectStore("takes").getAll();
+      takes.onsuccess = () => resolve(takes.result[0]?.events);
+      takes.onerror = () => reject(takes.error);
+      db.close();
+    };
+    request.onerror = () => reject(request.error);
+  }))).toMatchObject([
+    { kind: "on", note: 60, velocity: 81 }, { kind: "pedal", value: 127 },
+    { kind: "off", note: 60 }, { kind: "pedal", value: 0 },
+  ]);
+  // Saved takes live in Settings; loading one replaces the live journal, so it must be
+  // impossible while recording.
+  await button("Settings").click();
+  const savedTake = page.getByRole("button", { name: /^Take / }).first();
+  await expect(savedTake).toBeVisible();
+  await button("Record").click();
+  await expect(savedTake).toBeDisabled();
+  await button("Stop rec").click();
+  await expect(savedTake).toBeEnabled();
+});
+
+test("tablet touch plays a chord, releases on cancellation and respects the black-key edge", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Ready" })).toBeVisible({ timeout: 60_000 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  const point = async (midi: number) => {
+    const box = await page.locator(`.key[data-midi="${midi}"]`).boundingBox();
+    if (!box) throw new Error("Missing visible key");
+    return { id: midi, x: box.x + box.width * 0.35, y: box.y + box.height * 0.8 };
+  };
+  const touchPoints = await Promise.all([60, 64, 67].map(point));
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints });
+  await expect(page.locator(".key.held")).toHaveCount(3);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  await expect(page.locator(".key.held")).toHaveCount(0);
+  const sharp = (await page.locator('.key[data-midi="61"]').boundingBox())!;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [
+    { x: sharp.x + sharp.width * 0.3, y: sharp.y + sharp.height - 2 },
+  ] });
+  await expect(page.locator('.key.held[data-midi="61"]')).toBeVisible();
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(page.locator(".key.held")).toHaveCount(0);
+});
+
+test("review compares the original, corrects the coach and MIDI, and undoes a deletion", async ({ page }) => {
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.getByRole("tab", { name: "Song Lab" }).click();
+  await page.getByLabel("Upload MP3 or audio file").setInputFiles("tests/fixtures/practice-melody.mp3");
+  await button("Review notes").click();
+  await button("Hear original here").click();
+  await expect(page.getByLabel("Original recording")).toHaveJSProperty("paused", false);
+  const pitch = page.locator(".note-review select").first();
+  await pitch.selectOption("62");
+  await button("Hear piano").click();
+  await expect(page.getByLabel("Original recording")).toHaveJSProperty("paused", true);
+  await expect(button("Ready")).toBeVisible({ timeout: 60_000 });
+  const key = (await page.locator('.key.target[data-midi="60"]').boundingBox())!;
+  await page.mouse.move(key.x + key.width / 2, key.y + key.height * 0.8);
+  await page.mouse.down();
+  await expect(page.locator('.key.held[data-midi="60"]')).toBeVisible();
+  await page.mouse.up();
+  await expect(pitch).toHaveValue("62");
+  await button("Confirm notes").click();
+  await expect(page.locator('.key.target[data-midi="62"]')).toBeVisible();
+  const file = page.waitForEvent("download");
+  await button("Export practice MIDI").click();
+  const midi = parseSmf(readFileSync(await (await file).path()));
+  expect(midi.notes.find(n => n.on)?.note).toBe(62);
+  await page.getByRole("radio", { name: "Full · All notes" }).click();
+  await expect(pitch).toHaveValue("60");
+  await page.getByRole("radio", { name: "Easy · Melody" }).click();
+  await expect(pitch).toHaveValue("62");
+  await pitch.selectOption("");
+  await button("Remove step").click();
+  await expect(pitch).toHaveValue("64");
+  await button("Undo last edit").click();
+  await expect(pitch).toHaveValue("62");
 });

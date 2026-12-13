@@ -125,7 +125,8 @@ export function writeSmf(events: TakeEvent[], bpm = 120, opts?: { program?: numb
   push16(ticksPerQuarter);
   pushStr("MTrk");
   push32(track.length);
-  bytes.push(...track);
+  // A long take can produce more bytes than the JS argument limit allows in a spread push.
+  for (const byte of track) bytes.push(byte);
   return new Uint8Array(bytes);
 }
 

@@ -1,16 +1,25 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ARRANGEMENT_LABELS, type Arrangement } from "../learn/arrange";
 import type { CoachSnapshot } from "../learn/coach";
 import type { PracticeProgram, PracticeStep } from "../learn/lessons";
 import type { TranscriptionResult } from "../learn/transcribe";
 import { SONG_LIMIT_MB, SONG_LIMIT_SECONDS } from "../learn/songAnalysis";
+import { MIDI_MIN, MIDI_MAX } from "../music/pitch";
 import { extractYouTubeId } from "../learn/youtube";
+import { NoteReview } from "./NoteReview";
 import { PracticeControls } from "./PracticeControls";
 import "./panels.css";
 
 type ControlsProps = Parameters<typeof PracticeControls>[0];
 
 interface SongLabPanelProps {
+  review: boolean;
+  setReview: (open: boolean) => void;
+  originalFile: File | null;
+  originalAudio: React.RefObject<HTMLAudioElement | null>;
+  onOriginalPlay: () => void;
+  onPreview: (notes: number[]) => void;
+  onRevise: (program: PracticeProgram, index: number) => void;
   result: TranscriptionResult | null;
   program: PracticeProgram | null;
   arrangement: Arrangement;
@@ -31,6 +40,13 @@ interface SongLabPanelProps {
 }
 
 export const SongLabPanel = memo(function SongLabPanel({
+  review,
+  setReview,
+  originalFile,
+  originalAudio,
+  onOriginalPlay,
+  onPreview,
+  onRevise,
   result,
   program,
   arrangement,
@@ -49,6 +65,8 @@ export const SongLabPanel = memo(function SongLabPanel({
   onJumpStep,
   onExportMidi,
 }: SongLabPanelProps) {
+  const [revision, setRevision] = useState(0);
+  const [undo, setUndo] = useState<{ previous: PracticeProgram; next: PracticeProgram; index: number } | null>(null);
   const [ytUrl, setYtUrl] = useState("");
   const [videoId, setVideoId] = useState<string | null>(null);
   const [showVideo, setShowVideo] = useState(false);
@@ -58,11 +76,25 @@ export const SongLabPanel = memo(function SongLabPanel({
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (result) setInputsOpen(false);
+    setUndo(null);
   }, [result]);
-  const visibleAct = program && coach
-    ? program.acts[coach.activeActIndex ?? currentStep?.actIndex ?? program.acts.length - 1]
-    : undefined;
-  const visibleSteps = visibleAct && program ? program.steps.slice(visibleAct.stepStart, visibleAct.stepEnd) : [];
+  useEffect(() => {
+    const audio = originalAudio.current;
+    if (!originalFile || !audio) return;
+    const url = URL.createObjectURL(originalFile);
+    audio.src = url;
+    return () => {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      URL.revokeObjectURL(url);
+    };
+  }, [originalFile, originalAudio]);
+  // Keep long songs responsive while the coach advances through the full map.
+  const actIndex = coach?.activeActIndex ?? (program && program.steps.length > 120 ? currentStep?.actIndex : null);
+  const visibleAct = actIndex == null ? undefined : program?.acts[actIndex];
+  const flagged = useMemo(() => program?.steps.filter(s => s.reviewReason) ?? [], [program]);
+  const visibleSteps = !program ? [] : visibleAct ? program.steps.slice(visibleAct.stepStart, visibleAct.stepEnd) : program.steps;
 
   return (
     <section className="studio-panel" aria-label="Song to Keys Studio">
@@ -97,7 +129,7 @@ export const SongLabPanel = memo(function SongLabPanel({
           <button type="button" className="primary" disabled={analyzing} onClick={() => fileRef.current?.click()}>
             Upload MP3 / Audio
           </button>
-          <span className="muted-inline">MP3, M4A, WAV or a video file · up to {SONG_LIMIT_MB} MB · first {SONG_LIMIT_SECONDS} s</span>
+          <span className="muted-inline">MP3, M4A, WAV or a video file · up to {SONG_LIMIT_MB} MB · up to {SONG_LIMIT_SECONDS / 60} min</span>
         </div>
 
         <form
@@ -167,7 +199,13 @@ export const SongLabPanel = memo(function SongLabPanel({
                 {inputsOpen ? "Hide source" : "Change song"}
               </button>
               <strong>{result.program.title}</strong>
-              <span className="pill accent">Key: {result.summary.keySignature}</span>
+              {originalFile ? (
+                <label className="original-track">
+                  Original
+                  <audio ref={originalAudio} controls preload="metadata" aria-label="Original recording" onPlay={onOriginalPlay} />
+                </label>
+              ) : null}
+              <span className="pill accent">Key: {program.keySignature}</span>
               <span className="pill">Est. {result.summary.bpm} BPM</span>
               <span className="pill">{result.summary.noteCount} tones</span>
               <span className="pill">{program.acts.length} Acts</span>
@@ -198,16 +236,49 @@ export const SongLabPanel = memo(function SongLabPanel({
             <div className="tone-meta">
               <div className="segmented" role="radiogroup" aria-label="Arrangement">
                 {(Object.keys(ARRANGEMENT_LABELS) as Arrangement[]).map((level) => (
-                  <button key={level} type="button" role="radio" aria-checked={arrangement === level} className={arrangement === level ? "on" : ""} onClick={() => onArrangement(level)}>
+                  <button key={level} type="button" role="radio" aria-checked={arrangement === level} className={arrangement === level ? "on" : ""} disabled={analyzing} onClick={() => onArrangement(level)}>
                     {ARRANGEMENT_LABELS[level]}
                   </button>
                 ))}
               </div>
               <span className="muted-inline">{program.steps.length} steps</span>
+              {arrangement === "full" && result.tones.some(t => t.midi < MIDI_MIN || t.midi > MIDI_MAX) ? (
+                <span>Playback keeps original octaves. Out-of-range cues move by octaves to fit the keys.</span>
+              ) : null}
               <button type="button" className="quiet" onClick={onExportMidi}>Export practice MIDI</button>
             </div>
           </div>
 
+          {originalFile && (
+            <div className="song-review">
+              <div className="tone-meta">
+                <span role="status">Estimated notes · {flagged.length} flagged for review</span>
+                {flagged.length > 0 && <button type="button" disabled={analyzing} onClick={() => {
+                  const target = flagged.find(s => s.index > coach.stepIndex) ?? flagged[0]!;
+                  onJumpStep(!review && currentStep?.reviewReason ? currentStep.index : target.index);
+                  setReview(true);
+                }}>Next flagged step</button>}
+                <button type="button" disabled={analyzing} aria-expanded={review} onClick={() => {
+                  if (!review) onJumpStep(currentStep?.index ?? 0);
+                  setReview(!review);
+                }}>{review ? "Close review" : "Review notes"}</button>
+                {undo?.next === program && <button type="button" disabled={analyzing} onClick={() => {
+                  setRevision(n => n + 1);
+                  onRevise(undo.previous, undo.index);
+                  setUndo(null);
+                }}>Undo last edit</button>}
+              </div>
+              {review && currentStep && !controls.running && !analyzing && (
+                <NoteReview key={program.id + "-" + currentStep.index + "-" + revision}
+                  program={program} step={currentStep} audio={originalAudio} onPreview={onPreview}
+                  onApply={(next, index) => {
+                    setRevision(n => n + 1);
+                    setUndo({ previous: program, next, index });
+                    onRevise(next, index);
+                  }} />
+              )}
+            </div>
+          )}
           <div className="coach-bar">
             <div className="coach-main">
               <div className={`coach-feedback ${coach.feedbackKind}`} aria-live="polite">
@@ -275,6 +346,7 @@ export const SongLabPanel = memo(function SongLabPanel({
                   onClick={() => onJumpStep(step.index)}
                 >
                   <span className="step-num">{step.index + 1}</span>
+                  {originalFile && step.reviewReason && <small className="review-mark">Check</small>}
                   <strong>{step.label}</strong>
                   <small>{step.cues.map((c) => `${c.hand}${c.finger}`).join(" ")}</small>
                 </button>

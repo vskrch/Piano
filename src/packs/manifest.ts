@@ -65,7 +65,9 @@ export function validateManifest(raw: unknown): PackManifest {
   if (!raw || typeof raw !== "object") throw new PackValidationError("manifest must be object");
   const m = raw as PackManifest;
   if (!m.pack_id || !m.version) throw new PackValidationError("missing pack identity");
-  if (!Array.isArray(m.key_range) || m.key_range.length !== 2) {
+  if (!Array.isArray(m.key_range) || m.key_range.length !== 2
+    || !m.key_range.every((k) => Number.isInteger(k) && k >= 0 && k <= 127)
+    || m.key_range[0] > m.key_range[1]) {
     throw new PackValidationError("bad key_range");
   }
   if (!m.assets || typeof m.assets !== "object") throw new PackValidationError("missing assets");
@@ -96,8 +98,10 @@ export function validateManifest(raw: unknown): PackManifest {
       if (!ok) throw new PackValidationError(`bad tail knee in ${z.id}`);
     }
   }
+  // Every playable velocity, not just the layer boundaries: a gap between two zones otherwise
+  // validates but silently drops notes at runtime.
   for (let key = lo; key <= hi; key++) {
-    for (const vel of [1, 32, 64, 96, 127]) {
+    for (let vel = 1; vel <= 127; vel++) {
       const hits = m.zones.filter(
         (z) =>
           z.trigger === "attack" &&
@@ -107,7 +111,9 @@ export function validateManifest(raw: unknown): PackManifest {
           z.lovel <= vel &&
           vel <= z.hivel,
       );
-      if (hits.length === 0) throw new PackValidationError(`uncovered key=${key} vel=${vel}`);
+      if (hits.length !== 1) {
+        throw new PackValidationError(hits.length === 0 ? `uncovered key=${key} vel=${vel}` : `overlapping attack zones key=${key} vel=${vel}`);
+      }
     }
   }
   return m;
@@ -137,25 +143,43 @@ export function buildZoneIndex(manifest: PackManifest): ZoneIndex {
   return { attackByKey, releaseByKey };
 }
 
-export function activeRangeAssets(manifest: PackManifest, range?: [number, number]): string[] {
-  const [lo, hi] = range ?? manifest.key_range;
+function activeAssets(manifest: PackManifest, range: [number, number], trigger?: PackZone["trigger"]): string[] {
+  const [lo, hi] = range;
   const used = new Set<string>();
   for (const z of manifest.zones) {
-    if (z.hikey >= lo && z.lokey <= hi && manifest.assets[z.asset]) {
+    if (z.hikey >= lo && z.lokey <= hi && manifest.assets[z.asset] && (!trigger || z.trigger === trigger)) {
       used.add(z.asset);
     }
   }
   return [...used];
 }
 
+export function activeRangeAssets(manifest: PackManifest, range?: [number, number]): string[] {
+  return activeAssets(manifest, range ?? manifest.key_range);
+}
+
+/** Samples needed to make the first note sound; release tails can arrive after ready. */
+export function activeAttackAssets(manifest: PackManifest, range?: [number, number]): string[] {
+  return activeAssets(manifest, range ?? manifest.key_range, "attack");
+}
+
+export function activeReleaseAssets(manifest: PackManifest, range?: [number, number]): string[] {
+  return activeAssets(manifest, range ?? manifest.key_range, "release");
+}
+
 export function resolveAttackIndexed(index: ZoneIndex, key: number, velocity: number): PackZone {
   const bucket = index.attackByKey.get(key);
+  let found: PackZone | undefined;
   if (bucket) {
     for (let i = 0; i < bucket.length; i++) {
       const z = bucket[i]!;
-      if (z.lovel <= velocity && velocity <= z.hivel) return z;
+      if (z.lovel <= velocity && velocity <= z.hivel) {
+        if (found) throw new PackValidationError(`resolve attack key=${key} vel=${velocity} hits>1`);
+        found = z;
+      }
     }
   }
+  if (found) return found;
   throw new PackValidationError(`resolve attack key=${key} vel=${velocity} hits=0`);
 }
 

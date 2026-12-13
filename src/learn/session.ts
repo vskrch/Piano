@@ -1,5 +1,6 @@
 import type { AttackToken } from "../../contracts/engine";
 import { accompanimentNotes, requiredNotes, type HandChoice } from "./coach";
+import { clampTo61 } from "../music/pitch";
 import type { PracticeProgram } from "./lessons";
 
 /**
@@ -44,6 +45,16 @@ export function planNotes(
     const on = passageTime(program, scope, i, opts.speed);
     const length = Math.max(0.12, (step.durationMs * 0.92) / 1000 / Math.max(0.1, opts.speed));
     const notes = opts.include === "all" ? step.notes : accompanimentNotes(step, opts.hand);
+    if (step.strikes) {
+      const scale = 1000 * Math.max(0.1, opts.speed);
+      step.strikes.forEach((strike, j) => {
+        if (!notes.includes(clampTo61(strike.midi))) return;
+        const start = on + (strike.startMs - step.startMs) / scale;
+        out.push({ id: `plan-${i}-${strike.midi}-${j}`, midi: strike.midi, velocity: strike.velocity,
+          on: start, off: start + strike.durationMs / scale, stepIndex: i });
+      });
+      continue;
+    }
     for (const midi of notes) out.push({ id: `plan-${i}-${midi}`, midi, velocity: step.velocity, on, off: on + length, stepIndex: i });
   }
   return out;
@@ -62,8 +73,12 @@ export function expectedNotes(program: PracticeProgram, scope: Scope, hand: Hand
 /** Length of a passage in seconds, including its last note. */
 export function passageSeconds(program: PracticeProgram, scope: Scope, speed: number): number {
   if (scope.end <= scope.start) return 0;
-  const last = program.steps[scope.end - 1]!;
-  return passageTime(program, scope, scope.end - 1, speed) + last.durationMs / 1000 / Math.max(0.1, speed);
+  let endMs = 0;
+  for (let i = scope.start; i < scope.end; i++) {
+    const step = program.steps[i]!;
+    for (const n of step.strikes ?? [step]) endMs = Math.max(endMs, n.startMs + n.durationMs);
+  }
+  return (endMs - program.steps[scope.start]!.startMs) / 1000 / Math.max(0.1, speed);
 }
 
 export interface NoteTarget {

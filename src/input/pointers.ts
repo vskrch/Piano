@@ -25,6 +25,12 @@ export class PointerRouter {
   private last = new Map<number, Point>();
   traces: PointerTrace[] = [];
   private seq = 0;
+  private static readonly TRACE_LIMIT = 2048;
+
+  private recordTrace(trace: PointerTrace): void {
+    if (this.traces.length >= PointerRouter.TRACE_LIMIT) this.traces.splice(0, PointerRouter.TRACE_LIMIT / 2);
+    this.traces.push(trace);
+  }
 
   constructor(
     private sink: PointerSink,
@@ -37,9 +43,10 @@ export class PointerRouter {
   }
 
   down(pointerId: number, x: number, y: number): void {
+    if (this.last.has(pointerId)) this.up(pointerId);
     const midi = this.hit(x, y);
     this.last.set(pointerId, { x, y });
-    this.traces.push({ type: "down", pointerId, midi });
+    this.recordTrace({ type: "down", pointerId, midi });
     if (midi == null) return;
     const tokenId = `p${pointerId}-${++this.seq}`;
     this.active.set(pointerId, { tokenId, midi });
@@ -48,11 +55,8 @@ export class PointerRouter {
 
   move(pointerId: number, x: number, y: number): void {
     const prev = this.last.get(pointerId);
+    if (!prev || (prev.x === x && prev.y === y)) return;
     this.last.set(pointerId, { x, y });
-    if (!prev) {
-      this.applyPoint(pointerId, x, y);
-      return;
-    }
     const dx = x - prev.x;
     const dy = y - prev.y;
     const dist = Math.hypot(dx, dy);
@@ -65,18 +69,13 @@ export class PointerRouter {
   private applyPoint(pointerId: number, x: number, y: number): void {
     const cur = this.active.get(pointerId);
     const midi = this.hit(x, y);
-    this.traces.push({ type: "move", pointerId, midi });
-    if (!cur) {
-      if (midi != null) this.down(pointerId, x, y);
-      return;
-    }
-    if (midi == null) {
+    if ((cur?.midi ?? null) === midi) return;
+    this.recordTrace({ type: "move", pointerId, midi });
+    if (cur) {
       this.sink.up(cur.tokenId, pointerId);
       this.active.delete(pointerId);
-      return;
     }
-    if (midi !== cur.midi) {
-      this.sink.up(cur.tokenId, pointerId);
+    if (midi != null) {
       const tokenId = `p${pointerId}-${++this.seq}`;
       this.active.set(pointerId, { tokenId, midi });
       this.sink.down(tokenId, midi, this.velocity(x, y), pointerId);
@@ -87,7 +86,7 @@ export class PointerRouter {
     const cur = this.active.get(pointerId);
     const trace: PointerTrace = { type: "up", pointerId, midi: cur?.midi ?? null };
     if (cur?.tokenId) trace.tokenId = cur.tokenId;
-    this.traces.push(trace);
+    this.recordTrace(trace);
     this.last.delete(pointerId);
     if (!cur) return;
     this.sink.up(cur.tokenId, pointerId);
@@ -101,5 +100,6 @@ export class PointerRouter {
   panic(): void {
     for (const id of [...this.active.keys()]) this.up(id);
     this.last.clear();
+    this.traces.length = 0;
   }
 }

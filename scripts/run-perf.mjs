@@ -35,7 +35,7 @@ try {
 // 2. Real browser LCP + CLS measurement
 try {
   if (!process.env.PREVIEW_URL) {
-    server = spawn("npx", ["vite", "preview", "--host", "127.0.0.1", "--port", "4184"], {
+    server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", "4184"], {
       stdio: "ignore",
     });
     await waitForUrl(targetUrl);
@@ -94,16 +94,16 @@ try {
   }
 } catch (err) {
   console.error("run-perf:", err instanceof Error ? err.message : String(err));
-  process.exit(2);
+  process.exitCode = 2;
 } finally {
   if (server) server.kill("SIGTERM");
 }
 
-if (failed) {
+if (failed && process.exitCode !== 2) {
   if (warnOnly) {
     console.warn("run-perf [WARN]: budget exceeded during rollout window");
-    process.exit(0);
+    process.exitCode = 0;
+  } else {
+    process.exitCode = 1;
   }
-  process.exit(1);
 }
-process.exit(0);

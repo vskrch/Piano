@@ -10,12 +10,12 @@ import { acceptsPointer, coalescedClientPoints, localFromClient } from "../input
 import { isTypingTarget, keyToMidi } from "../input/keyboard";
 import { clampFloat, clampInt } from "../input/sanitize";
 import { manualVelocity, velocityFromPosition, type ResponseCurve } from "../input/velocity";
-import { isBlackKey, noteName, sargamName, tonicPitchClass, MIDI_MAX, MIDI_MIN } from "../music/pitch";
+import { clampTo61, isBlackKey, noteName, sargamName, tonicPitchClass, MIDI_MAX, MIDI_MIN } from "../music/pitch";
 import { forcedMissingFromSearch, missingApiMessages, probeCapabilities } from "../diagnostics/capabilities";
 import { TakeJournal, writeSmf, smfLossWarnings, type JournalChunk, type TakeEvent } from "../takes/journal";
 import { ReplayEngine } from "../takes/replay";
 import { ReplayClock } from "../takes/replayClock";
-import { deleteTake, exportProject, importProject, listTakes, saveTake, type TakeRecord } from "../takes/projects";
+import { clearTakeChunks, deleteTake, exportProject, importProject, listTakes, recoverTakes, saveTake, type TakeRecord } from "../takes/projects";
 import { exportTakeWav } from "../takes/render";
 import { Transport } from "../clock/transport";
 import { AudioScheduler } from "../clock/scheduler";
@@ -28,7 +28,7 @@ import { UpdateGate } from "../offline/update";
 import type { FingerCue, PracticeProgram } from "../learn/lessons";
 import type { CourseUnit } from "../learn/course";
 import type { Arrangement } from "../learn/arrange";
-import { accompanimentNotes, PracticeCoach, type CoachSnapshot, type HandChoice } from "../learn/coach";
+import { PracticeCoach, type CoachSnapshot, type HandChoice } from "../learn/coach";
 import {
   adviceFor,
   expectedNotes,
@@ -46,7 +46,7 @@ import {
   type TimingResult,
 } from "../learn/session";
 import { recognizeChord, type TranscriptionResult } from "../learn/transcribe";
-import { analyzeSong, SONG_LIMIT_SECONDS } from "../learn/songAnalysis";
+import { analyzeSong } from "../learn/songAnalysis";
 import { NoteHighway } from "./NoteHighway";
 
 const LearnPanel = lazy(() => import("./LearnPanel"));
@@ -128,6 +128,18 @@ function downloadBlob(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/**
+ * Let an installed worker take control before the pack is fetched. Those sample responses are
+ * then available to the offline content cache instead of silently bypassing it on the first run.
+ */
+async function waitForServiceWorker(): Promise<void> {
+  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+  await Promise.race([
+    navigator.serviceWorker.ready.then(() => undefined).catch(() => undefined),
+    new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+  ]);
+}
+
 interface Session {
   kind: "listen" | "timing";
   origin: number;
@@ -136,6 +148,8 @@ interface Session {
   notes: PlannedNote[];
   judge: TimingJudge | null;
   timer: number;
+  /** Elapsed lesson time at the moment the window was hidden, or null while running. */
+  pausedElapsed: number | null;
 }
 
 export function App() {
@@ -146,20 +160,27 @@ export function App() {
   const replayRef = useRef(new ReplayEngine());
   const replayClock = useRef(new ReplayClock());
   const replayFrom = useRef(-1);
+  const midiHeld = useRef(new Map<string, number>());
   const midiFifo = useRef(new MidiFifo());
   const tapRef = useRef(new TapTempo());
   const keysRef = useRef<HTMLDivElement>(null);
   const originRef = useRef({ left: 0, top: 0 });
   const keyboardHeld = useRef(new Set<number>());
+  const keyboardMidi = useRef(new Map<string, number>());
   const playbackHeld = useRef(new Set<number>());
   const sessionHeld = useRef(new Set<number>());
   const analysisRequest = useRef<AbortController | null>(null);
+  const recordTimer = useRef<number | null>(null);
+  const autoTimer = useRef<number | null>(null);
+  const updateTimer = useRef<number | null>(null);
   const loadingPack = useRef(false);
   const heldPaint = useRef(0);
   const handlerTimes = useRef<number[]>([]);
   const pendingChunks = useRef<JournalChunk[]>([]);
   const persistQueued = useRef(false);
+  const sessionRequest = useRef(0);
   const sessionRef = useRef<Session | null>(null);
+  const pauseRef = useRef<() => void>(() => undefined);
   const playerRef = useRef(new LookaheadPlayer({
     noteOn: (token, velocity, when) => engineRef.current.noteOn(token, velocity, when),
     noteOff: (token, when) => engineRef.current.noteOff(token, when),
@@ -169,7 +190,7 @@ export function App() {
   // Learning state
   const coachRef = useRef<PracticeCoach>(new PracticeCoach(EMPTY_PROGRAM));
   const studioModeRef = useRef<StudioMode>("play");
-  const practiceRef = useRef<{ mode: PracticeMode; hand: HandChoice; speed: number }>({ mode: "wait", hand: "both", speed: 1 });
+  const practiceRef = useRef<{ review: boolean; mode: PracticeMode; hand: HandChoice; speed: number }>({ review: false, mode: "wait", hand: "both", speed: 1 });
 
   const [studioMode, setStudioMode] = useState<StudioMode>("play");
   const [course, setCourse] = useState<{ units: CourseUnit[]; lessons: PracticeProgram[] } | null>(null);
@@ -182,9 +203,13 @@ export function App() {
   const [hand, setHand] = useState<HandChoice>("both");
   const [practiceSpeed, setPracticeSpeed] = useState(1);
   const [running, setRunning] = useState<Session["kind"] | null>(null);
+  const [sessionPaused, setSessionPaused] = useState(false);
   const [timingResult, setTimingResult] = useState<TimingResult | null>(null);
   const [judgement, setJudgement] = useState<string | null>(null);
 
+  const [originalFile, setOriginalFile] = useState<File | null>(null);
+  const originalAudio = useRef<HTMLAudioElement>(null);
+  const [review, setReview] = useState(false);
   const [songResult, setSongResult] = useState<TranscriptionResult | null>(null);
   const [songPrograms, setSongPrograms] = useState<Record<Arrangement, PracticeProgram> | null>(null);
   const [arrangement, setArrangement] = useState<Arrangement>("melody");
@@ -197,6 +222,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [label, setLabel] = useState("Development sound • Salamander Grand");
   const [view, setView] = useState<ViewMode>("2");
+  const [prefsReady, setPrefsReady] = useState(false);
   const [startMidi, setStartMidi] = useState(48);
   const [dualStart, setDualStart] = useState(60);
   const [held, setHeld] = useState<Set<number>>(new Set());
@@ -213,7 +239,7 @@ export function App() {
   const [split, setSplit] = useState(false);
   const [dual, setDual] = useState(false);
   const [splitPoint, setSplitPoint] = useState(54);
-  const [velMode, setVelMode] = useState<"manual" | "position">("position");
+  const [velMode, setVelMode] = useState<"manual" | "position">("manual");
   const [touchCurve, setTouchCurve] = useState<ResponseCurve>("medium");
   const [manualVel, setManualVel] = useState(96);
   const [caps, setCaps] = useState(() =>
@@ -222,6 +248,7 @@ export function App() {
   const [size, setSize] = useState({ w: 800, h: 280 });
   const [viewportH, setViewportH] = useState(() => (typeof window === "undefined" ? 800 : window.innerHeight));
   const [recording, setRecording] = useState(false);
+  const [recordPending, setRecordPending] = useState(false);
   const [beat, setBeat] = useState(0);
   const [midiState, setMidiState] = useState("MIDI off");
   const [activePreset, setActivePreset] = useState(DEFAULT_PRESET);
@@ -231,6 +258,8 @@ export function App() {
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
   const [fx, setFx] = useState<EffectSettings>({ ...DEFAULT_EFFECTS });
   const [takes, setTakes] = useState<TakeRecord[]>([]);
+  const [loadedTake, setLoadedTake] = useState<string | null>(null);
+  const [recoveredTakes, setRecoveredTakes] = useState(0);
   const [playState, setPlayState] = useState("stopped");
   const [storageText, setStorageText] = useState("");
   const [updateText, setUpdateText] = useState("idle");
@@ -251,14 +280,18 @@ export function App() {
   const [packBytes, setPackBytes] = useState(0);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const updateGate = useRef(new UpdateGate());
+  const updateRequested = useRef(false);
+  const recoveryRef = useRef<Promise<number> | null>(null);
+  const metroLevelRef = useRef(0.2);
+  metroLevelRef.current = metroLevel;
 
   useEffect(() => {
     studioModeRef.current = studioMode;
   }, [studioMode]);
 
   useEffect(() => {
-    practiceRef.current = { mode: practiceMode, hand, speed: practiceSpeed };
-  }, [practiceMode, hand, practiceSpeed]);
+    practiceRef.current = { review, mode: practiceMode, hand, speed: practiceSpeed };
+  }, [review, practiceMode, hand, practiceSpeed]);
 
   const activeLesson = useMemo(
     () => course?.lessons.find((l) => l.id === activeLessonId) ?? course?.lessons[0] ?? null,
@@ -322,9 +355,12 @@ export function App() {
     const el = keysRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    originRef.current = { left: r.left, top: r.top };
-    setSize({ w: el.clientWidth, h: el.clientHeight });
-    setViewportH(window.innerHeight);
+    originRef.current = { left: r.left + el.clientLeft, top: r.top + el.clientTop };
+    const w = el.clientWidth;
+    const h = el.clientHeight;
+    setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    const nextViewportH = window.innerHeight;
+    setViewportH((prev) => (prev === nextViewportH ? prev : nextViewportH));
   };
 
   const scheduleHeld = () => {
@@ -332,10 +368,15 @@ export function App() {
     heldPaint.current = requestAnimationFrame(() => {
       heldPaint.current = 0;
       const next = new Set<number>(routerRef.current?.heldMidis() ?? []);
+      for (const midi of midiHeld.current.values()) next.add(midi);
       for (const midi of keyboardHeld.current) next.add(midi);
       for (const midi of playbackHeld.current) next.add(midi);
       for (const midi of sessionHeld.current) next.add(midi);
-      setHeld(next);
+      setHeld((prev) => {
+        if (prev.size !== next.size) return next;
+        for (const midi of next) if (!prev.has(midi)) return next;
+        return prev;
+      });
       if (handlerTimes.current.length) {
         const sorted = [...handlerTimes.current].sort((a, b) => a - b);
         const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
@@ -373,15 +414,17 @@ export function App() {
   }, [activeProgram, coachSnap.targetNotes, coachSnap.autoNotes, view, span.octaves]);
 
   /** Plays the other hand's notes of a step the learner just completed (Waiting mode, one hand). */
-  const playAccompaniment = (notes: number[], velocity: number, seconds: number, tag: string) => {
+  const playAccompaniment = (index: number) => {
     const engine = engineRef.current;
     const ctx = engine.context;
-    if (!notes.length || !ctx || engine.state !== "ready") return;
+    if (!ctx || engine.state !== "ready") return;
     const now = ctx.currentTime;
-    for (const midi of notes) {
-      const token: AttackToken = { id: `acc-${tag}-${midi}`, origin: "playback", sourceId: "lesson", note: midi };
-      engine.noteOn(token, velocity, now);
-      engine.noteOff(token, now + Math.max(0.15, seconds));
+    const { hand, speed } = practiceRef.current;
+    const notes = planNotes(coachRef.current.program, { start: index, end: index + 1 }, { hand, speed, include: "accompaniment" });
+    for (const n of notes) {
+      const token: AttackToken = { id: `acc-${n.id}-${now}`, origin: "playback", sourceId: "lesson", note: n.midi };
+      engine.noteOn(token, n.velocity, now + n.on);
+      engine.noteOff(token, now + n.off);
     }
   };
 
@@ -395,16 +438,13 @@ export function App() {
       queueMicrotask(() => setJudgement(JUDGEMENT_TEXT[judge.onPlayed(midi, t)]));
       return;
     }
-    if (session || practiceRef.current.mode !== "wait") return;
+    if (session || practiceRef.current.review || practiceRef.current.mode !== "wait") return;
     queueMicrotask(() => {
       const coach = coachRef.current;
       const step = coach.currentStep();
       const res = coach.onNotePlayed(midi);
       setCoachSnap(res.snapshot);
-      const { hand: playing, speed } = practiceRef.current;
-      if (res.advanced && step && playing !== "both") {
-        playAccompaniment(accompanimentNotes(step, playing), step.velocity, step.durationMs / 1000 / speed, `${step.index}-${res.snapshot.stepIndex}`);
-      }
+      if (res.advanced && step && practiceRef.current.hand !== "both") playAccompaniment(step.index);
       if (res.advanced && res.snapshot.completed && res.snapshot.activeActIndex === null) {
         updateProgress(res.snapshot.programId, "wait", waitStars(res.snapshot.accuracy), res.snapshot.accuracy / 100);
       }
@@ -413,17 +453,25 @@ export function App() {
 
   // Steps that belong only to the other hand play on their own, then the lesson moves on.
   useEffect(() => {
-    if (studioMode === "play" || practiceMode !== "wait" || hand === "both" || running) return;
+    if (review || studioMode === "play" || practiceMode !== "wait" || hand === "both" || running) return;
     const coach = coachRef.current;
     const step = coach.currentStep();
-    if (!step || !coach.isAutoStep()) return;
-    playAccompaniment(coachSnap.autoNotes, step.velocity, step.durationMs / 1000 / practiceSpeed, `auto-${step.index}`);
-    const timer = window.setTimeout(() => setCoachSnap(coachRef.current.advanceAuto()), Math.max(150, step.durationMs / practiceSpeed));
-    return () => window.clearTimeout(timer);
+    if (!step || !coach.isAutoStep() || status !== "Ready") return;
+    playAccompaniment(step.index);
+    autoTimer.current = window.setTimeout(() => {
+      autoTimer.current = null;
+      setCoachSnap(coachRef.current.advanceAuto());
+    }, Math.max(150, step.durationMs / practiceSpeed));
+    return () => {
+      if (autoTimer.current != null) window.clearTimeout(autoTimer.current);
+      autoTimer.current = null;
+    };
     // playAccompaniment reads refs only.
-  }, [coachSnap.stepIndex, coachSnap.programId, coachSnap.autoNotes, hand, practiceMode, practiceSpeed, studioMode, running]);
+  }, [review, coachSnap.stepIndex, coachSnap.programId, hand, practiceMode, practiceSpeed, studioMode, running, status]);
 
   const finishSession = (stopped: boolean) => {
+    sessionRequest.current++;
+    engineRef.current.stopClicks("count");
     const session = sessionRef.current;
     if (!session) return;
     window.clearInterval(session.timer);
@@ -432,6 +480,7 @@ export function App() {
     sessionRef.current = null;
     sessionHeld.current = new Set();
     setRunning(null);
+    setSessionPaused(false);
     scheduleHeld();
     if (stopped) return;
     if (session.judge) {
@@ -451,29 +500,37 @@ export function App() {
     const now = ctx.currentTime;
     playerRef.current.pump(now);
     const sounding = new Set<number>();
-    for (const n of session.notes) if (session.origin + n.on <= now && now < session.origin + n.off) sounding.add(n.midi);
+    for (const n of session.notes) if (session.origin + n.on <= now && now < session.origin + n.off) sounding.add(clampTo61(n.midi));
     sessionHeld.current = sounding;
     scheduleHeld();
-    if (now > session.end) finishSession(false);
+    if (now > session.end) {
+      finishSession(false);
+      if (coachRef.current.loopAct) startSession(session.kind);
+    }
   };
 
   /** Listen (the app plays the passage) or Play in time (count-in, the app plays the other hand, timing scored). */
   const startSession = (kind: Session["kind"]) => {
+    setReview(false);
+    originalAudio.current?.pause();
     finishSession(true);
     setTimingResult(null);
     setJudgement(null);
+    const request = sessionRequest.current;
     const program = coachRef.current.program;
     if (!program.steps.length || audioMissing) return;
     const go = () => {
       const engine = engineRef.current;
       const ctx = engine.context;
-      if (!ctx || engine.state !== "ready" || coachRef.current.program !== program) return;
+      if (request !== sessionRequest.current || !ctx || engine.state !== "ready" || coachRef.current.program !== program) return;
       const { hand: playing, speed } = practiceRef.current;
       const scope = coachRef.current.scopeBounds();
       const beatSec = 60 / (program.bpm * speed);
       const countIn = kind === "timing" ? 4 * beatSec : 0;
       const origin = ctx.currentTime + 0.15 + countIn;
-      for (let i = 0; kind === "timing" && i < 4; i++) engine.click(i === 0, origin - countIn + i * beatSec, 0.35);
+      for (let i = 0; kind === "timing" && i < 4; i++) {
+        engine.click(i === 0, origin - countIn + i * beatSec, 0.35, "count");
+      }
       const notes = planNotes(program, scope, { hand: playing, include: kind === "listen" ? "all" : "accompaniment", speed });
       playerRef.current.start(notes, origin);
       const judge = kind === "timing" ? new TimingJudge(expectedNotes(program, scope, playing, speed)) : null;
@@ -481,6 +538,7 @@ export function App() {
         kind, origin, program, notes, judge,
         end: origin + passageSeconds(program, scope, speed) + 0.5,
         timer: window.setInterval(tickSession, 40),
+        pausedElapsed: null,
       };
       setRunning(kind);
       setJudgement(kind === "timing" ? "Count in: 1 · 2 · 3 · 4 — then play each note as it reaches the keys." : null);
@@ -524,7 +582,9 @@ export function App() {
   const switchStudioMode = (nextMode: StudioMode) => {
     if (nextMode === studioMode) return;
     if (nextMode !== "songlab") cancelAnalysis();
+    if (nextMode === "learn" && status === "Locked" && !audioMissing) void startAudio();
     finishSession(true);
+    setReview(false);
     setStudioMode(nextMode);
     if (nextMode === "learn" && activeLesson) bindProgram(activeLesson, null);
     else if (nextMode === "songlab" && songProgram) bindProgram(songProgram, null);
@@ -545,23 +605,24 @@ export function App() {
     setAnalyzeError(null);
     setAnalyzeMessage(file ? "Finding notes in your recording…" : "Finding notes in the sample…");
     try {
-      const { result, clipped, method } = await analyzeSong(file, request.signal, (progress) => {
+      const { result, method } = await analyzeSong(file, request.signal, (progress) => {
         if (!request.signal.aborted) setAnalyzeMessage(`AI note detection · ${progress}%`);
       });
       const { arrangeSong } = await import("../learn/arrange");
       if (request.signal.aborted) return;
       const programs: Record<Arrangement, PracticeProgram> = {
-        melody: arrangeSong(result.program, result.tones, "melody"),
-        "melody-bass": arrangeSong(result.program, result.tones, "melody-bass"),
-        full: arrangeSong(result.program, result.tones, "full"),
+        melody: arrangeSong(result.program, result.tones, "melody", result.lead),
+        "melody-bass": arrangeSong(result.program, result.tones, "melody-bass", result.lead),
+        full: arrangeSong(result.program, result.tones, "full", result.lead),
       };
+      setOriginalFile(file);
+      setReview(false);
       setSongResult(result);
       setSongPrograms(programs);
       bindProgram(programs[arrangement], null);
       const methodText = method === "ai" ? "Transcribed with on-device AI."
         : method === "basic" ? "AI model unavailable. Used basic note detection." : "";
-      const excerpt = clipped ? ` Practice map covers the first ${SONG_LIMIT_SECONDS} seconds.` : "";
-      setAnalyzeMessage((methodText + excerpt).trim() || null);
+      setAnalyzeMessage(methodText || null);
     } catch (error) {
       if (request.signal.aborted) return;
       setAnalyzeError(error instanceof Error ? error.message : "Could not analyze the recording.");
@@ -579,10 +640,10 @@ export function App() {
     const events: TakeEvent[] = [];
     let serial = 0;
     for (const step of songProgram.steps) {
-      for (const midi of step.notes) {
-        const tokenId = `s${step.index}-${midi}`;
-        events.push({ serial: ++serial, t: step.startMs, kind: "on", tokenId, note: midi, velocity: step.velocity });
-        events.push({ serial: ++serial, t: step.startMs + step.durationMs, kind: "off", tokenId, note: midi });
+      for (const n of step.strikes ?? step.notes.map(midi => ({ ...step, midi }))) {
+        const tokenId = `s${serial}`;
+        events.push({ serial: ++serial, t: n.startMs, kind: "on", tokenId, note: n.midi, velocity: n.velocity });
+        events.push({ serial: ++serial, t: n.startMs + n.durationMs, kind: "off", tokenId, note: n.midi });
       }
     }
     events.sort((a, b) => a.t - b.t || (a.kind === "off" ? -1 : 1));
@@ -594,11 +655,15 @@ export function App() {
   };
 
   useLayoutEffect(() => {
+    refreshSurface();
+  }, [studioMode, status, perfMode, settingsOpen, songProgram, activeLesson, analyzing]);
+
+  useLayoutEffect(() => {
     const el = keysRef.current;
     if (!el) return;
-    refreshSurface();
     const ro = new ResizeObserver(() => refreshSurface());
     ro.observe(el);
+    if (el.parentElement) ro.observe(el.parentElement);
     window.addEventListener("resize", refreshSurface);
     window.addEventListener("scroll", refreshSurface, true);
     return () => {
@@ -616,28 +681,68 @@ export function App() {
     return () => {
       finishSession(true);
       analysisRequest.current?.abort();
+      if (recordTimer.current != null) window.clearTimeout(recordTimer.current);
+      recordTimer.current = null;
       engineRef.current.onAudioStateChange = undefined;
     };
   }, []);
 
   useEffect(() => {
-    setCaps(probeCapabilities(forcedMissingFromSearch(window.location.search)));
-    void loadPrefs().then((p) => {
-      if (!p) return;
-      setMaster(p.master);
-      setTranspose(p.transpose);
-      setA4(p.a4Hz);
-      if (p.view === "overview" || p.view === "1" || p.view === "2" || p.view === "3" || p.view === "dual") setView(p.view);
-    });
-    void listTakes(idbStore).then(setTakes).catch(() => undefined);
-    void estimateStorage().then((e) => {
-      setStorageText(e.usage != null && e.quota != null ? `${Math.round(e.usage / 1e6)} / ${Math.round(e.quota / 1e6)} MB` : "storage unknown");
-    });
+    if (!("serviceWorker" in navigator)) return;
+    const onControllerChange = () => {
+      // Do not reload on the first install's clients.claim(); only when the player asked to update.
+      if (!updateRequested.current) return;
+      if (updateTimer.current != null) window.clearTimeout(updateTimer.current);
+      updateTimer.current = null;
+      window.location.reload();
+    };
+    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+    return () => {
+      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+      if (updateTimer.current != null) window.clearTimeout(updateTimer.current);
+      updateTimer.current = null;
+    };
   }, []);
 
   useEffect(() => {
+    let alive = true;
+    setCaps(probeCapabilities(forcedMissingFromSearch(window.location.search)));
+    void loadPrefs()
+      .then((p) => {
+        if (!alive || !p) return;
+        setMaster(p.master);
+        setTranspose(p.transpose);
+        setA4(p.a4Hz);
+        if (p.view === "overview" || p.view === "1" || p.view === "2" || p.view === "3" || p.view === "dual") setView(p.view);
+      })
+      .finally(() => {
+        // Do not let the default mount state race the stored preferences write.
+        if (alive) setPrefsReady(true);
+      });
+    // Recover committed chunks from a take interrupted by a crash before listing the takes.
+    recoveryRef.current ??= recoverTakes(idbStore);
+    void recoveryRef.current
+      .then(async (recovered) => {
+        if (!alive) return;
+        if (recovered) setRecoveredTakes(recovered);
+        setTakes(await listTakes(idbStore));
+      })
+      .catch(() => {
+        recoveryRef.current = null;
+        if (alive) void listTakes(idbStore).then(setTakes).catch(() => undefined);
+      });
+    void estimateStorage().then((e) => {
+      setStorageText(e.usage != null && e.quota != null ? `${Math.round(e.usage / 1e6)} / ${Math.round(e.quota / 1e6)} MB` : "storage unknown");
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!prefsReady) return;
     void savePrefs({ master, transpose, a4Hz: a4, view });
-  }, [master, transpose, a4, view]);
+  }, [prefsReady, master, transpose, a4, view]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -660,27 +765,43 @@ export function App() {
   }, [settingsOpen]);
 
   const routerRef = useRef<PointerRouter | null>(null);
-  // Layout effect, not effect: the pointer router must exist before the first tap can be painted.
+  const layoutRef = useRef(layout);
+  const velModeRef = useRef(velMode);
+  const manualVelRef = useRef(manualVel);
+  const touchCurveRef = useRef(touchCurve);
+  layoutRef.current = layout;
+  velModeRef.current = velMode;
+  manualVelRef.current = manualVel;
+  touchCurveRef.current = touchCurve;
+  // One router for the component's life. Rebuilding it on every layout change (octave shift,
+  // scroll, rotation) panicked all held pointers and cut chords mid-gesture.
   useLayoutEffect(() => {
+    const silent = new Set<string>();
     const router = new PointerRouter(
       {
         down: (tokenId, midi, velocity) => {
+          if (engineRef.current.state !== "ready") {
+            silent.add(tokenId);
+            return;
+          }
           const token: AttackToken = { id: tokenId, origin: "pointer", sourceId: tokenId, note: midi };
           engineRef.current.noteOn(token, velocity);
           logEvent({ t: performance.now(), kind: "on", tokenId, note: midi, velocity });
           notifyCoach(midi);
         },
         up: (tokenId) => {
+          if (silent.delete(tokenId)) return;
           engineRef.current.noteOff({ id: tokenId, origin: "pointer", sourceId: tokenId, note: 0 });
           logEvent({ t: performance.now(), kind: "off", tokenId });
         },
       },
-      (x, y) => hitTest(layout, x, y),
+      (x, y) => hitTest(layoutRef.current, x, y),
       (x, y) => {
-        if (velMode === "manual" || touchCurve === "off") return manualVelocity(manualVel);
-        const key = keyAt(layout, x, y);
-        if (!key) return velocityFromPosition(y, Math.max(1, layout.height), touchCurve);
-        return velocityFromPosition(y - key.rect.y, Math.max(1, key.rect.h), touchCurve);
+        const currentLayout = layoutRef.current;
+        if (velModeRef.current === "manual" || touchCurveRef.current === "off") return manualVelocity(manualVelRef.current);
+        const key = keyAt(currentLayout, x, y);
+        if (!key) return velocityFromPosition(y, Math.max(1, currentLayout.height), touchCurveRef.current);
+        return velocityFromPosition(y - key.rect.y, Math.max(1, key.rect.h), touchCurveRef.current);
       },
     );
     routerRef.current = router;
@@ -689,7 +810,7 @@ export function App() {
       routerRef.current = null;
       scheduleHeld();
     };
-  }, [layout, velMode, manualVel, touchCurve, size.h, view]);
+  }, []);
 
   const applyPack = async (id: string) => {
     const preset = playablePreset(id);
@@ -707,7 +828,12 @@ export function App() {
     setStagedPreset(id);
     setError(null);
     try {
-      const pack = await loadPack(preset.packUrl, undefined, (done, total) => setProgressPct(0.5 * (done / Math.max(1, total))));
+      const pack = await loadPack(
+        preset.packUrl,
+        undefined,
+        (done, total) => setProgressPct(0.5 * (done / Math.max(1, total))),
+        { deferRelease: true },
+      );
       let bytes = 0;
       for (const asset of Object.values(pack.manifest.assets)) bytes += asset.bytes;
       setPackBytes(bytes);
@@ -733,7 +859,13 @@ export function App() {
     }
   };
 
-  const startAudio = async () => {
+  const preparing = useRef<Promise<void> | null>(null);
+  const startAudio = () => {
+    if (!preparing.current) preparing.current = prepareAudio().finally(() => { preparing.current = null; });
+    return preparing.current;
+  };
+
+  const prepareAudio = async () => {
     if (loadingPack.current) return;
     setError(null);
     if (audioMissing) {
@@ -743,9 +875,11 @@ export function App() {
     }
     const engine = engineRef.current;
     try {
+      // Unlock synchronously from the gesture, then let the worker claim the page before I/O.
       engine.unlockFromGesture();
       if (engine.state !== "ready") {
         setStatus("Preparing");
+        await waitForServiceWorker();
         setProgressPct(0);
         await applyPack(activePreset);
       }
@@ -767,18 +901,76 @@ export function App() {
     }
   };
 
-  const panic = () => {
-    finishSession(true);
+  /** Stops sound and held gestures without deciding the lesson's fate. */
+  const silenceLive = (notice?: string) => {
+    originalAudio.current?.pause();
+    if (recordTimer.current != null) {
+      window.clearTimeout(recordTimer.current);
+      recordTimer.current = null;
+      setRecordPending(false);
+    }
+    if (autoTimer.current != null) {
+      window.clearTimeout(autoTimer.current);
+      autoTimer.current = null;
+    }
     engineRef.current.panic();
     routerRef.current?.panic();
     midiFifo.current.clear();
+    midiHeld.current.clear();
     replayRef.current.stop();
     keyboardHeld.current.clear();
+    keyboardMidi.current.clear();
     playbackHeld.current.clear();
     setPlayState("stopped");
+    setMetro(false);
     setHeld(new Set());
     setSustain(false);
+    if (notice) setJudgement(notice);
   };
+
+  const panic = (notice?: string) => {
+    finishSession(true);
+    silenceLive(notice);
+  };
+
+  const pauseForBackground = () => {
+    const session = sessionRef.current;
+    if (session?.pausedElapsed != null) return;
+    if (!session) {
+      panic("Sound stopped. Restart the run when you are ready.");
+      return;
+    }
+    const ctx = engineRef.current.context;
+    if (!ctx) {
+      panic("Sound stopped. Restart the run when you are ready.");
+      return;
+    }
+    const now = ctx.currentTime;
+    engineRef.current.stopClicks("count");
+    session.pausedElapsed = Math.max(0, now - session.origin);
+    window.clearInterval(session.timer);
+    session.timer = 0;
+    playerRef.current.stop(now);
+    silenceLive("Practice paused. Press Resume when you are ready.");
+    setSessionPaused(true);
+  };
+
+  const resumeSession = () => {
+    const session = sessionRef.current;
+    const ctx = engineRef.current.context;
+    if (!session || session.pausedElapsed == null || !ctx) return;
+    const elapsed = session.pausedElapsed;
+    const oldOrigin = session.origin;
+    session.origin = ctx.currentTime - elapsed;
+    session.end += session.origin - oldOrigin;
+    session.pausedElapsed = null;
+    playerRef.current.start(session.notes.filter((note) => note.off > elapsed), session.origin);
+    session.timer = window.setInterval(tickSession, 40);
+    setSessionPaused(false);
+    setJudgement(null);
+    tickSession();
+  };
+  pauseRef.current = pauseForBackground;
 
   const grandReset = () => {
     engineRef.current.setSettings({
@@ -799,7 +991,7 @@ export function App() {
   };
 
   /** Plays a short guided preview from the welcome tour, unlocking audio on the gesture if needed. */
-  const hearNotes = (midis: number[]) => {
+  const hearNotes = (midis: number[], together = false) => {
     const play = () => {
       const engine = engineRef.current;
       const ctx = engine.context;
@@ -812,7 +1004,7 @@ export function App() {
           sourceId: "first-run",
           note: midi,
         };
-        const at = base + index * 0.34;
+        const at = base + (together ? 0 : index * 0.34);
         engine.noteOn(token, 84, at);
         engine.noteOff(token, at + 0.32);
       });
@@ -828,7 +1020,12 @@ export function App() {
     } catch {
       /* storage disabled: the tour stays dismissed for this visit */
     }
-    if (begin) switchStudioMode("learn");
+    if (begin) {
+      // "Start Step 1" must land on Step 1 even when Help was opened from Learn mode,
+      // where switchStudioMode would otherwise return early.
+      setActiveLessonId("step-1-middle-c");
+      switchStudioMode("learn");
+    }
   };
 
   const resetPrefs = () => {
@@ -839,7 +1036,7 @@ export function App() {
     setView("2");
     setLabels("scientific");
     setTheme("dark");
-    setVelMode("position");
+    setVelMode("manual");
     setTouchCurve("medium");
     setManualVel(96);
     engineRef.current.setSettings({ master: 0.8, transpose: 0, a4Hz: 440 });
@@ -848,7 +1045,7 @@ export function App() {
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (welcomeOpen || isTypingTarget(ev.target)) return;
-      if (ev.repeat) return;
+      if (ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey) return;
       if (ev.code === "Escape") {
         panic();
         return;
@@ -862,12 +1059,18 @@ export function App() {
       }
       if (ev.code === "KeyZ") setStartMidi((s) => Math.max(MIDI_MIN, s - 12));
       if (ev.code === "KeyX") setStartMidi((s) => Math.min(MIDI_MAX - 12, s + 12));
-      const midi = keyToMidi(ev.code, 0);
-      if (midi == null) return;
+      const octave = Math.round((startMidi - 48) / 12);
+      const midi = keyToMidi(ev.code, Math.min(2, octave));
+      if (midi == null || midi < MIDI_MIN || midi > MIDI_MAX) return;
+      if (engineRef.current.state !== "ready") {
+        void startAudio();
+        return;
+      }
       const token: AttackToken = { id: `k-${ev.code}`, origin: "keyboard", sourceId: ev.code, note: midi };
       engineRef.current.noteOn(token, manualVel);
       logEvent({ t: performance.now(), kind: "on", tokenId: token.id, note: midi, velocity: manualVel });
       notifyCoach(midi);
+      keyboardMidi.current.set(ev.code, midi);
       keyboardHeld.current.add(midi);
       scheduleHeld();
     };
@@ -877,20 +1080,21 @@ export function App() {
         engineRef.current.pedal("keyboard", false);
         logEvent({ t: performance.now(), kind: "pedal", value: 0 });
       }
-      const midi = keyToMidi(ev.code, 0);
+      const midi = keyboardMidi.current.get(ev.code);
+      keyboardMidi.current.delete(ev.code);
       if (midi == null) return;
       engineRef.current.noteOff({ id: `k-${ev.code}`, origin: "keyboard", sourceId: ev.code, note: midi });
       logEvent({ t: performance.now(), kind: "off", tokenId: `k-${ev.code}`, note: midi });
       keyboardHeld.current.delete(midi);
       scheduleHeld();
     };
-    const onHide = () => panic();
+    const onHide = () => pauseRef.current();
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onUp);
     window.addEventListener("blur", onHide);
     window.addEventListener("orientationchange", onHide);
     const vis = () => {
-      if (document.visibilityState === "hidden") panic();
+      if (document.visibilityState === "hidden") pauseRef.current();
     };
     document.addEventListener("visibilitychange", vis);
     return () => {
@@ -900,10 +1104,10 @@ export function App() {
       window.removeEventListener("orientationchange", onHide);
       document.removeEventListener("visibilitychange", vis);
     };
-  }, [manualVel, welcomeOpen]);
+  }, [manualVel, startMidi, welcomeOpen]);
 
   useEffect(() => {
-    if (!metro) return;
+    if (!metro || status !== "Ready") return;
     const ctx = engineRef.current.context;
     if (!ctx) return;
     const t = transportRef.current;
@@ -916,16 +1120,17 @@ export function App() {
     const id = window.setInterval(() => {
       const now = ctx.currentTime;
       const clicks = schedulerRef.current.replenish(metroCfg(), origin, now, gen);
-      for (const c of clicks) engineRef.current.click(c.accent, c.time, metroLevel);
+      for (const c of clicks) engineRef.current.click(c.accent, c.time, metroLevelRef.current);
       const last = clicks[clicks.length - 1];
       if (last) setBeat(last.beat);
     }, 25);
     return () => {
       window.clearInterval(id);
       schedulerRef.current.bump();
+      engineRef.current.stopClicks("metro");
       t.stop();
     };
-  }, [metro, bpm, meter.n, meter.d, subdiv, metroLevel, countIn]);
+  }, [metro, bpm, meter.n, meter.d, subdiv, status]);
 
   useEffect(() => {
     if (playState !== "playing") return;
@@ -958,7 +1163,15 @@ export function App() {
       playbackHeld.current = new Set(replayRef.current.highlighted);
       scheduleHeld();
       if (replayRef.current.cursor >= events.length) {
+        // A take can end while a note is sounding (the recording stopped mid-note). Release
+        // those playback tokens before stopping so the piano cannot hang.
+        for (const [id, midi] of replayRef.current.drainActive()) {
+          engineRef.current.noteOff({ id: `play-${id}`, origin: "playback", sourceId: "playback", note: midi });
+        }
+        engineRef.current.pedal("playback", false);
         replayRef.current.stop();
+        playbackHeld.current = new Set();
+        scheduleHeld();
         setPlayState("stopped");
         replayFrom.current = -1;
       }
@@ -980,13 +1193,21 @@ export function App() {
       events,
     };
     await saveTake(idbStore, rec);
+    await clearTakeChunks(idbStore, rec.id).catch(() => undefined);
     setTakes(await listTakes(idbStore));
+    setLoadedTake(rec.id);
   };
 
   const setSustainState = (down: boolean) => {
     setSustain(down);
     engineRef.current.pedal("panel", down);
     logEvent({ t: performance.now(), kind: "pedal", value: down ? 127 : 0 });
+  };
+
+  const toggleLatch = () => {
+    // Turning latch off must release a pedal that is still held by the latch.
+    if (latch && sustain) setSustainState(false);
+    setLatch((value) => !value);
   };
 
   const rangeDrag = (clientX: number, el: HTMLElement) => {
@@ -1052,7 +1273,12 @@ export function App() {
       coachRef.current.setHand(next);
       setCoachSnap(coachRef.current.reset());
     },
-    onSpeed: (s: number) => setPracticeSpeed(s),
+    onSpeed: (speed: number) => {
+      if (speed === practiceSpeed) return;
+      practiceRef.current.speed = speed;
+      setPracticeSpeed(speed);
+      if (running) startSession(running);
+    },
     onToggleLoop: () => setCoachSnap(coachRef.current.setLoopAct(!coachSnap.loopAct)),
     onRestart: () => {
       finishSession(true);
@@ -1127,7 +1353,7 @@ export function App() {
         <button type="button" className={settingsOpen ? "on" : ""} aria-expanded={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}>
           {settingsOpen ? "Hide settings" : "Settings"}
         </button>
-        <button className="panic" onClick={panic} title="Stop all sound">
+        <button className="panic" onClick={() => panic()} title="Stop all sound">
           Panic
         </button>
       </header>
@@ -1163,7 +1389,7 @@ export function App() {
               Fav
             </button>
             <button type="button" onClick={grandReset} disabled={stagedPreset !== null}>Grand piano reset</button>
-            <select value={touchCurve} onChange={(e) => setTouchCurve(e.target.value as ResponseCurve)} aria-label="Touch response">
+            <select value={touchCurve} disabled={velMode === "manual"} onChange={(e) => setTouchCurve(e.target.value as ResponseCurve)} aria-label="Touch response">
               <option value="soft">Touch: Soft</option>
               <option value="medium">Touch: Medium</option>
               <option value="hard">Touch: Hard</option>
@@ -1174,7 +1400,7 @@ export function App() {
               <option value="manual">Fixed loudness</option>
             </select>
             <label>
-              Vel
+              Fixed velocity
               <input type="number" min={1} max={127} value={manualVel} onChange={(e) => setManualVel(clampInt(Number(e.target.value), 1, 127, 96))} />
             </label>
             <label>
@@ -1206,7 +1432,7 @@ export function App() {
                 }}
               />
             </label>
-            {toggle(latch, latch ? "Sustain latch: On" : "Sustain latch", () => setLatch((v) => !v))}
+            {toggle(latch, latch ? "Sustain latch: On" : "Sustain latch", toggleLatch)}
           </div>
 
           <div className="settings-group">
@@ -1512,7 +1738,20 @@ export function App() {
             {takes.length ? (
               <>
                 {takes.map((t) => (
-                  <button key={t.id} type="button" onClick={() => { journalRef.current.events = t.events; }}>
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={loadedTake === t.id ? "on" : ""}
+                    disabled={recording || recordPending}
+                    title={recording || recordPending ? "Stop recording before loading another take" : undefined}
+                    onClick={() => {
+                      // Loading a take replaces the journal buffer; doing that mid-recording would
+                      // save the loaded take plus the new notes and lose the take being recorded.
+                      if (recording || recordPending) return;
+                      journalRef.current.events = t.events;
+                      setLoadedTake(t.id);
+                    }}
+                  >
                     {t.name}
                   </button>
                 ))}
@@ -1522,9 +1761,12 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    const id = takes[0]?.id;
+                    const id = loadedTake ?? takes[0]?.id;
                     if (!id || !window.confirm("Delete this take?")) return;
-                    void deleteTake(idbStore, id, true).then(() => listTakes(idbStore).then(setTakes));
+                    void deleteTake(idbStore, id, true).then(() => {
+                      if (loadedTake === id) setLoadedTake(null);
+                      return listTakes(idbStore).then(setTakes);
+                    });
                   }}
                 >
                   Delete take
@@ -1538,6 +1780,7 @@ export function App() {
                 accept="application/json"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
+                  e.target.value = "";
                   if (!file) return;
                   void file
                     .text()
@@ -1555,24 +1798,52 @@ export function App() {
             <button
               type="button"
               onClick={() => {
+                if (engineRef.current.state !== "ready") void startAudio();
                 void requestMidi({
                   noteOn: (note, velocity, channel, portId) => {
-                    if (note < 36 || note > 96) return;
+                    if (note < 36 || note > 96 || engineRef.current.state !== "ready") return;
                     const id = midiFifo.current.attack(portId, channel, note);
                     engineRef.current.noteOn({ id, origin: "midi", sourceId: portId, note }, velocity);
+                    midiHeld.current.set(id, note);
+                    scheduleHeld();
+                    logEvent({ t: performance.now(), kind: "on", tokenId: id, note, velocity });
                     notifyCoach(note);
                   },
                   noteOff: (note, channel, portId) => {
                     const id = midiFifo.current.release(portId, channel, note);
                     if (!id) return;
                     engineRef.current.noteOff({ id, origin: "midi", sourceId: portId, note });
+                    midiHeld.current.delete(id);
+                    scheduleHeld();
+                    logEvent({ t: performance.now(), kind: "off", tokenId: id, note });
                   },
-                  pedal: (value, _ch, portId) => engineRef.current.pedal(`midi:${portId}`, value >= 64),
-                  disconnected: (portId) => {
-                    for (const id of midiFifo.current.clear()) {
-                      engineRef.current.noteOff({ id, origin: "midi", sourceId: portId, note: 0 });
+                  pedal: (value, channel, portId) => {
+                    engineRef.current.pedal(`midi:${portId}:${channel}`, value >= 64);
+                    logEvent({ t: performance.now(), kind: "pedal", value });
+                  },
+                  allNotesOff: (portId) => {
+                    // All Sound Off / All Notes Off must not leave a stuck hardware note when the
+                    // device changes patch or the pedal is still down.
+                    for (const id of midiFifo.current.clearPort(portId)) {
+                      const note = midiHeld.current.get(id);
+                      if (note == null) continue;
+                      engineRef.current.cancelNote({ id, origin: "midi", sourceId: portId, note });
+                      logEvent({ t: performance.now(), kind: "off", tokenId: id, note });
+                      midiHeld.current.delete(id);
                     }
-                    engineRef.current.panic();
+                    for (let ch = 0; ch < 16; ch++) engineRef.current.pedal(`midi:${portId}:${ch}`, false);
+                    scheduleHeld();
+                  },
+                  disconnected: (portId) => {
+                    for (const id of midiFifo.current.clearPort(portId)) {
+                      const note = midiHeld.current.get(id);
+                      if (note == null) continue;
+                      engineRef.current.noteOff({ id, origin: "midi", sourceId: portId, note });
+                      logEvent({ t: performance.now(), kind: "off", tokenId: id, note });
+                      midiHeld.current.delete(id);
+                    }
+                    for (let ch = 0; ch < 16; ch++) engineRef.current.pedal(`midi:${portId}:${ch}`, false);
+                    scheduleHeld();
                     setMidiState("MIDI disconnected");
                   },
                 }).then((r) => setMidiState(r === "ok" ? "MIDI on" : `MIDI ${r}`));
@@ -1586,18 +1857,42 @@ export function App() {
               {storageText} · {offlineCopy}
               {packBytes ? ` · ${(packBytes / 1e6).toFixed(0)} MB pack` : ""}
             </span>
+            <a href={`${import.meta.env.BASE_URL}packs/practice-grand/NOTICE.txt`} target="_blank" rel="noreferrer">Sample credits</a>
             <button type="button" onClick={resetPrefs}>Reset prefs</button>
             <button
               type="button"
               onClick={() => {
-                const st = updateGate.current.request(engineRef.current.liveVoiceCount(), recording, false);
-                setUpdateText(st);
-                if (st === "waiting") {
-                  void navigator.serviceWorker?.getRegistration().then((reg) => {
-                    reg?.waiting?.postMessage("SKIP_WAITING");
-                    setUpdateText(updateGate.current.apply(true));
-                  });
-                }
+                void (async () => {
+                  if (!("serviceWorker" in navigator)) {
+                    setUpdateText("unavailable");
+                    return;
+                  }
+                  const reg = await navigator.serviceWorker.getRegistration().catch(() => undefined);
+                  if (!reg?.waiting) {
+                    updateGate.current.apply(false);
+                    setUpdateText("idle");
+                    return;
+                  }
+                  const st = updateGate.current.request(engineRef.current.liveVoiceCount(), recording, false);
+                  setUpdateText(st);
+                  if (st !== "waiting") return;
+                  // Wait for controllerchange before claiming success; the listener reloads only
+                  // after this explicit request.
+                  updateRequested.current = true;
+                  setUpdateText("applying");
+                  reg.waiting.postMessage("SKIP_WAITING");
+                  // A worker that never activates would leave the button stuck on "applying" and
+                  // make an unrelated controllerchange reload the page later.
+                  if (updateTimer.current != null) window.clearTimeout(updateTimer.current);
+                  updateTimer.current = window.setTimeout(() => {
+                    updateTimer.current = null;
+                    if (!updateRequested.current) return;
+                    updateRequested.current = false;
+                    updateGate.current.apply(false);
+                    setUpdateText("idle");
+                    setError("The update did not start. Reopen the app to try again.");
+                  }, 8000);
+                })();
               }}
             >
               Update {updateText}
@@ -1632,37 +1927,72 @@ export function App() {
           >
             {latch ? (sustain ? "Sustain latched" : "Sustain latch") : "Sustain"}
           </button>
-          <button type="button" className={metro ? "on" : ""} onClick={() => setMetro((m) => !m)}>
+          <button type="button" className={metro ? "on" : ""} aria-pressed={metro} disabled={audioMissing} onClick={() => {
+            if (!metro && status !== "Ready") void startAudio();
+            setMetro((m) => !m);
+          }}>
             Metro {metro ? `${beat + 1} · ${bpm}` : ""}
           </button>
           <button
             type="button"
-            className={recording ? "on" : ""}
+            disabled={playState !== "stopped"}
+            className={recording || recordPending ? "on" : ""}
             onClick={() => {
+              if (recordPending) {
+                if (recordTimer.current != null) window.clearTimeout(recordTimer.current);
+                recordTimer.current = null;
+                setRecordPending(false);
+                return;
+              }
               if (!recording) {
+                if (engineRef.current.state !== "ready") { void startAudio(); return; }
                 const begin = () => {
+                  recordTimer.current = null;
+                  setRecordPending(false);
                   journalRef.current.start(`take-${Date.now()}`, performance.now());
+                  setLoadedTake(null);
                   setRecording(true);
                 };
                 if (countIn > 0 && metro) {
                   const ctx = engineRef.current.context;
                   const wait = ctx ? Math.max(0, countInEnd(metroCfg(), ctx.currentTime) - ctx.currentTime) : 0;
-                  window.setTimeout(begin, wait * 1000);
+                  setRecordPending(true);
+                  recordTimer.current = window.setTimeout(begin, wait * 1000);
                 } else begin();
               } else {
+                // Close notes the player was still holding at Stop, so replay/export never
+                // ends with a stuck tone, and lift a pedal that is still down.
+                const open = new Map<string, number>();
+                let pedalDown = false;
+                for (const ev of journalRef.current.events) {
+                  if (ev.kind === "on" && ev.tokenId && ev.note != null) open.set(ev.tokenId, ev.note);
+                  else if (ev.kind === "off" && ev.tokenId) open.delete(ev.tokenId);
+                  else if (ev.kind === "pedal") pedalDown = (ev.value ?? 0) >= 64;
+                }
+                const stopAt = performance.now();
+                for (const [tokenId, note] of open) {
+                  const chunk = journalRef.current.append({ t: stopAt, kind: "off", tokenId, note });
+                  if (chunk) queuePersist(chunk);
+                }
+                if (pedalDown) {
+                  const chunk = journalRef.current.append({ t: stopAt, kind: "pedal", value: 0 });
+                  if (chunk) queuePersist(chunk);
+                }
                 const leftover = journalRef.current.flush();
                 if (leftover) queuePersist(leftover);
                 const ev = journalRef.current.stop();
                 setRecording(false);
-                void persistTake(ev);
+                void persistTake(ev).catch((e) => setError(e instanceof Error ? e.message : "Could not save the take."));
               }
             }}
           >
-            {recording ? "Stop rec" : "Record"}
+            {recordPending ? "Cancel count-in" : recording ? "Stop rec" : "Record"}
           </button>
           <button
             type="button"
+            disabled={recording || recordPending}
             onClick={() => {
+              if (engineRef.current.state !== "ready") { void startAudio(); return; }
               if (playState === "playing") {
                 replayRef.current.pause();
                 const ctx = engineRef.current.context;
@@ -1748,6 +2078,24 @@ export function App() {
       {!perfMode && studioMode === "songlab" ? (
         <Suspense fallback={<div className="studio-panel" />}>
           <SongLabPanel
+            review={review}
+            setReview={setReview}
+            originalFile={originalFile}
+            originalAudio={originalAudio}
+            onOriginalPlay={() => finishSession(true)}
+            onPreview={notes => {
+              originalAudio.current?.pause();
+              finishSession(true);
+              hearNotes(notes, true);
+            }}
+            onRevise={(next, index) => {
+              if (!songPrograms) return;
+              originalAudio.current?.pause();
+              setSongPrograms({ ...songPrograms, [arrangement]: next });
+              const target = Math.min(index, next.steps.length - 1);
+              bindProgram(next, coachSnap.activeActIndex === null ? null : next.steps[target]!.actIndex);
+              jumpStep(target);
+            }}
             result={songResult}
             program={songProgram}
             arrangement={arrangement}
@@ -1774,10 +2122,10 @@ export function App() {
       ) : null}
 
       {status === "Locked" || status === "Preparing" ? (
-        <div className="banner">
+        <div className="banner start-banner">
           <span className="banner-copy">
             Press <strong>Start</strong> to hear the sampled piano.
-            {status === "Preparing" ? ` Loading the grand piano (${Math.round(progressPct * 100)}%)...` : " Your first tap on a key also turns the sound on."}
+            {status === "Preparing" ? ` Loading the grand piano (${Math.round(progressPct * 100)}%)...` : " Wait for Ready before playing. A key tap can also start loading."}
           </span>
           {status === "Locked" && !audioMissing ? (
             <button type="button" className="primary" onClick={() => void startAudio()}>Turn on sound</button>
@@ -1796,7 +2144,19 @@ export function App() {
           ) : null}
         </div>
       ) : null}
+      {sessionPaused ? (
+        <div className="banner" role="status">
+          <span className="banner-copy">Practice paused when the window lost focus. Your run is still here.</span>
+          <button type="button" className="primary" onClick={resumeSession}>Resume practice</button>
+        </div>
+      ) : null}
       {error ? <div className="banner">{error}</div> : null}
+      {recoveredTakes ? (
+        <div className="banner" role="status">
+          Recovered {recoveredTakes} interrupted {recoveredTakes === 1 ? "take" : "takes"} from local chunks. Open Settings to play or back it up.
+          <button type="button" onClick={() => setRecoveredTakes(0)}>Dismiss</button>
+        </div>
+      ) : null}
       {msgs.length ? (
         <div className="banner">
           {msgs.map((m) => (
@@ -1896,8 +2256,7 @@ export function App() {
           handlerTimes.current.push(dt);
           if (handlerTimes.current.length > 128) handlerTimes.current.shift();
           scheduleHeld();
-          // iOS only unlocks audio inside a touch, so the first key tap also turns the piano on.
-          if (status === "Locked" && !audioMissing) void startAudio();
+          if (engineRef.current.state !== "ready" && !audioMissing) void startAudio();
         }}
         onPointerMove={(e) => {
           if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;

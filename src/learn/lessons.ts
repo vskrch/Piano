@@ -19,6 +19,8 @@ export interface PracticeStep {
   startMs: number;
   durationMs: number;
   velocity: number;
+  reviewReason?: string;
+  strikes?: { midi: number; startMs: number; durationMs: number; velocity: number }[];
   tip?: string;
 }
 

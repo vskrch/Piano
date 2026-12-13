@@ -42,13 +42,15 @@ const STEPS = [
 export default function FirstRun({ onClose, onBegin, onHear, audioAvailable }: FirstRunProps) {
   const [step, setStep] = useState(0);
   const cardRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const last = step === STEPS.length - 1;
   const current = STEPS[step]!;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== "Tab" || !cardRef.current) return;
@@ -67,7 +69,7 @@ export default function FirstRun({ onClose, onBegin, onHear, audioAvailable }: F
     window.addEventListener("keydown", onKey);
     cardRef.current?.focus();
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   return (
     <div className="first-run" role="dialog" aria-modal="true" aria-labelledby="first-run-title">

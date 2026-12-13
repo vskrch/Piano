@@ -4,9 +4,9 @@ The default sound is **Development sound • Salamander Grand**, sampled from a 
 
 ## Play
 
-1. Open the app. The first visit starts with a short tour: find Middle C, number your fingers, and learn the three practice steps. Press **Start**, or tap **Turn on sound**. Sound unlocks only from that gesture. **Help** in the header reopens the tour.
+1. Open the app. The first visit starts with a short tour: find Middle C, number your fingers, and learn the three practice steps. Press **Start**, or tap **Turn on sound**. Opening Learn Steps or tapping a key also starts loading. **Help** in the header reopens the tour.
 2. Wait for **Ready**. Do not play during **Preparing**.
-3. Touch or click keys. Use two or more fingers. Drag across keys for a glissando.
+3. Touch or click keys. Use two or more fingers. Drag across keys for a glissando. Touch starts at a fixed velocity of 96. For expressive playing, choose **Loudness from where you tap** in Settings. Tap closer to the bottom of each key for a louder note.
 4. **Panic** stops every sounding note. Escape also panics.
 5. **Grand piano reset** in Settings returns to the development grand, transpose 0 and A4 440. Master level and saved takes stay.
 
@@ -17,15 +17,17 @@ The default sound is **Development sound • Salamander Grand**, sampled from a 
 3. In Wait for me, press the highlighted note. A missed note gives a direction cue. For a chord, add the highlighted notes until the step advances.
 4. Choose **Right**, **Left**, or **Both**. With one hand selected, the app plays the other hand and moves on.
 5. **Play in time** counts four clicks, then scores each note. Stars stay on this device.
-6. Choose an act to practice a short section. Finish the lesson and select **Next lesson** to continue.
+6. Choose an act to practice a short section. **Loop** repeats the selection. Changing speed during playback restarts the passage. Finish the lesson and select **Next lesson** to continue.
 7. Settings → **Key labels** → **Sa Re Ga** puts Sa on the key note of the current lesson.
 
 ## Song Lab
 
-1. Upload an audio or video file up to 100 MB, or choose **Try Sample Song**. Both paths use the on-device AI model; the sample is a clean 12-step melody. Start with solo piano or a clear melody. The map covers up to the first 150 seconds.
+1. Upload an audio or video file up to 100 MB, or choose **Try Sample Song**. Both paths use the on-device AI model; the sample is a clean 12-step melody. Start with solo piano or a clear melody. The map covers the full recording up to 10 minutes. Full keeps the original detected octaves in playback and export. The coach shifts out-of-range keys by octaves to fit the keyboard. Use **Original** to listen to your local file. **Play Keys** pauses it and plays the piano arrangement. Full retains individual detected strikes for playback and MIDI export. On long maps the step strip follows the current act. Mixed recordings can still confuse accompaniment with melody.
 2. Read the key, tempo, chords and detected notes. Pick **Easy · Melody**, **Medium · Melody + Bass**, or **Full · All notes**, then follow the coach plan: slow to 50%, loop one act, use Wait mode for one hand, then Play in time for stars.
-3. A YouTube link is a watch-along reference. The app does not download or isolate YouTube audio. Upload a local audio copy you have permission to use.
-4. **Watch here** embeds the reference. **Export practice MIDI** saves the current practice map.
+3. For uploaded recordings, open **Review notes** or **Next flagged step**. Flags can mean weak pitch evidence, disagreement between detectors or a wide reach. Unflagged notes can also be wrong. Compare **Hear original here** with **Hear piano**. Wait mode pauses so you can try the keys freely.
+4. Choose a pitch or **Remove** for each note, then confirm. Removing every note deletes the step. **Undo last edit** restores the last change while the panel stays open. Corrections apply only to this arrangement. Use **Export practice MIDI** before reloading or replacing the song. Close review to resume Wait mode.
+5. A YouTube link is a watch-along reference. The app does not download or isolate YouTube audio. Upload a local audio copy you have permission to use.
+6. **Watch here** embeds the reference. **Export practice MIDI** saves the current practice map.
 
 ## iPad on your Wi-Fi
 

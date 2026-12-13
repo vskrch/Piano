@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { io, loadGraphModel, setBackend } from "@tensorflow/tfjs";
 import { setThreadsCount, setWasmPaths } from "@tensorflow/tfjs-backend-wasm";
 import {
@@ -33,9 +33,57 @@ import {
   transcribeAudioPcm,
 } from "../../src/learn/transcribe";
 import { extractYouTubeId } from "../../src/learn/youtube";
+import { probeMediaDuration } from "../../src/learn/songAnalysis";
 import { MODEL_PATH, transcribeWithModel } from "../../src/learn/modelTranscription";
 
 describe("Loop 1 · Audio realism & engine performance", () => {
+  it("skips the media probe outside a browser instead of touching missing DOM APIs", async () => {
+    expect(await probeMediaDuration(new File([new Uint8Array([1, 2, 3])], "tiny.wav", { type: "audio/wav" }))).toBeNull();
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads container duration and releases the object URL without decoding", async () => {
+    const revoke = vi.fn();
+    vi.stubGlobal("document", {});
+    vi.stubGlobal("window", { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout });
+    vi.stubGlobal("URL", { createObjectURL: () => "blob:probe", revokeObjectURL: revoke });
+    class FakeAudio {
+      preload = "";
+      duration = 123.5;
+      onloadedmetadata: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) {
+        queueMicrotask(() => this.onloadedmetadata?.());
+      }
+      removeAttribute() {}
+      load() {}
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    const file = new File([new Uint8Array([1])], "song.mp3", { type: "audio/mpeg" });
+    expect(await probeMediaDuration(file)).toBe(123.5);
+    expect(revoke).toHaveBeenCalledWith("blob:probe");
+  });
+
+  it("returns null when metadata fails or times out", async () => {
+    vi.stubGlobal("document", {});
+    vi.stubGlobal("window", { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout });
+    vi.stubGlobal("URL", { createObjectURL: () => "blob:probe", revokeObjectURL: () => undefined });
+    class BrokenAudio {
+      preload = "";
+      duration = 0;
+      onloadedmetadata: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) {
+        queueMicrotask(() => this.onerror?.());
+      }
+      removeAttribute() {}
+      load() {}
+    }
+    vi.stubGlobal("Audio", BrokenAudio);
+    expect(await probeMediaDuration(new File([new Uint8Array([1])], "broken.mp3"))).toBeNull();
+  });
+
   it("velocityBrightnessHz increases monotonically with velocity and respects register", () => {
     const pp = velocityBrightnessHz(16, 60);
     const mf = velocityBrightnessHz(72, 60);
@@ -267,6 +315,13 @@ describe("Loop 3 · MP3/Audio DSP transcription, Act Map, Chords & YouTube parse
     const f = assignFingering([48, 60, 64, 67]);
     expect(f.cues.some((c) => c.hand === "LH" && c.midi === 48)).toBe(true);
     expect(f.cues.some((c) => c.hand === "RH" && c.midi === 67)).toBe(true);
+
+    const lowChord = assignFingering([48, 52, 55]);
+    expect(lowChord.cues.every((c) => c.hand === "LH")).toBe(true);
+
+    const nonFinite = assignFingering([Number.POSITIVE_INFINITY]);
+    expect(nonFinite.cues).toHaveLength(1);
+    expect(nonFinite.cues[0]!.midi).toBe(60);
   });
 
   it("recovers sampled grand events including a repeated note with the shipped model", async () => {

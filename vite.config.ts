@@ -6,11 +6,26 @@ import { readFileSync } from "node:fs";
 /** GitHub project Pages live under /<repo>/. Set PAGES_BASE for that build; local builds stay at /. */
 const rawBase = process.env.PAGES_BASE?.trim();
 const base = !rawBase || rawBase === "/" ? "/" : `/${rawBase.replace(/^\/+|\/+$/g, "")}/`;
+const siteUrl = (() => {
+  const configured = process.env.SITE_URL?.trim();
+  if (configured) return configured.endsWith("/") ? configured : `${configured}/`;
+  return base === "/Piano/" ? "https://vskrch.github.io/Piano/" : "";
+})();
 
 export default defineConfig({
   base,
   plugins: [
     react(),
+    {
+      name: "piano61-site-url",
+      transformIndexHtml(html) {
+        if (siteUrl) return html.replaceAll("%SITE_URL%", siteUrl);
+        // A local or custom root deployment has no public origin to advertise.
+        return html
+          .replace(/\n\s*<meta property="og:(?:url|image)"[^>]*>/g, "")
+          .replace(/\n\s*<link rel="canonical"[^>]*>/g, "");
+      },
+    },
     {
       name: "piano61-offline-shell",
       apply: "build",
@@ -18,7 +33,15 @@ export default defineConfig({
       generateBundle(_options, bundle) {
         const assets = Object.keys(bundle).filter((name) => /\.(js|css)$/.test(name)).sort();
         const files = assets.filter((name) => !name.includes("modelTranscription"));
-        const revision = createHash("sha256").update(assets.join("\n")).digest("hex").slice(0, 12);
+        // Include the shell inputs, not just hashed JS/CSS: a manifest, icon, or HTML-only change must
+        // rotate the cache name or installed clients keep the old shell indefinitely.
+        const hash = createHash("sha256").update(assets.join("\n"));
+        const html = bundle["index.html"];
+        if (html?.type === "asset") hash.update(String(html.source));
+        for (const file of ["public/manifest.webmanifest", "public/icon-192.png", "public/icon-512.png", "public/icon-512-maskable.png", "public/sw.js"]) {
+          hash.update(readFileSync(file));
+        }
+        const revision = hash.digest("hex").slice(0, 12);
         const template = readFileSync("public/sw.js", "utf8");
         // Relative names let the worker resolve the shell against its registration scope, which is
         // / on localhost and /<repo>/ on GitHub project Pages.

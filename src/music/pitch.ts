@@ -96,3 +96,12 @@ export function clampView(start: number, spanWhite: number): number {
 export function inKeyRange(note: number): boolean {
   return Number.isInteger(note) && note >= MIDI_MIN && note <= MIDI_MAX;
 }
+
+export function clampTo61(midi: number): number {
+  if (!Number.isFinite(midi)) return 60;
+  let m = Math.round(midi);
+  // Move by whole octaves in constant time; a malformed/Infinity pitch must never spin the UI.
+  if (m < MIDI_MIN) m += Math.ceil((MIDI_MIN - m) / 12) * 12;
+  else if (m > MIDI_MAX) m -= Math.ceil((m - MIDI_MAX) / 12) * 12;
+  return m;
+}

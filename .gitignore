@@ -8,6 +8,7 @@ test-results/
 *.log
 .DS_Store
 private/
+sample/
 .env
 .env.*
 !.env.example
