@@ -121,6 +121,36 @@ describe("sung melody", () => {
     const { notes } = melodyFromPitch(track([[60, 30, 0.2], [62, 30, 0.9, -40], [64, 30, 0.9, -30 + 1e-3], [65, 30, 0.6, -15]]));
     expect(notes.map((n) => [n.midi, n.velocity, n.confidence])).toEqual([[64, 45, 0.9], [65, 78, 0.6]]);
   });
+
+  it("starts a phrase's first note at its quiet attack ramp", () => {
+    const { notes } = melodyFromPitch(track([
+      [Number.NaN, 10, 0.0, -50],
+      [61.6, 1, 0.9, -35], [61.4, 1, 0.9, -34], [61.1, 1, 0.9, -33], [60.6, 1, 0.9, -32], [60.2, 1, 0.9, -31],
+      [60, 30, 0.9, -6],
+    ]));
+    expect(notes.map((n) => n.midi)).toEqual([60]);
+    expect(notes[0]!.startMs).toBe(100);
+  });
+
+  it("keeps a stationary attack at its level crossing", () => {
+    const { notes } = melodyFromPitch(track([
+      [Number.NaN, 10, 0.0, -50],
+      [60.0, 2, 0.9, -35], [60.0, 2, 0.9, -33], [60.0, 2, 0.9, -31],
+      [60, 30, 0.9, -6],
+    ]));
+    expect(notes.map((n) => n.midi)).toEqual([60]);
+    expect(notes[0]!.startMs).toBe(160);
+  });
+
+  it("does not reach a note's start back past a rest", () => {
+    const { notes } = melodyFromPitch(track([
+      [60, 30], [Number.NaN, 10], [61.6, 2], [60.2, 2], [60, 30],
+    ]));
+    expect(notes.map((n) => n.midi)).toEqual([60, 60]);
+    expect(notes[1]!.startMs).toBe(400);
+  });
+
+
 });
 
 const played = (midi: number, startMs: number, durationMs: number, confidence = 0.9): DetectedTone => ({

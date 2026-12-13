@@ -12,6 +12,18 @@ const NOTE_SIGMA = 0.4;
 const KEY_CHANGE = 10;
 /** A sung note shorter than this is a slide or grace into its neighbour, not a key to press. */
 const MIN_NOTE_MS = 90;
+/** How many frames (10 ms each) a note's start may move back through its attack glide. */
+const ATTACK_BACKDATE_FRAMES = 15;
+/** The attack ramp of a sung note is quieter than the level gate while the network already hears its pitch.
+ * A run's first note reaches back through frames this confident, this close to its key, whose level rises
+ * into the note; stationary or decaying bleed does not qualify. */
+const ATTACK_CONFIDENCE = 0.6;
+const ATTACK_SEMITONES = 2;
+/** Minimum level rise per frame (dB) on the walked attack ramp; decaying bleed fails it. */
+const ATTACK_MIN_RISE_DB = 0.05;
+/** A glide into the note moves its pitch this many semitones nearer the key across the ramp; a stationary
+ * attack already sits on the key, and the level crossing is its onset. */
+const ATTACK_APPROACH = 0.3;
 
 export interface Melody {
   notes: DetectedTone[];
@@ -187,6 +199,7 @@ export function melodyFromPitch(track: PitchTrack): Melody {
       i = stop;
     }
     let last: Span | undefined;
+    const runFirst = spans.length;
     for (let i = 0; i < keys.length;) {
       let j = i;
       while (j < keys.length && keys[j] === keys[i]) j++;
@@ -203,6 +216,23 @@ export function melodyFromPitch(track: PitchTrack): Melody {
     if (!last && end - t >= minFrames) {
       const sorted = pitch.slice(t, end).sort();
       spans.push({ midi: Math.round(sorted[Math.floor(sorted.length / 2)]!), start: t, end });
+    }
+    // The run's first note reaches back through its quiet attack ramp, where the network already hears the
+    // sung pitch below the level gate and the level rises into the note. Silence, unrelated pitch, falling
+    // (bleed) levels or a ramp that never moves toward the key stop the walk.
+    const attack = spans[runFirst];
+    if (attack) {
+      const runStart = attack.start;
+      const keyDist = (t: number) => Math.abs(midi[t]! - shift - attack.midi);
+      let back = runStart;
+      while (back > 0 && runStart - back < ATTACK_BACKDATE_FRAMES) {
+        const p = midi[back - 1]! - shift;
+        if (confidence[back - 1]! <= ATTACK_CONFIDENCE || !Number.isFinite(p) || Math.abs(p - attack.midi) > ATTACK_SEMITONES) break;
+        if (levelDb[back - 1]! >= levelDb[back]! - ATTACK_MIN_RISE_DB) break;
+        back--;
+      }
+      if (back < runStart && keyDist(back) - keyDist(runStart) < ATTACK_APPROACH) back = runStart;
+      attack.start = back;
     }
     t = end;
   }

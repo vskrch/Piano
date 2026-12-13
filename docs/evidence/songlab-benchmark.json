@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-13T21:05:38.870Z",
+  "generated": "2026-12-13T23:32:24.936Z",
   "score": 1,
   "checks": [
     {
@@ -19,7 +19,7 @@
     {
       "id": "S11",
       "label": "Easy vocal F1 (octave-free)",
-      "value": 0.8241925644760244,
+      "value": 0.8288221941056539,
       "limit": ">= 0.70",
       "pass": true
     },
@@ -75,7 +75,7 @@
     {
       "id": "S8",
       "label": "analysis seconds per audio second (Node, 1 thread)",
-      "value": 0.32827232406527385,
+      "value": 0.31141147306868433,
       "limit": "<= 0.5",
       "pass": true
     }
@@ -202,8 +202,8 @@
       "playable": true,
       "vocalF1": 0.9310344827586207,
       "vocalOctaveFreeF1": 0.9310344827586207,
-      "vocalPracticeF1": 0.6666666666666666,
-      "vocalPracticeExactF1": 0.6666666666666666,
+      "vocalPracticeF1": 0.7037037037037038,
+      "vocalPracticeExactF1": 0.7037037037037038,
       "vocalMelodySource": "voice"
     },
     {

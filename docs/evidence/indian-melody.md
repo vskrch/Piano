@@ -4,7 +4,7 @@ The target is **over 95% note F1 in each repertoire**. Count a match once, with 
 
 ## Controlled recordings
 
-Run `npm run check:songs`. The [original benchmark](songlab-benchmark.json) includes eight synthetic vocal mixes with sampled piano accompaniment. Use each row's `vocalPracticeExactF1` for exact pitch. S11 allows octave errors. The new ornamented benchmark checks five short synthetic phrases with slides, drones, chords, uneven intervals and repeated notes. The eight mixes averaged **82.4% exact-key onset F1**, up from 79.8% before gap recovery. The five short phrases scored **100%** each. Each of those five tests now requires a vocal detection and F1 over 95%. They do not establish performance on commercial mixes.
+Run `npm run check:songs`. The [original benchmark](songlab-benchmark.json) includes eight synthetic vocal mixes with sampled piano accompaniment. Use each row's `vocalPracticeExactF1` for exact pitch. S11 allows octave errors. The new ornamented benchmark checks five short synthetic phrases with slides, drones, chords, uneven intervals and repeated notes. The eight mixes averaged **82.9% exact-key onset F1**, up from 79.8% before gap recovery and attack-ramp onsets. The five short phrases scored **100%** each. Each of those five tests now requires a vocal detection and F1 over 95%. They do not establish performance on commercial mixes.
 
 ## Carnatic pitch diagnostic
 
