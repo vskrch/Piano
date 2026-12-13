@@ -213,7 +213,7 @@ test("cancelling a file keeps the current practice map", async ({ page }) => {
     mimeType: "audio/wav",
     buffer: makeTestMelodyWavBuffer(22),
   });
-  await page.getByText(/AI note detection/).waitFor();
+  await page.getByRole("progressbar", { name: "Song analysis" }).waitFor();
   await page.getByRole("button", { name: "Cancel analysis" }).click();
   await expect(page.getByRole("button", { name: "Upload MP3 / Audio" })).toBeEnabled();
   await expect(page.getByText("Sample Concert Melody", { exact: true })).toBeVisible();

@@ -98,6 +98,7 @@
 .lab-info, .lab-error { font-size: 12px; padding: 3px 8px; border-radius: 9px; overflow-wrap: anywhere; }
 .lab-info { background: color-mix(in srgb, var(--target) 16%, var(--card)); border: 1px solid var(--target); }
 .lab-info a, .link-button { color: inherit; text-decoration: underline; }
+.lab-info .banner-progress { margin-top: 4px; }
 .link-button { background: none; border: 0; padding: 0 4px; font-weight: 600; }
 .lab-error { background: color-mix(in srgb, var(--panic) 18%, var(--card)); border: 1px solid var(--panic); }
 .yt-embed { display: block; width: min(100%, 560px); aspect-ratio: 16 / 9; height: auto; margin-top: 8px; border: 0; border-radius: 10px; }

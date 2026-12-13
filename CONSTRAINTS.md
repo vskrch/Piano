@@ -42,7 +42,7 @@ Rollout policy (Q2): Floor, Types, Secrets, and Architecture **block immediately
 | Playwright E2E suite | 18/18 | must not fall |
 | Audio QA (`npm run check:audio`) | 20/20 | must not fall |
 | Song Lab synthetic benchmark (`npm run check:songs`) | 8/8 checks + built-in demo map | must not fall |
-| Latest verified (2026-12-13) | 164/164 unit, 28/28 scorecard, 21/21 browser, 20/20 audio, 4/4 song bench, 91.93% coverage (92.9% changed), 85.7 kB JS, 2.38 kB CSS, LCP 108 ms, CLS 0, 0 axe findings, 1/1 Pages PWA | recompute with the checking commands before changing |
+| Latest verified (2026-12-13) | 192/192 unit, 28/28 scorecard, 21/21 browser, 17/17 composite, 20/20 audio, 4/4 song bench (11/11 checks), 92.71% coverage (93.8% changed), 85.83 kB JS, 2.38 kB CSS, LCP 108 ms, CLS 0, 0 axe findings, 1/1 Pages PWA | recompute with the checking commands before changing |
 
 ## Exceptions
 

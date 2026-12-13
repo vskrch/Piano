@@ -18,3 +18,4 @@ docs/evidence/private/
 *.sfz
 public/packs/dev-*/
 !public/packs/.gitkeep
+__pycache__/

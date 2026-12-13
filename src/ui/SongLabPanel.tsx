@@ -12,6 +12,12 @@ import "./panels.css";
 
 type ControlsProps = Parameters<typeof PracticeControls>[0];
 
+const MELODY_SOURCE: Record<NonNullable<TranscriptionResult["summary"]["melodySource"]>, string> = {
+  voice: "Melody from the vocals",
+  mix: "Melody from the lead line",
+  notes: "Melody from the top notes",
+};
+
 interface SongLabPanelProps {
   review: boolean;
   setReview: (open: boolean) => void;
@@ -25,6 +31,8 @@ interface SongLabPanelProps {
   arrangement: Arrangement;
   analyzing: boolean;
   analyzeMessage: string | null;
+  /** Percent done while the models run; null while loading or idle. */
+  analyzeProgress: number | null;
   analyzeError: string | null;
   coach: CoachSnapshot | null;
   currentStep: PracticeStep | null;
@@ -52,6 +60,7 @@ export const SongLabPanel = memo(function SongLabPanel({
   arrangement,
   analyzing,
   analyzeMessage,
+  analyzeProgress,
   analyzeError,
   coach,
   currentStep,
@@ -187,7 +196,16 @@ export const SongLabPanel = memo(function SongLabPanel({
           ) : null}
         </div>
       ) : null}
-      {analyzeMessage ? <div className="lab-info" aria-live="polite">{analyzeMessage}</div> : null}
+      {analyzeMessage ? (
+        <div className="lab-info" aria-live="polite">
+          {analyzeMessage}{analyzing && analyzeProgress != null ? ` · ${analyzeProgress}%` : ""}
+          {analyzing && analyzeProgress != null ? (
+            <div className="banner-progress" role="progressbar" aria-label="Song analysis" aria-valuemin={0} aria-valuemax={100} aria-valuenow={analyzeProgress}>
+              <div className="banner-progress-fill" style={{ width: `${analyzeProgress}%` }} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {analyzing ? <button type="button" onClick={onCancelAnalysis}>Cancel analysis</button> : null}
       {analyzeError ? <div className="lab-error" role="alert">{analyzeError}</div> : null}
 
@@ -207,6 +225,12 @@ export const SongLabPanel = memo(function SongLabPanel({
               ) : null}
               <span className="pill accent">Key: {program.keySignature}</span>
               <span className="pill">Est. {result.summary.bpm} BPM</span>
+              {result.summary.melodySource ? <span className="pill">{MELODY_SOURCE[result.summary.melodySource]}</span> : null}
+              {Math.abs(result.summary.tuningCents ?? 0) >= 10 ? (
+                <span className="pill" title="Notes are rounded to the nearest piano key after this offset">
+                  Recording {Math.abs(result.summary.tuningCents!)}¢ {result.summary.tuningCents! > 0 ? "sharp" : "flat"}
+                </span>
+              ) : null}
               <span className="pill">{result.summary.noteCount} tones</span>
               <span className="pill">{program.acts.length} Acts</span>
               {result.summary.dominantChords.length > 0 ? (
@@ -359,7 +383,7 @@ export const SongLabPanel = memo(function SongLabPanel({
           <strong>Turn any song into your next lesson</strong>
           <ol>
             <li><b>1 · Add a song</b><span>Upload an MP3, M4A or WAV you have permission to use. A YouTube link stays beside the practice map as a watch-along reference.</span></li>
-            <li><b>2 · Read the map</b><span>On-device AI finds the melody, key, tempo, chords and phrases, then builds Easy, Medium and Full versions.</span></li>
+            <li><b>2 · Read the map</b><span>On-device AI separates the vocals, follows the sung melody, finds the key, tempo, chords and phrases, then builds Easy, Medium and Full versions.</span></li>
             <li><b>3 · Practise</b><span>Pick one act, slow to 50%, use Wait mode for one hand, then Play in time for stars.</span></li>
           </ol>
         </div>

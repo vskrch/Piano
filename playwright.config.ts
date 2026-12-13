@@ -5,6 +5,8 @@ const port = 4177;
 export default defineConfig({
   testDir: "tests/browser",
   timeout: 180_000,
+  // With 4 workers two stall about 10 minutes at shutdown; one worker runs the suite in about 75 s and exits cleanly.
+  workers: 1,
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     headless: true,

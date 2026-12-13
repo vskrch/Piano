@@ -1,6 +1,5 @@
 import { clampTo61, MIDI_MAX, MIDI_MIN, noteName } from "../music/pitch";
 import type { FingerCue, PracticeAct, PracticeProgram, PracticeStep } from "./lessons";
-import { mixedRecordingLead } from "./leadTrack";
 import { assignFingering, recognizeChord, type DetectedTone } from "./transcribe";
 
 /** Practice versions of a song: tune only, tune with left-hand bass on chord changes, or every detected note. */
@@ -13,6 +12,10 @@ export const ARRANGEMENT_LABELS: Record<Arrangement, string> = {
 };
 
 const CLUSTER_MS = 60;
+/** Short or less confident sung notes disagree with a reference melody far more often, so they are worth checking by ear. */
+const VOICE_REVIEW_CONFIDENCE = 0.65;
+const VOICE_SHORT_NOTE_MS = 150;
+const VOICE_SHORT_NOTE_CONFIDENCE = 0.8;
 
 function clusters(tones: readonly DetectedTone[]): DetectedTone[][] {
   const sorted = [...tones].sort((a, b) => a.startMs - b.startMs || a.midi - b.midi);
@@ -291,11 +294,12 @@ export function arrangeSong(
   if (level === "full") {
     steps = base.steps.map((s) => ({ ...s, cues: s.cues.map((c) => ({ ...c })), notes: [...s.notes] }));
   } else {
-    const tracked = mixedRecordingLead(tones, lead);
-    const melody = tracked ? lead : extractMelody(tones);
+    const melody = lead?.length ? lead : extractMelody(tones);
+    // A lead-register line of the mix is checked against the note detector; the sung line has its own confidence.
     const byPitch = new Map<number, DetectedTone[]>();
-    if (tracked) {
+    if (lead?.length) {
       for (const tone of tones) {
+        if (tone.source === "voice") continue;
         const list = byPitch.get(tone.midi) ?? [];
         list.push(tone);
         byPitch.set(tone.midi, list);
@@ -305,14 +309,16 @@ export function arrangeSong(
     let anchor = 60;
     steps = melody.map((t, i) => {
       const r = rhStep(i, { ...t, midi: t.midi + octaveShift }, anchor);
-      if (tracked && !byPitch.get(t.midi)?.some(n => n.startMs < t.endMs && t.startMs < n.endMs)) {
+      if (t.source === "voice") {
+        if (t.confidence < VOICE_REVIEW_CONFIDENCE || (t.durationMs < VOICE_SHORT_NOTE_MS && t.confidence < VOICE_SHORT_NOTE_CONFIDENCE)) r.step.reviewReason = "Sung pitch is unclear here";
+      } else if (lead?.length && !byPitch.get(t.midi)?.some(n => n.startMs < t.endMs && t.startMs < n.endMs)) {
         r.step.reviewReason = "Lead and note detectors disagree";
       } else if (t.confidence < 0.4) r.step.reviewReason = "Weak pitch evidence";
       anchor = r.anchor;
       return r.step;
     });
     if (level === "melody-bass") {
-      for (const b of bassLine(tones, base.bpm)) {
+      for (const b of bassLine(tones.filter(t => t.source !== "voice"), base.bpm)) {
         const cue: FingerCue = { midi: b.midi, note: noteName(b.midi), finger: 5, hand: "LH" };
         const near = steps.find(s => Math.abs(s.startMs - b.startMs) <= CLUSTER_MS);
         if (near) {

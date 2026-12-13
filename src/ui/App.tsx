@@ -46,7 +46,7 @@ import {
   type TimingResult,
 } from "../learn/session";
 import { recognizeChord, type TranscriptionResult } from "../learn/transcribe";
-import { analyzeSong } from "../learn/songAnalysis";
+import { analyzeSong, type AnalysisStep } from "../learn/songAnalysis";
 import { NoteHighway } from "./NoteHighway";
 
 const LearnPanel = lazy(() => import("./LearnPanel"));
@@ -63,6 +63,12 @@ const EMPTY_PROGRAM: PracticeProgram = {
 };
 
 const PROGRESS_KEY = "piano61.progress";
+const ANALYSIS_STEP_TEXT: Record<AnalysisStep, string> = {
+  load: "Loading the on-device AI. The first song downloads about 22 MB, then it works offline.",
+  voice: "Separating the vocals",
+  melody: "Following the sung melody",
+  notes: "Finding notes, chords and bass",
+};
 const LEGACY_DONE_KEY = "piano61.completedLessons";
 const WELCOME_KEY = "piano61.welcome.v1";
 
@@ -215,6 +221,7 @@ export function App() {
   const [arrangement, setArrangement] = useState<Arrangement>("melody");
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeMessage, setAnalyzeMessage] = useState<string | null>(null);
+  const [analyzeProgress, setAnalyzeProgress] = useState<number | null>(null);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
 
   const [handlerP95, setHandlerP95] = useState<number | null>(null);
@@ -595,6 +602,7 @@ export function App() {
     analysisRequest.current = null;
     setAnalyzing(false);
     setAnalyzeMessage(null);
+    setAnalyzeProgress(null);
   };
 
   const runAnalysis = async (file: File | null) => {
@@ -605,8 +613,10 @@ export function App() {
     setAnalyzeError(null);
     setAnalyzeMessage(file ? "Finding notes in your recording…" : "Finding notes in the sample…");
     try {
-      const { result, method } = await analyzeSong(file, request.signal, (progress) => {
-        if (!request.signal.aborted) setAnalyzeMessage(`AI note detection · ${progress}%`);
+      const { result, method } = await analyzeSong(file, request.signal, (progress, stage) => {
+        if (request.signal.aborted) return;
+        setAnalyzeMessage(ANALYSIS_STEP_TEXT[stage ?? "notes"]);
+        setAnalyzeProgress(stage === "load" ? null : progress);
       });
       const { arrangeSong } = await import("../learn/arrange");
       if (request.signal.aborted) return;
@@ -620,7 +630,10 @@ export function App() {
       setSongResult(result);
       setSongPrograms(programs);
       bindProgram(programs[arrangement], null);
-      const methodText = method === "ai" ? "Transcribed with on-device AI."
+      const methodText = method === "ai"
+        ? result.summary.vocalModelError
+          ? "Transcribed with on-device AI, but the vocal models could not load, so the melody comes from the instruments. Check your connection and analyse again for the sung tune."
+          : "Transcribed with on-device AI."
         : method === "basic" ? "AI model unavailable. Used basic note detection." : "";
       setAnalyzeMessage(methodText || null);
     } catch (error) {
@@ -631,6 +644,7 @@ export function App() {
       if (analysisRequest.current === request) {
         analysisRequest.current = null;
         setAnalyzing(false);
+        setAnalyzeProgress(null);
       }
     }
   };
@@ -2101,6 +2115,7 @@ export function App() {
             arrangement={arrangement}
             analyzing={analyzing}
             analyzeMessage={analyzeMessage}
+            analyzeProgress={analyzeProgress}
             analyzeError={analyzeError}
             coach={songResult ? coachSnap : null}
             currentStep={currentStep}

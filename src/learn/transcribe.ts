@@ -1,6 +1,6 @@
 import { clampTo61, frequencyHz, MIDI_MAX, MIDI_MIN, noteName } from "../music/pitch";
 import type { FingerCue, Hand, PracticeAct, PracticeProgram, PracticeStep } from "./lessons";
-import { leadFromPcm } from "./leadTrack";
+import { leadFromPcm, mixedRecordingLead } from "./leadTrack";
 import type { DetectedTone } from "./tone";
 
 export type { DetectedTone } from "./tone";
@@ -14,13 +14,19 @@ export interface ToneMapSummary {
   dominantChords: string[];
   pitchHistogram: Array<{ note: string; midi: number; count: number }>;
   averageConfidence: number;
+  /** Where the Easy melody came from: the separated voice, a lead-register line of the mix, or the note skyline. */
+  melodySource?: "voice" | "mix" | "notes";
+  /** The recording's distance from A4 = 440 Hz in cents, measured on the sung line. */
+  tuningCents?: number;
+  /** Why the vocal models were not used (failed to load); the melody then comes from the instruments. */
+  vocalModelError?: string;
 }
 
 export interface TranscriptionResult {
   program: PracticeProgram;
   tones: DetectedTone[];
   summary: ToneMapSummary;
-  /** Stable lead-register pitch line from the recording, used when the mix skyline jumps off the tune. */
+  /** The tune for melody arrangements: the sung line, or a lead-register line when the note skyline leaps off it. */
   lead?: DetectedTone[];
 }
 
@@ -557,7 +563,10 @@ export function transcribeAudioPcm(
   for (const tr of active.values()) finalizeTrack(tr);
 
   const result = makePracticeMap(rawTones, { durationSec, bpm, title, source });
-  return { ...result, lead: leadFromPcm(mono, rate) };
+  const lead = leadFromPcm(mono, rate);
+  return mixedRecordingLead(rawTones, lead)
+    ? { ...result, lead, summary: { ...result.summary, melodySource: "mix" } }
+    : { ...result, summary: { ...result.summary, melodySource: "notes" } };
 }
 
 export function makePracticeMap(

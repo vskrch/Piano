@@ -1,0 +1,338 @@
+{
+ "format": 1,
+ "dtype": "float16",
+ "bytes": 19645450,
+ "sha256": "d4a899318771a1d86d4844a1f04f6ddaf031d613f35ee6f237958de4d4e90436",
+ "name": "Spleeter 2stems vocals U-Net",
+ "source": "https://github.com/deezer/spleeter/releases/download/v1.4.0/2stems.tar.gz",
+ "license": "MIT",
+ "tensors": {
+  "enc0.kernel": {
+   "shape": [
+    5,
+    5,
+    2,
+    16
+   ],
+   "offset": 0
+  },
+  "enc0.bias": {
+   "shape": [
+    16
+   ],
+   "offset": 800
+  },
+  "enc0.scale": {
+   "shape": [
+    16
+   ],
+   "offset": 816
+  },
+  "enc0.shift": {
+   "shape": [
+    16
+   ],
+   "offset": 832
+  },
+  "enc1.kernel": {
+   "shape": [
+    5,
+    5,
+    16,
+    32
+   ],
+   "offset": 848
+  },
+  "enc1.bias": {
+   "shape": [
+    32
+   ],
+   "offset": 13648
+  },
+  "enc1.scale": {
+   "shape": [
+    32
+   ],
+   "offset": 13680
+  },
+  "enc1.shift": {
+   "shape": [
+    32
+   ],
+   "offset": 13712
+  },
+  "enc2.kernel": {
+   "shape": [
+    5,
+    5,
+    32,
+    64
+   ],
+   "offset": 13744
+  },
+  "enc2.bias": {
+   "shape": [
+    64
+   ],
+   "offset": 64944
+  },
+  "enc2.scale": {
+   "shape": [
+    64
+   ],
+   "offset": 65008
+  },
+  "enc2.shift": {
+   "shape": [
+    64
+   ],
+   "offset": 65072
+  },
+  "enc3.kernel": {
+   "shape": [
+    5,
+    5,
+    64,
+    128
+   ],
+   "offset": 65136
+  },
+  "enc3.bias": {
+   "shape": [
+    128
+   ],
+   "offset": 269936
+  },
+  "enc3.scale": {
+   "shape": [
+    128
+   ],
+   "offset": 270064
+  },
+  "enc3.shift": {
+   "shape": [
+    128
+   ],
+   "offset": 270192
+  },
+  "enc4.kernel": {
+   "shape": [
+    5,
+    5,
+    128,
+    256
+   ],
+   "offset": 270320
+  },
+  "enc4.bias": {
+   "shape": [
+    256
+   ],
+   "offset": 1089520
+  },
+  "enc4.scale": {
+   "shape": [
+    256
+   ],
+   "offset": 1089776
+  },
+  "enc4.shift": {
+   "shape": [
+    256
+   ],
+   "offset": 1090032
+  },
+  "enc5.kernel": {
+   "shape": [
+    5,
+    5,
+    256,
+    512
+   ],
+   "offset": 1090288
+  },
+  "enc5.bias": {
+   "shape": [
+    512
+   ],
+   "offset": 4367088
+  },
+  "dec0.kernel": {
+   "shape": [
+    5,
+    5,
+    256,
+    512
+   ],
+   "offset": 4367600
+  },
+  "dec0.bias": {
+   "shape": [
+    256
+   ],
+   "offset": 7644400
+  },
+  "dec0.scale": {
+   "shape": [
+    256
+   ],
+   "offset": 7644656
+  },
+  "dec0.shift": {
+   "shape": [
+    256
+   ],
+   "offset": 7644912
+  },
+  "dec1.kernel": {
+   "shape": [
+    5,
+    5,
+    128,
+    512
+   ],
+   "offset": 7645168
+  },
+  "dec1.bias": {
+   "shape": [
+    128
+   ],
+   "offset": 9283568
+  },
+  "dec1.scale": {
+   "shape": [
+    128
+   ],
+   "offset": 9283696
+  },
+  "dec1.shift": {
+   "shape": [
+    128
+   ],
+   "offset": 9283824
+  },
+  "dec2.kernel": {
+   "shape": [
+    5,
+    5,
+    64,
+    256
+   ],
+   "offset": 9283952
+  },
+  "dec2.bias": {
+   "shape": [
+    64
+   ],
+   "offset": 9693552
+  },
+  "dec2.scale": {
+   "shape": [
+    64
+   ],
+   "offset": 9693616
+  },
+  "dec2.shift": {
+   "shape": [
+    64
+   ],
+   "offset": 9693680
+  },
+  "dec3.kernel": {
+   "shape": [
+    5,
+    5,
+    32,
+    128
+   ],
+   "offset": 9693744
+  },
+  "dec3.bias": {
+   "shape": [
+    32
+   ],
+   "offset": 9796144
+  },
+  "dec3.scale": {
+   "shape": [
+    32
+   ],
+   "offset": 9796176
+  },
+  "dec3.shift": {
+   "shape": [
+    32
+   ],
+   "offset": 9796208
+  },
+  "dec4.kernel": {
+   "shape": [
+    5,
+    5,
+    16,
+    64
+   ],
+   "offset": 9796240
+  },
+  "dec4.bias": {
+   "shape": [
+    16
+   ],
+   "offset": 9821840
+  },
+  "dec4.scale": {
+   "shape": [
+    16
+   ],
+   "offset": 9821856
+  },
+  "dec4.shift": {
+   "shape": [
+    16
+   ],
+   "offset": 9821872
+  },
+  "dec5.kernel": {
+   "shape": [
+    5,
+    5,
+    1,
+    32
+   ],
+   "offset": 9821888
+  },
+  "dec5.bias": {
+   "shape": [
+    1
+   ],
+   "offset": 9822688
+  },
+  "dec5.scale": {
+   "shape": [
+    1
+   ],
+   "offset": 9822689
+  },
+  "dec5.shift": {
+   "shape": [
+    1
+   ],
+   "offset": 9822690
+  },
+  "out.kernel": {
+   "shape": [
+    4,
+    4,
+    1,
+    2
+   ],
+   "offset": 9822691
+  },
+  "out.bias": {
+   "shape": [
+    2
+   ],
+   "offset": 9822723
+  }
+ }
+}
