@@ -7,6 +7,8 @@ export interface PresetRecord {
   development: boolean;
   certified: boolean;
   reason?: string;
+  /** Not bundled (gitignored local pack): offered only when the app can reach it. */
+  optional?: boolean;
 }
 
 export const DEFAULT_PRESET = "practice-grand";
@@ -29,6 +31,7 @@ export const INTERNAL_PRESETS: PresetRecord[] = [
     available: true,
     development: true,
     certified: false,
+    optional: true,
   },
   {
     id: "fixture-sine",

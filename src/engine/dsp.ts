@@ -69,6 +69,28 @@ export function softLimit(sample: number): number {
   return sample < 0 ? -limited : limited;
 }
 
+/** Transparent below `knee`, then bends smoothly toward `ceiling`; never reaches full scale. */
+export function softClip(x: number, knee = 0.8, ceiling = 0.98): number {
+  const a = Math.abs(x);
+  if (a <= knee) return x;
+  const room = ceiling - knee;
+  const y = knee + room * Math.tanh((a - knee) / room);
+  return x < 0 ? -y : y;
+}
+
+/**
+ * WaveShaper curve for softClip over inputs in ±range. The shaper sees input/range, so callers scale by 1/range
+ * before it and by range after it. Zero latency, unlike DynamicsCompressorNode's fixed lookahead.
+ */
+export function softClipCurve(points = 4096, range = 4): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(points);
+  for (let i = 0; i < points; i++) {
+    const u = (i / (points - 1)) * 2 - 1;
+    curve[i] = softClip(u * range) / range;
+  }
+  return curve;
+}
+
 /**
  * Deterministic stereo acoustic impulse response with early reflections,
  * pre-delay, and progressive high-frequency air/wood damping (like Yamaha REV-X halls).

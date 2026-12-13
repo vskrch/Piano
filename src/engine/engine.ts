@@ -7,26 +7,40 @@ import {
   type ZoneIndex,
 } from "../packs/manifest";
 import type { LoadedPack } from "../packs/loader";
-import { dbToGain, velocityGain } from "./pcm";
+import { releaseNoiseGain, tailTiming, zoneTimbre, zoneVelocityGain } from "./pcm";
 import { Ownership } from "./ownership";
 import { PolyphonyAllocator } from "./polyphony";
 import { buildEffects, type EffectBus } from "./effects";
-import {
-  DEFAULT_EFFECTS,
-  damperReleaseSec,
-  velocityBrightnessHz,
-  type EffectSettings,
-} from "./dsp";
+import { DEFAULT_EFFECTS, damperReleaseSec, type EffectSettings } from "./dsp";
 
 export interface VoiceRuntime {
   handleId: number;
   token: AttackToken;
   part: PartId;
+  sounding: number;
+  velocity: number;
+  startedAt: number;
   sources: AudioBufferSourceNode[];
   gain: GainNode;
   filter: BiquadFilterNode | null;
   releaseSec: number;
+  /** Grand pianos have no dampers from F6 up; those strings ring out after the key is released. */
+  undamped: boolean;
+  /** Context time when a looped tail is inaudible; the source is already scheduled to stop then. */
+  silentAt: number;
 }
+
+/** Lowest MIDI note without a damper on a concert grand. */
+export const UNDAMPED_FROM = 89;
+const RELEASE_NOISE_LEVEL = 0.72;
+// Fade time constants and stop delays: every stop lands at least ~85 dB down, so no fade ends in a click.
+const RESTRIKE_TAU = 0.07;
+const RESTRIKE_STOP = 0.75;
+const STEAL_TAU = 0.005;
+const STEAL_STOP = 0.05;
+const PANIC_TAU = 0.006;
+const PANIC_STOP = 0.07;
+const RELEASE_STOP_TAUS = 10.4;
 
 const defaultSettings = (): SettingsSnapshot => ({
   version: 1,
@@ -41,13 +55,17 @@ const defaultSettings = (): SettingsSnapshot => ({
   sustainPanel: false,
 });
 
+function isLive(ctx: BaseAudioContext): ctx is AudioContext {
+  return typeof AudioContext !== "undefined" && ctx instanceof AudioContext;
+}
+
 export class PianoEngine {
   state: PrepState = "locked";
   settings: SettingsSnapshot = defaultSettings();
   pack: LoadedPack | null = null;
   readonly ownership = new Ownership();
-  readonly allocator = new PolyphonyAllocator(48);
-  context: AudioContext | null = null;
+  readonly allocator: PolyphonyAllocator;
+  context: BaseAudioContext | null = null;
   fetchDuringPlay = 0;
   decodeDuringPlay = 0;
   private master: GainNode | null = null;
@@ -64,6 +82,11 @@ export class PianoEngine {
   private zoneIndex: ZoneIndex | null = null;
   onAudioStateChange: ((state: string) => void) | undefined;
 
+  /** `polyphony` caps simultaneous voices (48 on qualified devices); further notes steal the quietest or oldest. */
+  constructor(opts: { polyphony?: number } = {}) {
+    this.allocator = new PolyphonyAllocator(Math.max(1, Math.floor(opts.polyphony ?? 48)));
+  }
+
   snapshot(): SettingsSnapshot {
     return {
       ...this.settings,
@@ -74,24 +97,49 @@ export class PianoEngine {
   }
 
   unlockFromGesture(): AudioContext {
-    if (this.context && this.context.state !== "closed") {
-      if (this.context.state !== "running") void this.context.resume().catch(() => undefined);
-      return this.context;
+    const current = this.context;
+    if (current && isLive(current) && current.state !== "closed") {
+      if (current.state !== "running") void current.resume().catch(() => undefined);
+      return current;
     }
-    this.context = new AudioContext({ latencyHint: "interactive" });
-    this.context.onstatechange = () => {
-      if (!this.context) return;
-      if (this.context.state !== "running" && this.state === "ready") {
-        this.onAudioStateChange?.(this.context.state);
-      } else if (this.context.state === "running" && this.state === "ready") {
-        this.onAudioStateChange?.("running");
-      }
+    // iOS mutes Web Audio in silent mode unless the page declares itself a playback app.
+    const session = typeof navigator !== "undefined" ? (navigator as Navigator & { audioSession?: { type: string } }).audioSession : undefined;
+    if (session) session.type = "playback";
+    const ctx = new AudioContext({ latencyHint: "interactive" });
+    ctx.onstatechange = () => {
+      if (this.context !== ctx || this.state !== "ready") return;
+      this.onAudioStateChange?.(ctx.state === "running" ? "running" : ctx.state);
     };
-    this.buildGraph(this.context);
-    return this.context;
+    this.attach(ctx);
+    return ctx;
   }
 
-  private buildGraph(ctx: AudioContext): void {
+  /** Builds the voice graph on a context. Offline contexts render exports and audio QA through this same path. */
+  attach(ctx: BaseAudioContext): void {
+    this.context = ctx;
+    this.buildGraph(ctx);
+  }
+
+  /** Shares another engine's decoded buffers so an offline render needs no second decode. */
+  adopt(source: PianoEngine): void {
+    if (source.state !== "ready" || !source.pack || !source.zoneIndex) throw new Error("source engine is not ready");
+    this.pack = source.pack;
+    this.buffers = source.buffers;
+    this.zoneIndex = source.zoneIndex;
+    this.state = "ready";
+    this.setSettings({ ...source.snapshot() });
+    this.setEffects(source.effectSettings);
+  }
+
+  /** Device output latency (ms) the browser reports for the live context, when it reports one. */
+  outputLatencyMs(): number | null {
+    const ctx = this.context;
+    if (!ctx || !isLive(ctx)) return null;
+    const total = (ctx.baseLatency || 0) + (ctx.outputLatency || 0);
+    return total > 0 ? total * 1000 : null;
+  }
+
+  private buildGraph(ctx: BaseAudioContext): void {
     this.master = ctx.createGain();
     this.master.gain.value = this.settings.master;
     this.capture = ctx.createGain();
@@ -173,6 +221,10 @@ export class PianoEngine {
 
   prepareProgress = 0;
 
+  /**
+   * Copies the pack's PCM into AudioBuffers. Consumes `pack.samples`: each decoded array is dropped once its
+   * AudioBuffer exists, so the pack is resident once instead of twice.
+   */
   async prepare(pack: LoadedPack, onProgress?: (done: number, total: number) => void): Promise<void> {
     if (this.startLock) return;
     this.startLock = true;
@@ -189,11 +241,9 @@ export class PianoEngine {
         const pcm = pack.samples.get(name)!;
         if (gen !== this.generation) return;
         const buf = ctx.createBuffer(pcm.channels.length, pcm.frames, pcm.sampleRate);
-        for (let c = 0; c < pcm.channels.length; c++) {
-          const src = pcm.channels[c]!;
-          buf.copyToChannel(new Float32Array(src), c);
-        }
+        for (let c = 0; c < pcm.channels.length; c++) buf.copyToChannel(pcm.channels[c]!, c);
         buffers.set(name, buf);
+        pack.samples.delete(name);
         done += 1;
         this.prepareProgress = done / Math.max(1, names.length);
         onProgress?.(done, names.length);
@@ -240,56 +290,75 @@ export class PianoEngine {
     return parts;
   }
 
-  noteOn(token: AttackToken, velocity: number): void {
+  /** Samples are chosen by the pitch that sounds, clamped to the pack, so transposed notes keep their timbre. */
+  private zoneKey(sounding: number): number {
+    const [lo, hi] = this.pack?.manifest.key_range ?? [sounding, sounding];
+    return Math.max(lo, Math.min(hi, sounding));
+  }
+
+  noteOn(token: AttackToken, velocity: number, when?: number): void {
     if (this.state !== "ready" || !this.context || !this.pack || !this.partGains || !this.zoneIndex) return;
     const ctx = this.context;
     // Non-blocking recovery if OS suspended/interrupted audio after backgrounding or headphone change
-    if (ctx.state !== "running" && ctx.state !== "closed") {
+    if (isLive(ctx) && ctx.state !== "running" && ctx.state !== "closed") {
       void ctx.resume().catch(() => undefined);
     }
-    const now = ctx.currentTime;
+    const now = when ?? ctx.currentTime;
     const vel = Math.max(1, Math.min(127, Math.round(velocity)));
+    // A token id struck again before it was stopped (keyboard keys, pedal-latched notes) must not orphan voices.
+    const previous = this.voices.get(token.id);
+    if (previous) {
+      for (const v of previous) this.fadeVoice(v, now, RESTRIKE_TAU, RESTRIKE_STOP);
+      this.voices.delete(token.id);
+    }
     this.ownership.attack(token.id, token.note, "live");
     const started: VoiceRuntime[] = [];
     for (const part of this.partsFor(token.note)) {
       const sounding = soundingMidi(token.note, this.settings.transpose, this.settings.partOctave[part]);
       let zone;
       try {
-        zone = resolveAttackIndexed(this.zoneIndex, token.note, vel);
+        zone = resolveAttackIndexed(this.zoneIndex, this.zoneKey(sounding), vel);
       } catch {
         continue;
       }
       const buffer = this.buffers.get(zone.asset);
       if (!buffer) continue;
-      const alloc = this.allocator.allocate(token.id, part, velocityGain(vel, zone.amp_veltrack), now);
-      if (alloc.stolen) this.stopHandle(alloc.stolen.id);
+      this.dampSameNote(sounding, part, now);
+      const targetGain = zoneVelocityGain(zone, vel);
+      const alloc = this.allocator.allocate(token.id, part, targetGain, now);
+      if (alloc.stolen) this.stopHandle(alloc.stolen.id, now);
 
       const gain = ctx.createGain();
-      const targetGain = dbToGain(zone.gain_db) * velocityGain(vel, zone.amp_veltrack);
-      // 1.5 ms smooth onset ramp prevents digital click without adding perceptible latency
+      // 1 ms onset ramp prevents a digital click if a sample starts mid-waveform, without audible latency
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(Math.max(0.0001, targetGain), now + 0.0015);
+      gain.gain.linearRampToValueAtTime(Math.max(0.0001, targetGain), now + 0.001);
 
+      const rate = playbackRate({ sounding, root: zone.root, cents: zone.cents, a4Hz: this.settings.a4Hz });
       const src = ctx.createBufferSource();
       src.buffer = buffer;
-      src.playbackRate.value = playbackRate({
-        sounding,
-        root: zone.root,
-        cents: zone.cents,
-        a4Hz: this.settings.a4Hz,
-      });
+      src.playbackRate.value = rate;
+      let silentAt = Number.POSITIVE_INFINITY;
       if (zone.loop_start != null && zone.loop_end != null && zone.loop_end > zone.loop_start) {
         src.loop = true;
         src.loopStart = zone.loop_start / buffer.sampleRate;
         src.loopEnd = zone.loop_end / buffer.sampleRate;
+        const tail = tailTiming(zone, buffer.sampleRate, rate);
+        if (tail) {
+          gain.gain.setTargetAtTime(0, now + tail.startSec, tail.tau);
+          if (tail.knee) gain.gain.setTargetAtTime(0, now + tail.knee.atSec, tail.knee.tau);
+          silentAt = now + tail.silentSec;
+        }
       }
 
+      // A lowpass that close to Nyquist only adds its resonance bump, so open voices skip the filter entirely.
+      const timbre = this.bypassEffects ? null : zoneTimbre(zone, vel, sounding);
       let filter: BiquadFilterNode | null = null;
-      if (!this.bypassEffects) {
+      if (timbre && (timbre.type === "highshelf" || timbre.hz < ctx.sampleRate * 0.45)) {
         filter = ctx.createBiquadFilter();
-        filter.type = "lowpass";
-        filter.frequency.value = velocityBrightnessHz(vel, sounding);
-        filter.Q.value = 0.7;
+        filter.type = timbre.type;
+        filter.frequency.value = timbre.hz;
+        if (timbre.type === "highshelf") filter.gain.value = timbre.gainDb;
+        else filter.Q.value = 0.7;
         src.connect(filter);
         filter.connect(gain);
       } else {
@@ -297,18 +366,23 @@ export class PianoEngine {
       }
       gain.connect(this.partGains[part]);
 
-      const relSec = damperReleaseSec(sounding, zone.release_sec);
       const runtime: VoiceRuntime = {
         handleId: alloc.handle.id,
         token,
         part,
+        sounding,
+        velocity: vel,
+        startedAt: now,
         sources: [src],
         gain,
         filter,
-        releaseSec: relSec,
+        releaseSec: damperReleaseSec(sounding, zone.release_sec),
+        undamped: sounding >= UNDAMPED_FROM,
+        silentAt,
       };
       src.onended = () => {
         this.allocator.release(runtime.handleId);
+        this.voices.delete(`ring:${runtime.handleId}`);
         try {
           src.disconnect();
           filter?.disconnect();
@@ -318,6 +392,7 @@ export class PianoEngine {
         }
       };
       src.start(now);
+      if (Number.isFinite(silentAt)) src.stop(silentAt);
       started.push(runtime);
     }
     this.voices.set(token.id, started);
@@ -326,19 +401,25 @@ export class PianoEngine {
     }
   }
 
-  noteOff(token: AttackToken): void {
+  noteOff(token: AttackToken, when?: number): void {
     const result = this.ownership.release(token.id);
     if (result !== "stopped") return;
-    this.stopToken(token.id);
+    this.stopToken(token.id, false, when);
   }
 
-  pedal(owner: string, down: boolean): void {
+  /** Silences a note at once with no damper sound, even under the pedal or scheduled for later. */
+  cancelNote(token: AttackToken, when?: number): void {
+    this.ownership.release(token.id);
+    this.stopToken(token.id, true, when);
+  }
+
+  pedal(owner: string, down: boolean, when?: number): void {
     if (down) {
       this.ownership.pedalDown(owner);
       this.effects?.setPedalResonance(true, this.allocator.count);
     } else {
       const released = this.ownership.pedalUp(owner);
-      for (const id of released) this.stopToken(id);
+      for (const id of released) this.stopToken(id, false, when);
       this.effects?.setPedalResonance(this.ownership.anyPedal(), this.allocator.count);
     }
   }
@@ -355,45 +436,73 @@ export class PianoEngine {
     return this.allocator.count;
   }
 
-  private stopToken(tokenId: string, immediate = false): void {
-    const list = this.voices.get(tokenId);
-    if (!list) return;
-    const ctx = this.context;
-    const now = ctx?.currentTime ?? 0;
-    for (const v of list) {
-      this.allocator.markReleasing(v.handleId);
-      const rel = immediate ? 0.025 : v.releaseSec;
-      const tau = Math.max(0.008, rel / 4.2);
-      v.gain.gain.cancelScheduledValues(now);
-      v.gain.gain.setTargetAtTime(0.00001, now, tau);
-      for (const src of v.sources) {
-        try {
-          src.stop(now + rel + 0.02);
-        } catch {
-          this.allocator.release(v.handleId);
-        }
+  private fadeVoice(v: VoiceRuntime, now: number, tau: number, stopAfter: number): void {
+    this.allocator.markReleasing(v.handleId);
+    v.gain.gain.cancelScheduledValues(now);
+    v.gain.gain.setTargetAtTime(0, now, tau);
+    const stopAt = Math.min(v.silentAt, now + stopAfter);
+    for (const src of v.sources) {
+      try {
+        src.stop(stopAt);
+      } catch {
+        this.allocator.release(v.handleId);
       }
     }
-    const last = list[0];
-    this.voices.delete(tokenId);
-    if (last && !immediate) this.spawnRelease(last.token.note, 64);
   }
 
-  private spawnRelease(note: number, velocity: number): void {
+  /** Re-striking a ringing string damps its earlier vibration instead of stacking another voice on it. */
+  private dampSameNote(sounding: number, part: PartId, now: number): void {
+    for (const [key, list] of this.voices) {
+      if (!list.some((v) => v.sounding === sounding && v.part === part)) continue;
+      const keep: VoiceRuntime[] = [];
+      for (const v of list) {
+        if (v.sounding === sounding && v.part === part) this.fadeVoice(v, now, RESTRIKE_TAU, RESTRIKE_STOP);
+        else keep.push(v);
+      }
+      if (keep.length) this.voices.set(key, keep);
+      else this.voices.delete(key);
+    }
+  }
+
+  private stopToken(tokenId: string, immediate = false, when?: number): void {
+    const list = this.voices.get(tokenId);
+    if (!list) return;
+    const now = when ?? this.context?.currentTime ?? 0;
+    this.voices.delete(tokenId);
+    let damped: VoiceRuntime | undefined;
+    for (const v of list) {
+      if (immediate) {
+        this.fadeVoice(v, now, PANIC_TAU, PANIC_STOP);
+        continue;
+      }
+      const ringsOut = v.undamped && (Number.isFinite(v.silentAt) || !v.sources.some((s) => s.loop));
+      if (ringsOut) {
+        this.allocator.markReleasing(v.handleId);
+        this.voices.set(`ring:${v.handleId}`, [v]);
+        continue;
+      }
+      const tau = Math.max(0.008, v.releaseSec / 4.2);
+      this.fadeVoice(v, now, tau, tau * RELEASE_STOP_TAUS);
+      damped ??= v;
+    }
+    if (damped) this.spawnRelease(damped, now);
+  }
+
+  private spawnRelease(voice: VoiceRuntime, now: number): void {
     if (!this.context || !this.pack || !this.partGains || !this.zoneIndex) return;
     const ctx = this.context;
-    const now = ctx.currentTime;
-    const zones = resolveReleaseIndexed(this.zoneIndex, note, velocity);
+    const heldSec = Math.max(0, now - voice.startedAt);
+    const zones = resolveReleaseIndexed(this.zoneIndex, this.zoneKey(voice.sounding), voice.velocity);
     for (const zone of zones) {
       const buffer = this.buffers.get(zone.asset);
       if (!buffer) continue;
       const gain = ctx.createGain();
-      gain.gain.value = dbToGain(zone.gain_db) * velocityGain(velocity, zone.amp_veltrack) * 0.72;
-      gain.connect(this.partGains.main);
+      gain.gain.value = releaseNoiseGain(zone, voice.velocity, heldSec) * RELEASE_NOISE_LEVEL;
+      gain.connect(this.partGains[voice.part]);
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       src.playbackRate.value = playbackRate({
-        sounding: note,
+        sounding: voice.sounding,
         root: zone.root,
         cents: zone.cents,
         a4Hz: this.settings.a4Hz,
@@ -411,24 +520,14 @@ export class PianoEngine {
     }
   }
 
-  private stopHandle(id: number): void {
-    const now = this.context?.currentTime ?? 0;
-    for (const [tokenId, list] of this.voices) {
-      const keep = list.filter((v) => v.handleId !== id);
+  private stopHandle(id: number, now: number): void {
+    for (const [key, list] of this.voices) {
       const gone = list.filter((v) => v.handleId === id);
-      for (const v of gone) {
-        v.gain.gain.cancelScheduledValues(now);
-        v.gain.gain.setTargetAtTime(0.00001, now, 0.006);
-        for (const src of v.sources) {
-          try {
-            src.stop(now + 0.02);
-          } catch {
-            /* noop */
-          }
-        }
-      }
-      if (keep.length) this.voices.set(tokenId, keep);
-      else this.voices.delete(tokenId);
+      if (!gone.length) continue;
+      for (const v of gone) this.fadeVoice(v, now, STEAL_TAU, STEAL_STOP);
+      const keep = list.filter((v) => v.handleId !== id);
+      if (keep.length) this.voices.set(key, keep);
+      else this.voices.delete(key);
     }
     this.allocator.release(id);
   }

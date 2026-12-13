@@ -25,10 +25,12 @@
     "check:coverage": "vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=lcov --coverage.reporter=json-summary && node scripts/coverage-gate.mjs --min-project 85.0 --min-changed 80",
     "check:a11y": "node scripts/run-axe.mjs",
     "check:perf": "node scripts/run-perf.mjs",
+    "check:audio": "playwright test -c playwright.audio.config.ts",
     "check:fast": "tsc --noEmit && npm run check:floor && npm run check:secrets && npm run check:arch",
     "check:task": "npm run check:fast && vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=lcov --coverage.reporter=json-summary && node scripts/coverage-gate.mjs --min-project 85.0 --min-changed 80 --warn",
     "check:full": "npm run check:fast && npm run check:coverage && npm run check:security && npm run build && npm run check:perf && npm run check:a11y",
-    "ci": "npm run typecheck && npm test && npm run build"
+    "ci": "npm run typecheck && npm test && npm run build",
+    "check:songs": "vitest run -c vitest.bench.config.ts"
   },
   "dependencies": {
     "@spotify/basic-pitch": "1.0.1",

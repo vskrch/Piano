@@ -15,26 +15,49 @@
 - First push to an empty GitHub repo makes that branch the default. A PR needs an existing base branch and at least one commit the base does not have. Do not push `main` when the user asked for `dev` first.
 - Read `CONSTRAINTS.md` before writing code; run `npm run check:fast` (<3s), `npm run check:task` (<4s), and `npm run check:full` (~13s).
 - Keep `#boot-fallback` `position: fixed; inset: 0` so hiding it on React mount causes 0.0000 CLS; plain `<div>` progress bars need `role="progressbar"` for `aria-label` under WCAG 2.1 AA.
+- Audio metrics: use magnitude-weighted spectral centroid (librosa default); power weighting hides upper partials and let a lowpass "match" darken the piano badly.
+- DynamicsCompressorNode adds ~6 ms lookahead latency; use a WaveShaper soft clipper for zero-latency protection.
+- Chrome AudioBufferSourceNode resamples with linear interpolation (periodic HF images); click detectors must compare peak-to-peak, not to a median.
+- Measuring a stolen voice by subtracting two renders is invalid once the mix hits the soft clipper; steal with a silent note instead.
+- Lowpass timbre tables break near Nyquist (resonance, filter switch-off); a high-shelf cut reaches 0 dB = identity smoothly.
+- Salamander tails decay in two stages; fit a knee on a ±0.5 s median envelope; S05 source files end in a fade (drop last 1 s).
+- Floor guard flags any changed line containing `expect` in tests; keep accessible names/texts that existing browser tests assert.
+- `pgrep -fl` prints process environments (API keys); never use it.
 
 # Scratchpad
 
-Task: Loop-engineer Piano61 to >99% measured score across audio realism, latency/performance, beginner piano teaching steps, MP3/YouTube audio-to-keys (Act Map + Tones + Keys Steps), and learner-first UX polish, while strictly preserving Piano61 contracts (honest development sound label, blocked Yamaha/iPad/release gates, zero React in `src/engine`, zero layout read/fetch/decode on note-on).
+Task (2026-12-12, run 2): Owner wants a personal iPad practice keyboard modeled on a Yamaha PSR (E323/E383 family):
+learn Telugu/English songs from an MP3 (YouTube link as reference), Yamaha-style beginner lesson steps, the most
+realistic legal piano sound, top UX/perf/reliability, open-source production quality. Reward-driven loops with
+independent measurement each loop; target >99% on an honest scorecard (real measurements, not property checks).
 
-Loop 0 baseline (verified):
-- `npm run ci`: PASS (typecheck, 51/51 unit tests, prod build)
-- `PW_CHANNEL=chrome npm run test:browser`: PASS (5/5 Playwright tests)
-- Scorecard dimensions (Loop 0):
-  1. Audio realism & DSP (30%): raw Salamander playback works, but no velocity brilliance filter, white-noise reverb without early reflections/HF damping, static comb chorus (no LFO), hardcoded 20ms release, no soft limiter, linear 401-zone scan, loads 200 MB of out-of-range assets.
-  2. Latency & input (85%): cached pointer origin + coalesced moves + glissando exist, but linear zone scan, `window.setTimeout` in engine, touch response curve UI missing.
-  3. Beginner teaching steps (0%): not built yet.
-  4. MP3 & YouTube audio-to-keys + Act Map + Keys Steps (0%): not built yet.
-  5. Learner UX & visual polish (55%): 22 controls jammed in secondary bar, flat keys, no learning tabs/guides.
-  -> Loop 0 Total: 34.0% / 100%
+Hard limits kept: sound stays "Development sound" (Salamander = real Yamaha C5 grand, CC BY), never "Yamaha 001";
+no Yamaha sample extraction; no YouTube audio download/isolation (YouTube API policy); blocked S02/S07/E10/K04/R01/R03/R05/R06
+stay blocked; V/A/X tickets stay todo (owner-requested practice features ship without marking gated tickets);
+no commit/push/publish.
 
-Plan:
-[X] Loop 1: Audio realism & engine performance upgrade (`src/engine/dsp.ts`, `src/engine/effects.ts`, `src/engine/engine.ts`, `src/packs/manifest.ts`, `src/packs/loader.ts`) + unit tests
-[X] Loop 2: Beginner Piano Teaching Studio (`src/learn/lessons.ts`, `src/learn/coach.ts`) + unit tests
-[X] Loop 3: MP3 & YouTube Audio-to-Keys Studio (`src/learn/transcribe.ts`, `src/learn/youtube.ts`, Vite `/api/youtube-audio` middleware) + unit tests
-[X] Loop 4: Learner-first UI, 3D piano keys, Learn & Song Lab views, Touch Response selector (`src/ui/App.tsx`, `src/ui/app.css`, `src/ui/LearnPanel.tsx`, `src/ui/SongLabPanel.tsx`)
-[X] Loop 5: Measurable Scorecard suite (`tests/unit/scorecard.test.ts` — 24/24 = 100%), expanded Playwright E2E tests (7/7), live screenshot verification + layout polish, Service Worker `/api/` bypass
-[X] Verified S02/S07/E10/K04/R01/R03/R05/R06 remain honestly blocked and Phase 2-4 remain todo (`CHECK OK {"blocked": 8, "done": 47, "todo": 33}`)
+Baseline findings (loop 0, before edits):
+- check:fast PASS, 69/69 unit, build OK. Old "24/24 scorecard" = self-graded property checks.
+- iPad blocker: sha256 via crypto.subtle fails on http://LAN-IP (insecure context) -> piano never loads over Wi-Fi.
+- iOS silent mode mutes Web Audio unless navigator.audioSession.type = "playback".
+- SW serves pack manifest.json cache-first -> returning users never get pack updates.
+- Pack: 4 layers, 32 kHz, notes cut at 3-4 s + fade -> held/pedaled notes die early; layer-boundary level jumps likely.
+- Engine keeps JS PCM + AudioBuffers (~2x memory); release noise ignores rt_decay; no same-note re-strike damping.
+- dev-grand listed as available but gitignored (404 on clean deploy).
+- Lessons: 6 short lessons, wait-mode only (no Listen/Timing steps, no hand choice, no stars).
+- Song Lab: full-mix polyphonic notes -> not a playable melody for vocal songs; acts = fixed-size chunks.
+
+Plan (each loop: measure -> change -> re-measure -> independent checker):
+[X] Loop 0: Audio QA harness (npm run check:audio: real engine in Chrome OfflineAudioContext, 20 checks, reference
+    = full Salamander recordings, derived data in tests/audio/reference-envelopes.json). Baseline 27.8% (5/18).
+[~] Loop 1: Sound 100% (20/20): trimmed pre-roll (15-23 ms -> <=2.4 ms), soft clipper (no 6 ms compressor lookahead),
+    two-stage looped tails, 17-pt vel_db + high-shelf timbre tables (shelf_hz/shelf_db), stretch tuning, re-strike
+    damping, rt_decay, undamped top, -90 dB fades. Pack builder: node scripts/build-practice-grand.ts (40.3 MB).
+    Remaining: fake-WebAudio engine tests (coverage), SW manifest network-first + cache cleanup, sha256 fallback,
+    dev-grand availability, NOTICE, retire make_practice_grand.py, iOS audioSession (done in engine).
+[ ] Loop 2: Yamaha-style lessons (Listen / Timing / Waiting / Play, hand choice with auto-accompaniment, stars,
+    more lessons for brand-new users, Sa-Re-Ga labels)
+[ ] Loop 3: Song Lab (melody extraction for vocal songs, Easy/Medium/Full arrangements, beat grid, section-based act map,
+    tone map, MIDI export, YouTube reference embed)
+[ ] Loop 4: iPad UX polish (onboarding, layout, 44px targets, landscape keys, LAN/iPad script)
+[ ] Loop 5: Hardening, full gates (check:full, Chrome + WebKit), independent review, docs, ratchets

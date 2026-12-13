@@ -1,6 +1,7 @@
 import {
   DEFAULT_EFFECTS,
   impulseSamples,
+  softClipCurve,
   sympatheticResonanceGain,
   type ChorusId,
   type EffectSettings,
@@ -32,7 +33,7 @@ export interface EffectBus {
   apply(settings: EffectSettings): void;
 }
 
-export function buildEffects(ctx: AudioContext, dest: AudioNode): EffectBus {
+export function buildEffects(ctx: BaseAudioContext, dest: AudioNode): EffectBus {
   const input = ctx.createGain();
   const dry = ctx.createGain();
   const wet = ctx.createGain();
@@ -94,13 +95,15 @@ export function buildEffects(ctx: AudioContext, dest: AudioNode): EffectBus {
   const chorusGain = ctx.createGain();
   chorusGain.gain.value = 0.42;
 
-  // Transparent gentle bus limiter so 10-finger forte chords + pedal never clip harshly
-  const limiter = ctx.createDynamicsCompressor();
-  limiter.threshold.value = -4;
-  limiter.knee.value = 12;
-  limiter.ratio.value = 4;
-  limiter.attack.value = 0.003;
-  limiter.release.value = 0.14;
+  // Zero-latency soft clipper: transparent below 0.8, never reaches full scale on dense forte chords + pedal.
+  const CLIP_RANGE = 4;
+  const clipIn = ctx.createGain();
+  clipIn.gain.value = 1 / CLIP_RANGE;
+  const clipper = ctx.createWaveShaper();
+  clipper.curve = softClipCurve(4096, CLIP_RANGE);
+  clipper.oversample = "none";
+  const clipOut = ctx.createGain();
+  clipOut.gain.value = CLIP_RANGE;
 
   const bypassOut = ctx.createGain();
   const processedOut = ctx.createGain();
@@ -126,18 +129,20 @@ export function buildEffects(ctx: AudioContext, dest: AudioNode): EffectBus {
   convolver.connect(wet);
   chorusGain.connect(wet);
 
-  // Processed chain: dry + wet -> 3-band EQ -> gentle limiter -> dest
+  // Processed chain: dry + wet -> 3-band EQ -> soft clipper -> dest
   dry.connect(low);
   wet.connect(low);
   low.connect(presence);
   presence.connect(high);
-  high.connect(limiter);
-  limiter.connect(processedOut);
-  processedOut.connect(dest);
+  high.connect(processedOut);
+  processedOut.connect(clipIn);
 
-  // True dry bypass route (bit-clean dry when bypass === true)
+  // Dry bypass skips EQ and effects but keeps the same clip protection.
   input.connect(bypassOut);
-  bypassOut.connect(dest);
+  bypassOut.connect(clipIn);
+  clipIn.connect(clipper);
+  clipper.connect(clipOut);
+  clipOut.connect(dest);
 
   let lastReverbKind: ReverbId = "hall";
   let isBypassed = false;

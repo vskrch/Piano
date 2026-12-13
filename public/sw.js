@@ -42,6 +42,22 @@ self.addEventListener("fetch", (event) => {
     );
     return;
   }
+  // Pack manifests name their hash-addressed samples, so they must be fresh when online or a returning player
+  // never receives an updated pack; offline they fall back to the cached copy.
+  if (url.pathname.startsWith("/packs/") && url.pathname.endsWith("/manifest.json")) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            event.waitUntil(caches.open(CONTENT).then((cache) => cache.put(req.url, copy)).catch(console.warn));
+          }
+          return res;
+        })
+        .catch(async () => (await caches.open(CONTENT)).match(req.url, { ignoreVary: true }).then((hit) => hit || Response.error())),
+    );
+    return;
+  }
   const content = url.pathname.startsWith("/packs/") || url.pathname.startsWith("/models/");
   if (!content && !url.pathname.startsWith("/assets/") && !SHELL_URLS.includes(url.pathname)) return;
   const name = content ? CONTENT : SHELL;

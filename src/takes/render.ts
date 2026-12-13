@@ -1,5 +1,7 @@
 import type { WavPcm } from "../engine/decode";
 import { applyEffects, peak, type EffectSettings } from "../engine/dsp";
+import type { PianoEngine } from "../engine/engine";
+import { OFFLINE_LEAD_IN_SEC, renderOffline, type ScheduledEvent } from "../engine/offline";
 import { renderVoice } from "../engine/pcm";
 import { soundingMidi } from "../music/pitch";
 import { resolveAttack, type PackManifest } from "../packs/manifest";
@@ -12,6 +14,37 @@ export function wavPolicy(packId: string, developmentOnly: boolean): ExportPolic
   if (packId.startsWith("ref-") || packId.includes("yamaha")) return "deny";
   if (developmentOnly) return "allow";
   return "deny";
+}
+
+/** Seconds of release and reverb tail rendered after a take's last event. */
+export const EXPORT_TAIL_SEC = 3;
+
+export function takeToSchedule(events: readonly TakeEvent[]): { events: ScheduledEvent[]; seconds: number } {
+  const out: ScheduledEvent[] = [];
+  let end = 0;
+  for (const ev of events) {
+    const t = Math.max(0, ev.t / 1000);
+    end = Math.max(end, t);
+    const id = ev.tokenId ?? `serial-${ev.serial}`;
+    if (ev.kind === "on" && ev.note != null) out.push({ t, kind: "on", id, note: ev.note, velocity: ev.velocity ?? 96 });
+    else if (ev.kind === "off") out.push({ t, kind: "off", id, note: ev.note ?? 0 });
+    else if (ev.kind === "pedal") out.push({ t, kind: "pedal", down: (ev.value ?? 0) >= 64 });
+  }
+  return { events: out, seconds: end + EXPORT_TAIL_SEC };
+}
+
+/** Renders a take through the same engine graph the player hears, then encodes 16-bit stereo WAV. */
+export async function exportTakeWav(engine: PianoEngine, events: readonly TakeEvent[], maxBytes: number): Promise<ArrayBuffer> {
+  const manifest = engine.pack?.manifest;
+  if (!manifest || engine.state !== "ready") throw new Error("Start the piano before exporting.");
+  if (wavPolicy(manifest.pack_id, manifest.development_only) === "deny") throw new Error("WAV export denied for this provider");
+  if (!events.some((e) => e.kind === "on")) throw new Error("Record a take before exporting.");
+  const { events: schedule, seconds } = takeToSchedule(events);
+  const sampleRate = engine.context?.sampleRate ?? 48000;
+  if (44 + Math.ceil(seconds * sampleRate) * 4 > maxBytes) throw new Error("wav exceeds size check");
+  const rendered = await renderOffline(engine, schedule, { sampleRate, seconds });
+  const lead = Math.round(OFFLINE_LEAD_IN_SEC * sampleRate);
+  return encodeWav(rendered.getChannelData(0).subarray(lead), rendered.getChannelData(1).subarray(lead), sampleRate);
 }
 
 export function renderTakeOffline(opts: {
