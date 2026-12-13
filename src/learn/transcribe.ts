@@ -1,0 +1,756 @@
+import { frequencyHz, MIDI_MAX, MIDI_MIN, noteName } from "../music/pitch";
+import type { FingerCue, Hand, PracticeAct, PracticeProgram, PracticeStep } from "./lessons";
+
+export interface DetectedTone {
+  midi: number;
+  note: string;
+  hz: number;
+  startMs: number;
+  endMs: number;
+  durationMs: number;
+  velocity: number;
+  confidence: number;
+}
+
+export interface ToneMapSummary {
+  keySignature: string;
+  bpm: number;
+  durationSec: number;
+  noteCount: number;
+  uniquePitches: number;
+  dominantChords: string[];
+  pitchHistogram: Array<{ note: string; midi: number; count: number }>;
+  averageConfidence: number;
+}
+
+export interface TranscriptionResult {
+  program: PracticeProgram;
+  tones: DetectedTone[];
+  summary: ToneMapSummary;
+}
+
+const NOTE_NAMES_SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
+
+// Krumhansl-Schmuckler tonal hierarchy profiles
+const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+
+/**
+ * In-place radix-2 Cooley-Tukey FFT. Length must be a power of 2.
+ */
+export function fftRadix2(re: Float32Array, im: Float32Array): void {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      const tr = re[i]!;
+      re[i] = re[j]!;
+      re[j] = tr;
+      const ti = im[i]!;
+      im[i] = im[j]!;
+      im[j] = ti;
+    }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const half = len >> 1;
+    const ang = (-2 * Math.PI) / len;
+    const wLenRe = Math.cos(ang);
+    const wLenIm = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let wRe = 1;
+      let wIm = 0;
+      for (let j = 0; j < half; j++) {
+        const uRe = re[i + j]!;
+        const uIm = im[i + j]!;
+        const vRe = re[i + j + half]! * wRe - im[i + j + half]! * wIm;
+        const vIm = re[i + j + half]! * wIm + im[i + j + half]! * wRe;
+        re[i + j] = uRe + vRe;
+        im[i + j] = uIm + vIm;
+        re[i + j + half] = uRe - vRe;
+        im[i + j + half] = uIm - vIm;
+        const nextRe = wRe * wLenRe - wIm * wLenIm;
+        wIm = wRe * wLenIm + wIm * wLenRe;
+        wRe = nextRe;
+      }
+    }
+  }
+}
+
+function downsampleMono(pcm: Float32Array, srcRate: number, targetRate: number): { mono: Float32Array; rate: number } {
+  if (srcRate <= targetRate * 1.15) return { mono: pcm, rate: srcRate };
+  const ratio = srcRate / targetRate;
+  const outLen = Math.floor(pcm.length / ratio);
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const center = i * ratio;
+    const i0 = Math.floor(center);
+    const i1 = Math.min(pcm.length - 1, Math.ceil(center + ratio * 0.5));
+    let sum = 0;
+    let count = 0;
+    for (let j = Math.max(0, i0); j <= i1; j++) {
+      sum += pcm[j]!;
+      count += 1;
+    }
+    out[i] = count ? sum / count : 0;
+  }
+  return { mono: out, rate: targetRate };
+}
+
+function clampTo61(midi: number): number {
+  let m = Math.round(midi);
+  while (m < MIDI_MIN) m += 12;
+  while (m > MIDI_MAX) m -= 12;
+  return m;
+}
+
+function interpMag(mag: Float32Array, binFloat: number): number {
+  const b0 = Math.floor(binFloat);
+  if (b0 < 1 || b0 + 1 >= mag.length) return 0;
+  const frac = binFloat - b0;
+  const linear = mag[b0]! * (1 - frac) + mag[b0 + 1]! * frac;
+  const localPeak = Math.max(mag[b0 - 1]!, mag[b0]!, mag[b0 + 1]!);
+  return 0.45 * linear + 0.55 * localPeak;
+}
+
+/**
+ * Estimates musical key signature (Major or Minor) using Krumhansl-Schmuckler profiles.
+ */
+export function detectKeySignature(tones: DetectedTone[]): string {
+  if (!tones.length) return "C Major";
+  const pcWeights = new Float64Array(12);
+  for (const t of tones) {
+    pcWeights[((t.midi % 12) + 12) % 12]! += Math.max(80, t.durationMs) * t.confidence;
+  }
+  const meanX = pcWeights.reduce((a, b) => a + b, 0) / 12;
+
+  let bestScore = -Infinity;
+  let bestKey = "C Major";
+
+  for (let root = 0; root < 12; root++) {
+    for (const [mode, profile] of [
+      ["Major", MAJOR_PROFILE],
+      ["Minor", MINOR_PROFILE],
+    ] as const) {
+      const meanY = profile.reduce((a, b) => a + b, 0) / 12;
+      let num = 0;
+      let denX = 0;
+      let denY = 0;
+      for (let i = 0; i < 12; i++) {
+        const dx = pcWeights[(root + i) % 12]! - meanX;
+        const dy = profile[i]! - meanY;
+        num += dx * dy;
+        denX += dx * dx;
+        denY += dy * dy;
+      }
+      const corr = denX > 0 && denY > 0 ? num / Math.sqrt(denX * denY) : 0;
+      if (corr > bestScore) {
+        bestScore = corr;
+        bestKey = `${NOTE_NAMES_SHARP[root]} ${mode}`;
+      }
+    }
+  }
+  return bestKey;
+}
+
+/**
+ * Recognizes the cleanest chord label for a set of MIDI notes (Major, Minor, 7, Sus4).
+ */
+export function recognizeChord(midis: number[]): string | undefined {
+  const pcs = [...new Set(midis.map((m) => ((m % 12) + 12) % 12))];
+  if (pcs.length < 2) return undefined;
+  const pcSet = new Set(pcs);
+
+  const templates: Array<{ suffix: string; intervals: number[]; bonus: number }> = [
+    { suffix: "", intervals: [0, 4, 7], bonus: 1.08 },
+    { suffix: "m", intervals: [0, 3, 7], bonus: 1.06 },
+    { suffix: "7", intervals: [0, 4, 7, 10], bonus: 0.96 },
+    { suffix: "m7", intervals: [0, 3, 7, 10], bonus: 0.94 },
+    { suffix: "sus4", intervals: [0, 5, 7], bonus: 0.88 },
+  ];
+
+  const lowestPc = ((Math.min(...midis) % 12) + 12) % 12;
+  let bestName: string | undefined;
+  let bestScore = 0;
+
+  for (let root = 0; root < 12; root++) {
+    for (const tpl of templates) {
+      let matched = 0;
+      for (const iv of tpl.intervals) {
+        if (pcSet.has((root + iv) % 12)) matched += 1;
+      }
+      if (matched < 2) continue;
+      const coverage = matched / tpl.intervals.length;
+      const precision = matched / pcs.length;
+      const bassBoost = root === lowestPc ? 1.15 : 1;
+      const score = coverage * 0.65 + precision * 0.35;
+      const total = score * tpl.bonus * bassBoost;
+      if (total > bestScore && coverage >= 0.66) {
+        bestScore = total;
+        bestName = `${NOTE_NAMES_SHARP[root]}${tpl.suffix}`;
+      }
+    }
+  }
+  return bestName;
+}
+
+/**
+ * Estimates tempo (BPM) from frame-level onset strength via autocorrelation in 64..176 BPM.
+ */
+function estimateBpm(flux: Float32Array, hopSec: number): number {
+  if (flux.length < 20) return 100;
+  const minLag = Math.max(1, Math.floor(60 / (176 * hopSec)));
+  const maxLag = Math.min(flux.length - 2, Math.ceil(60 / (64 * hopSec)));
+  let bestBpm = 100;
+  let bestScore = -1;
+
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    let sum = 0;
+    const count = flux.length - lag;
+    for (let i = 0; i < count; i++) {
+      sum += flux[i]! * flux[i + lag]!;
+    }
+    const bpm = 60 / (lag * hopSec);
+    // Gentle perceptual prior centered near 108 BPM so tempo avoids half/double drift
+    const prior = Math.exp(-0.5 * ((Math.log2(bpm / 108)) / 0.55) ** 2);
+    const score = (sum / Math.max(1, count)) * prior;
+    if (score > bestScore) {
+      bestScore = score;
+      bestBpm = bpm;
+    }
+  }
+  return Math.max(60, Math.min(180, Math.round(bestBpm)));
+}
+
+/**
+ * Assigns ergonomic beginner LH/RH hand & 1..5 finger cues to a sorted step's MIDI notes.
+ */
+export function assignFingering(midis: number[], prevAnchorRh = 60, prevAnchorLh = 48): {
+  cues: FingerCue[];
+  anchorRh: number;
+  anchorLh: number;
+} {
+  const sorted = [...new Set(midis.map(clampTo61))].sort((a, b) => a - b);
+  const lhNotes: number[] = [];
+  const rhNotes: number[] = [];
+
+  if (sorted.length === 1) {
+    const m = sorted[0]!;
+    if (m < 57) lhNotes.push(m);
+    else rhNotes.push(m);
+  } else {
+    for (const m of sorted) {
+      if (m < 58 && sorted[sorted.length - 1]! - sorted[0]! > 10) lhNotes.push(m);
+      else rhNotes.push(m);
+    }
+    if (!rhNotes.length && lhNotes.length) {
+      rhNotes.push(...lhNotes.splice(0, lhNotes.length));
+    }
+  }
+
+  let anchorRh = prevAnchorRh;
+  let anchorLh = prevAnchorLh;
+  const cues: FingerCue[] = [];
+
+  if (lhNotes.length) {
+    const span = lhNotes[lhNotes.length - 1]! - lhNotes[0]!;
+    if (lhNotes.length === 1) {
+      const m = lhNotes[0]!;
+      const offset = m - anchorLh;
+      let finger: 1 | 2 | 3 | 4 | 5 = 3;
+      if (offset <= -4) {
+        finger = 5;
+        anchorLh = m + 4;
+      } else if (offset <= -2) finger = 4;
+      else if (offset <= 1) finger = 3;
+      else if (offset <= 3) finger = 2;
+      else {
+        finger = 1;
+        anchorLh = m - 4;
+      }
+      cues.push({ midi: m, note: noteName(m), finger, hand: "LH" });
+    } else {
+      for (let i = 0; i < lhNotes.length; i++) {
+        const m = lhNotes[i]!;
+        const norm = span > 0 ? (m - lhNotes[0]!) / span : i / Math.max(1, lhNotes.length - 1);
+        const finger = Math.max(1, Math.min(5, 5 - Math.round(norm * 4))) as 1 | 2 | 3 | 4 | 5;
+        cues.push({ midi: m, note: noteName(m), finger, hand: "LH" });
+      }
+      anchorLh = Math.round((lhNotes[0]! + lhNotes[lhNotes.length - 1]!) / 2);
+    }
+  }
+
+  if (rhNotes.length) {
+    const span = rhNotes[rhNotes.length - 1]! - rhNotes[0]!;
+    if (rhNotes.length === 1) {
+      const m = rhNotes[0]!;
+      const offset = m - anchorRh;
+      let finger: 1 | 2 | 3 | 4 | 5 = 3;
+      if (offset <= 0) {
+        finger = 1;
+        if (offset < -3) anchorRh = m;
+      } else if (offset <= 2) finger = 2;
+      else if (offset <= 4) finger = 3;
+      else if (offset <= 6) finger = 4;
+      else {
+        finger = 5;
+        if (offset > 9) anchorRh = m - 7;
+      }
+      cues.push({ midi: m, note: noteName(m), finger, hand: "RH" });
+    } else {
+      for (let i = 0; i < rhNotes.length; i++) {
+        const m = rhNotes[i]!;
+        const norm = span > 0 ? (m - rhNotes[0]!) / span : i / Math.max(1, rhNotes.length - 1);
+        const finger = Math.max(1, Math.min(5, 1 + Math.round(norm * 4))) as 1 | 2 | 3 | 4 | 5;
+        cues.push({ midi: m, note: noteName(m), finger, hand: "RH" });
+      }
+      anchorRh = rhNotes[0]!;
+    }
+  }
+
+  cues.sort((a, b) => a.midi - b.midi);
+  return { cues, anchorRh, anchorLh };
+}
+
+function buildActs(steps: PracticeStep[], bpm: number): PracticeAct[] {
+  if (!steps.length) return [];
+  const barMs = (60_000 / Math.max(40, bpm)) * 4;
+  const targetStepsPerAct = steps.length <= 12 ? steps.length : Math.min(16, Math.max(8, Math.ceil(steps.length / 4)));
+  const acts: PracticeAct[] = [];
+  let startIdx = 0;
+  let actNum = 0;
+  while (startIdx < steps.length) {
+    let endIdx = Math.min(steps.length, startIdx + targetStepsPerAct);
+    // Prefer splitting cleanly on a natural musical rest (>380 ms gap) near the boundary
+    if (endIdx < steps.length) {
+      for (let j = Math.max(startIdx + 4, endIdx - 3); j <= Math.min(steps.length - 2, endIdx + 3); j++) {
+        const cur = steps[j]!;
+        const nxt = steps[j + 1]!;
+        if (nxt.startMs - (cur.startMs + cur.durationMs) > 380) {
+          endIdx = j + 1;
+          break;
+        }
+      }
+    }
+    // Avoid leaving a tiny 1–3 step orphan trailing act
+    if (steps.length - endIdx > 0 && steps.length - endIdx < 4) {
+      endIdx = steps.length;
+    }
+
+    const slice = steps.slice(startIdx, endIdx);
+    const startMs = slice[0]!.startMs;
+    const last = slice[slice.length - 1]!;
+    const endMs = last.startMs + last.durationMs;
+
+    // Derive chord progression across bars inside this act
+    const chordList: string[] = [];
+    const barBuckets = new Map<number, number[]>();
+    for (const s of slice) {
+      s.actIndex = actNum;
+      const bar = Math.floor((s.startMs - startMs) / Math.max(800, barMs));
+      const arr = barBuckets.get(bar) ?? [];
+      arr.push(...s.notes);
+      barBuckets.set(bar, arr);
+    }
+    for (const notesInBar of barBuckets.values()) {
+      const ch = recognizeChord(notesInBar);
+      if (ch && chordList[chordList.length - 1] !== ch) chordList.push(ch);
+    }
+
+    const polyCount = slice.filter((s) => s.notes.length > 1).length;
+    const spanSet = new Set(slice.flatMap((s) => s.notes));
+    const difficulty: "Easy" | "Moderate" | "Challenging" =
+      polyCount > slice.length * 0.35 || spanSet.size > 10
+        ? "Challenging"
+        : polyCount > 0 || spanSet.size > 6
+          ? "Moderate"
+          : "Easy";
+
+    const fmt = (ms: number) => {
+      const s = Math.floor(ms / 1000);
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    };
+
+    const stepWord = slice.length === 1 ? "step" : "steps";
+    acts.push({
+      index: actNum,
+      title: `Act ${actNum + 1}`,
+      summary: `${fmt(startMs)}–${fmt(endMs)} · ${slice.length} ${stepWord}${chordList.length ? ` · ${chordList.slice(0, 4).join(" – ")}` : ""}`,
+      startMs,
+      endMs,
+      stepStart: startIdx,
+      stepEnd: endIdx,
+      chords: chordList,
+      difficulty,
+    });
+
+    startIdx = endIdx;
+    actNum += 1;
+  }
+
+  return acts;
+}
+
+/**
+ * Transcribes raw mono PCM audio into detected tones, musical summary,
+ * structured Act Map, and interactive PracticeSteps for the 61-key piano.
+ */
+export function transcribeAudioPcm(
+  pcmInput: Float32Array,
+  sampleRate: number,
+  opts?: { title?: string; source?: "audio" | "youtube"; maxSeconds?: number; maxPolyphony?: number },
+): TranscriptionResult {
+  const title = opts?.title?.trim() || "Uploaded Song";
+  const source = opts?.source ?? "audio";
+  const maxSeconds = opts?.maxSeconds ?? 150;
+  const maxPolyphony = Math.max(1, Math.min(3, opts?.maxPolyphony ?? 3));
+
+  const maxSamples = Math.min(pcmInput.length, Math.floor(sampleRate * maxSeconds));
+  const clipped = pcmInput.subarray(0, maxSamples);
+  const { mono, rate } = downsampleMono(clipped, sampleRate, 22050);
+
+  const winSize = 4096;
+  const hopSize = 512;
+  const hopSec = hopSize / rate;
+  const durationSec = mono.length / rate;
+
+  // Precompute Hann window
+  const hann = new Float32Array(winSize);
+  for (let i = 0; i < winSize; i++) {
+    hann[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (winSize - 1)));
+  }
+
+  // Precompute candidate MIDI bin positions for MIDI 36..96
+  const candidates: Array<{ midi: number; bins: number[] }> = [];
+  for (let m = MIDI_MIN; m <= MIDI_MAX; m++) {
+    const f0 = frequencyHz(m, 440);
+    const bins: number[] = [];
+    for (let h = 1; h <= 5; h++) {
+      bins.push((f0 * h * winSize) / rate);
+    }
+    candidates.push({ midi: m, bins });
+  }
+
+  const numFrames = Math.max(0, Math.floor((mono.length - winSize) / hopSize) + 1);
+  const re = new Float32Array(winSize);
+  const im = new Float32Array(winSize);
+  const halfN = winSize >> 1;
+  const mag = new Float32Array(halfN);
+  const prevMag = new Float32Array(halfN);
+  const flux = new Float32Array(numFrames);
+  const frameRms = new Float32Array(numFrames);
+  const framePitches: Array<Array<{ midi: number; score: number }>> = [];
+
+  let globalMaxRms = 0;
+  for (let f = 0; f < numFrames; f++) {
+    const offset = f * hopSize;
+    let sumSq = 0;
+    for (let i = 0; i < winSize; i++) {
+      const s = mono[offset + i] ?? 0;
+      sumSq += s * s;
+      re[i] = s * hann[i]!;
+      im[i] = 0;
+    }
+    const rms = Math.sqrt(sumSq / winSize);
+    frameRms[f] = rms;
+    if (rms > globalMaxRms) globalMaxRms = rms;
+
+    fftRadix2(re, im);
+
+    let frameFlux = 0;
+    for (let k = 1; k < halfN; k++) {
+      const m = Math.hypot(re[k]!, im[k]!);
+      const diff = m - prevMag[k]!;
+      if (diff > 0) frameFlux += diff;
+      mag[k] = m;
+      prevMag[k] = m;
+    }
+    flux[f] = frameFlux;
+
+    // Harmonic salience scoring per MIDI note
+    const scores: Array<{ midi: number; score: number }> = [];
+    const hWeights = [1.0, 0.52, 0.32, 0.2, 0.12];
+    for (const c of candidates) {
+      const f1 = interpMag(mag, c.bins[0]!);
+      if (f1 <= 1e-4) continue;
+      let total = f1 * hWeights[0]!;
+      let oddSupport = f1;
+      for (let h = 1; h < c.bins.length; h++) {
+        const b = c.bins[h]!;
+        if (b >= halfN - 2) break;
+        const hm = interpMag(mag, b);
+        total += hm * hWeights[h]!;
+        if ((h + 1) % 2 === 1) oddSupport += hm;
+      }
+      // Suppress sub-octave ghosts: a real fundamental needs meaningful f1 + odd harmonics relative to total
+      const f2 = c.bins[1]! < halfN - 2 ? interpMag(mag, c.bins[1]!) : 0;
+      if (f1 < f2 * 0.22 && oddSupport < f2 * 0.45) {
+        total *= 0.35;
+      }
+      scores.push({ midi: c.midi, score: total });
+    }
+
+    scores.sort((a, b) => b.score - a.score);
+    const picked: Array<{ midi: number; score: number }> = [];
+    const topScore = scores[0]?.score ?? 0;
+    if (topScore > 0) {
+      for (const s of scores) {
+        if (picked.length >= maxPolyphony) break;
+        if (picked.length > 0 && s.score < topScore * 0.62) break;
+        // Skip adjacent semitone spectral leakage or direct upper-octave harmonics of a much stronger picked note
+        const conflict = picked.some(
+          (p) =>
+            Math.abs(p.midi - s.midi) <= 1 ||
+            (s.midi - p.midi === 12 && s.score < p.score * 0.85) ||
+            (s.midi - p.midi === 19 && s.score < p.score * 0.78),
+        );
+        if (!conflict) picked.push(s);
+      }
+    }
+    framePitches.push(picked);
+  }
+
+  const silenceThreshold = Math.max(0.008, globalMaxRms * 0.085);
+  const bpm = estimateBpm(flux, hopSec);
+
+  // Adaptive onset detector for re-articulated repeated notes
+  const isOnset = new Uint8Array(numFrames);
+  for (let f = 2; f < numFrames - 1; f++) {
+    let localSum = 0;
+    let count = 0;
+    for (let k = Math.max(0, f - 6); k <= Math.min(numFrames - 1, f + 6); k++) {
+      localSum += flux[k]!;
+      count += 1;
+    }
+    const avg = localSum / Math.max(1, count);
+    if (
+      frameRms[f]! > silenceThreshold &&
+      flux[f]! > avg * 1.75 &&
+      flux[f]! >= flux[f - 1]! &&
+      flux[f]! > flux[f + 1]!
+    ) {
+      isOnset[f] = 1;
+    }
+  }
+
+  // Track active pitch segments into DetectedTones
+  interface ActiveTrack {
+    midi: number;
+    startFrame: number;
+    lastFrame: number;
+    maxRms: number;
+    scoreSum: number;
+    frames: number;
+  }
+  const active = new Map<number, ActiveTrack>();
+  const rawTones: DetectedTone[] = [];
+
+  const finalizeTrack = (tr: ActiveTrack) => {
+    const startMs = Math.round(tr.startFrame * hopSec * 1000);
+    const endMs = Math.round((tr.lastFrame + 1) * hopSec * 1000);
+    const durationMs = endMs - startMs;
+    if (durationMs < 75) return;
+    const normEnergy = globalMaxRms > 0 ? tr.maxRms / globalMaxRms : 0.6;
+    const velocity = Math.max(42, Math.min(118, Math.round(44 + normEnergy * 72)));
+    const confidence = Math.max(0.45, Math.min(0.99, 0.55 + Math.min(0.44, tr.frames / 18)));
+    rawTones.push({
+      midi: tr.midi,
+      note: noteName(tr.midi),
+      hz: Number(frequencyHz(tr.midi, 440).toFixed(2)),
+      startMs,
+      endMs,
+      durationMs,
+      velocity,
+      confidence: Number(confidence.toFixed(2)),
+    });
+  };
+
+  for (let f = 0; f < numFrames; f++) {
+    const activeNow = frameRms[f]! >= silenceThreshold ? framePitches[f]! : [];
+    const nowMidis = new Set(activeNow.map((p) => p.midi));
+
+    // Close tracks that ended or re-attacked on a strong onset
+    for (const [m, tr] of [...active.entries()]) {
+      const reAttack = isOnset[f] === 1 && nowMidis.has(m) && f - tr.startFrame >= 5;
+      const missingLong = !nowMidis.has(m) && f - tr.lastFrame >= 2;
+      if (reAttack || missingLong) {
+        finalizeTrack(tr);
+        active.delete(m);
+      }
+    }
+
+    for (const p of activeNow) {
+      const existing = active.get(p.midi);
+      if (existing) {
+        existing.lastFrame = f;
+        existing.maxRms = Math.max(existing.maxRms, frameRms[f]!);
+        existing.scoreSum += p.score;
+        existing.frames += 1;
+      } else {
+        active.set(p.midi, {
+          midi: p.midi,
+          startFrame: f,
+          lastFrame: f,
+          maxRms: frameRms[f]!,
+          scoreSum: p.score,
+          frames: 1,
+        });
+      }
+    }
+  }
+  for (const tr of active.values()) finalizeTrack(tr);
+
+  return makePracticeMap(rawTones, { durationSec, bpm, title, source });
+}
+
+export function makePracticeMap(
+  tones: DetectedTone[],
+  { durationSec, bpm, title, source }: { durationSec: number; bpm?: number; title: string; source: "audio" | "youtube" },
+): TranscriptionResult {
+  const rawTones = [...tones].sort((a, b) => a.startMs - b.startMs || a.midi - b.midi);
+  if (bpm === undefined) {
+    const hop = 0.02;
+    const flux = new Float32Array(Math.ceil(durationSec / hop) + 1);
+    for (const tone of rawTones) flux[Math.round(tone.startMs / (hop * 1000))] = 1;
+    bpm = estimateBpm(flux, hop);
+  }
+
+  // Group near-simultaneous onsets (within 65 ms) into clean playable PracticeSteps
+  const steps: PracticeStep[] = [];
+  let anchorRh = 60;
+  let anchorLh = 48;
+  let i = 0;
+  while (i < rawTones.length) {
+    const group: DetectedTone[] = [rawTones[i]!];
+    const t0 = rawTones[i]!.startMs;
+    i += 1;
+    while (i < rawTones.length && rawTones[i]!.startMs - t0 <= 65) {
+      if (!group.some((g) => g.midi === rawTones[i]!.midi)) {
+        group.push(rawTones[i]!);
+      }
+      i += 1;
+    }
+    const strongest = group.sort((a, b) => b.velocity - a.velocity);
+    const midis = [...new Set(strongest.map((g) => clampTo61(g.midi)))].slice(0, 3).sort((a, b) => a - b);
+    const assigned = assignFingering(midis, anchorRh, anchorLh);
+    anchorRh = assigned.anchorRh;
+    anchorLh = assigned.anchorLh;
+    const chord = recognizeChord(midis);
+    const avgDur = Math.round(group.reduce((acc, g) => acc + g.durationMs, 0) / group.length);
+    const maxVel = Math.max(...group.map((g) => g.velocity));
+    const step: PracticeStep = {
+      index: steps.length,
+      actIndex: 0,
+      notes: assigned.cues.map((c) => c.midi),
+      cues: assigned.cues,
+      label: chord ?? assigned.cues.map((c) => c.note).join(" + "),
+      startMs: t0,
+      durationMs: Math.max(120, Math.min(2400, avgDur)),
+      velocity: maxVel,
+    };
+    if (chord) step.chord = chord;
+    steps.push(step);
+  }
+
+  const keySignature = detectKeySignature(rawTones);
+  const acts = buildActs(steps, bpm);
+
+  // Build pitch histogram & dominant chords
+  const histMap = new Map<number, number>();
+  for (const t of rawTones) histMap.set(t.midi, (histMap.get(t.midi) ?? 0) + 1);
+  const pitchHistogram = [...histMap.entries()]
+    .map(([midi, count]) => ({ midi, note: noteName(midi), count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 12);
+
+  const dominantChords = [...new Set(acts.flatMap((a) => a.chords))].slice(0, 8);
+  const averageConfidence = rawTones.length
+    ? Number((rawTones.reduce((acc, t) => acc + t.confidence, 0) / rawTones.length).toFixed(2))
+    : 0;
+
+  // Suggest keyboard starting octave centered on the melody
+  const medianMidi = rawTones.length
+    ? [...rawTones].sort((a, b) => a.midi - b.midi)[Math.floor(rawTones.length / 2)]!.midi
+    : 60;
+  const suggestedStartMidi = Math.max(MIDI_MIN, Math.min(MIDI_MAX - 24, Math.floor((medianMidi - 10) / 12) * 12));
+
+  const program: PracticeProgram = {
+    id: `song-${Date.now()}`,
+    title,
+    subtitle: `${keySignature} · ${bpm} BPM · ${acts.length} ${acts.length === 1 ? "Act" : "Acts"} · ${steps.length} steps`,
+    source,
+    level: "Custom",
+    bpm,
+    keySignature,
+    suggestedStartMidi,
+    handTip: `Detected in ${keySignature} at ~${bpm} BPM. Pick any Act below to loop-practice slow, or play through in Wait Mode.`,
+    acts,
+    steps,
+  };
+
+  return {
+    program,
+    tones: rawTones,
+    summary: {
+      keySignature,
+      bpm,
+      durationSec: Number(durationSec.toFixed(1)),
+      noteCount: rawTones.length,
+      uniquePitches: histMap.size,
+      dominantChords,
+      pitchHistogram,
+      averageConfidence,
+    },
+  };
+}
+
+/**
+ * Generates a realistic multi-harmonic sample piano melody PCM buffer (C–E–G–A–G–F–E–D–C + chords)
+ * so learners can test the full audio-to-keys DSP transcription in one click without needing an MP3 on hand.
+ */
+export function synthesizeDemoMelodyPcm(sampleRate = 22050): { pcm: Float32Array; expectedNotes: number[] } {
+  const sequence: Array<{ midis: number[]; durSec: number }> = [
+    { midis: [60], durSec: 0.42 },
+    { midis: [64], durSec: 0.42 },
+    { midis: [67], durSec: 0.42 },
+    { midis: [69], durSec: 0.42 },
+    { midis: [67], durSec: 0.55 },
+    { midis: [65], durSec: 0.42 },
+    { midis: [64], durSec: 0.42 },
+    { midis: [62], durSec: 0.42 },
+    { midis: [60], durSec: 0.65 },
+    { midis: [60, 64, 67], durSec: 0.7 },
+    { midis: [62, 67], durSec: 0.55 },
+    { midis: [60, 64, 67], durSec: 0.75 },
+  ];
+  const gapSec = 0.08;
+  const totalSec = sequence.reduce((s, item) => s + item.durSec + gapSec, 0.2);
+  const pcm = new Float32Array(Math.ceil(totalSec * sampleRate));
+  let cursor = Math.floor(0.08 * sampleRate);
+
+  for (const item of sequence) {
+    const len = Math.floor(item.durSec * sampleRate);
+    const scale = 0.55 / Math.sqrt(item.midis.length);
+    for (let i = 0; i < len && cursor + i < pcm.length; i++) {
+      const t = i / sampleRate;
+      const env = Math.min(1, t / 0.008) * Math.exp(-t * 3.1) * Math.min(1, (len - i) / (sampleRate * 0.03));
+      let sample = 0;
+      for (const midi of item.midis) {
+        const f = frequencyHz(midi, 440);
+        sample +=
+          Math.sin(2 * Math.PI * f * t) * 0.68 +
+          Math.sin(2 * Math.PI * f * 2 * t) * 0.22 +
+          Math.sin(2 * Math.PI * f * 3 * t) * 0.08 +
+          Math.sin(2 * Math.PI * f * 4 * t) * 0.04;
+      }
+      pcm[cursor + i]! += sample * env * scale;
+    }
+    cursor += len + Math.floor(gapSec * sampleRate);
+  }
+
+  return {
+    pcm,
+    expectedNotes: sequence.flatMap((s) => s.midis),
+  };
+}

@@ -1,0 +1,4 @@
+# Tracked floor-guard self-exclusions (regex literals inside the guard itself)
+scripts/floor-guard.mjs
+axe-results.json
+coverage/*

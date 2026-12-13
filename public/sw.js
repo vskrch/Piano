@@ -1,8 +1,9 @@
-const SHELL = "piano61-shell-v5";
-const SHELL_URLS = ["/", "/index.html", "/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png"];
+const SHELL = "piano61-shell-dev";
+const CONTENT = "piano61-content-v1";
+const SHELL_URLS = ["/", "/index.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png" /* build assets */];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(SHELL_URLS)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(SHELL_URLS.map((path) => new Request(path, { cache: "reload" })))));
 });
 
 self.addEventListener("message", (event) => {
@@ -13,9 +14,8 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k.startsWith("piano61-shell-") && k !== SHELL).map((k) => caches.delete(k))),
-    ),
+    ).then(() => self.clients.claim()),
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
@@ -23,26 +23,36 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/")) return;
   const html = req.mode === "navigate" || url.pathname === "/" || url.pathname.endsWith(".html") || url.pathname.endsWith("sw.js");
   if (html) {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          void caches.open(SHELL).then((cache) => cache.put(req, copy));
+          if (res.ok) {
+            const copy = res.clone();
+            event.waitUntil(caches.open(SHELL).then((cache) => cache.put(req, copy)).catch(console.warn));
+          }
           return res;
         })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match("/index.html"))),
+        .catch(async () => {
+          const cache = await caches.open(SHELL);
+          return (await cache.match(req)) || (await cache.match("/index.html")) || Response.error();
+        }),
     );
     return;
   }
+  const content = url.pathname.startsWith("/packs/") || url.pathname.startsWith("/models/");
+  if (!content && !url.pathname.startsWith("/assets/") && !SHELL_URLS.includes(url.pathname)) return;
+  const name = content ? CONTENT : SHELL;
   event.respondWith(
-    caches.match(req).then((hit) => {
+    // These same-origin files are static even when the server sends Vary: Origin.
+    caches.open(name).then((cache) => cache.match(req, { ignoreVary: true })).then((hit) => {
       if (hit) return hit;
       return fetch(req).then((res) => {
-        if (res.ok && (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/packs/"))) {
+        if (res.ok) {
           const copy = res.clone();
-          void caches.open(SHELL).then((cache) => cache.put(req, copy));
+          event.waitUntil(caches.open(name).then((cache) => cache.put(req, copy)).catch(console.warn));
         }
         return res;
       });

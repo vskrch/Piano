@@ -12,21 +12,29 @@
 - Do not name React state `performance`; it shadows `performance.now()`.
 - ReplayEngine.start must not advance the whole take.
 - `git push origin main` fails with `src refspec main does not match any` when the repo has zero commits. `main` is only an unborn branch name until the first commit exists.
+- First push to an empty GitHub repo makes that branch the default. A PR needs an existing base branch and at least one commit the base does not have. Do not push `main` when the user asked for `dev` first.
+- Read `CONSTRAINTS.md` before writing code; run `npm run check:fast` (<3s), `npm run check:task` (<4s), and `npm run check:full` (~13s).
+- Keep `#boot-fallback` `position: fixed; inset: 0` so hiding it on React mount causes 0.0000 CLS; plain `<div>` progress bars need `role="progressbar"` for `aria-label` under WCAG 2.1 AA.
 
 # Scratchpad
 
-Task: diagnose failed `git push --set-upstream origin main`.
+Task: Loop-engineer Piano61 to >99% measured score across audio realism, latency/performance, beginner piano teaching steps, MP3/YouTube audio-to-keys (Act Map + Tones + Keys Steps), and learner-first UX polish, while strictly preserving Piano61 contracts (honest development sound label, blocked Yamaha/iPad/release gates, zero React in `src/engine`, zero layout read/fetch/decode on note-on).
 
-[X] Cause: no commits yet on unborn `main`; GitHub repo `vskrch/Piano` is empty.
-[ ] First commit, then `git push -u origin main` — wait for explicit commit/push request.
+Loop 0 baseline (verified):
+- `npm run ci`: PASS (typecheck, 51/51 unit tests, prod build)
+- `PW_CHANNEL=chrome npm run test:browser`: PASS (5/5 Playwright tests)
+- Scorecard dimensions (Loop 0):
+  1. Audio realism & DSP (30%): raw Salamander playback works, but no velocity brilliance filter, white-noise reverb without early reflections/HF damping, static comb chorus (no LFO), hardcoded 20ms release, no soft limiter, linear 401-zone scan, loads 200 MB of out-of-range assets.
+  2. Latency & input (85%): cached pointer origin + coalesced moves + glissando exist, but linear zone scan, `window.setTimeout` in engine, touch response curve UI missing.
+  3. Beginner teaching steps (0%): not built yet.
+  4. MP3 & YouTube audio-to-keys + Act Map + Keys Steps (0%): not built yet.
+  5. Learner UX & visual polish (55%): 22 controls jammed in secondary bar, flat keys, no learning tabs/guides.
+  -> Loop 0 Total: 34.0% / 100%
 
-Previous task (paused): loop-engineer measurable UX, performance, richness, and quality above 99% without faking Yamaha/iPad/release gates.
-
-Loop 0 baseline: typecheck pass, 44/44 unit, Playwright 4/4. Known gaps: layout read on note-on, no coalesced moves, no glissando, extra mouse buttons, React held paint in handler, missing metro level / dual start / fullscreen.
-
-[ ] Loop 0 scorecard
-[ ] Loop 1 input path + held rAF + missing controls
-[ ] Remeasure until score >99% or honest blockers
-[ ] Browser play-through after rebuild
-[ ] S02/S07/E10/K04/R01/R03/R05/R06 remain blocked
-[ ] Phase 2-4 remain todo until R06
+Plan:
+[X] Loop 1: Audio realism & engine performance upgrade (`src/engine/dsp.ts`, `src/engine/effects.ts`, `src/engine/engine.ts`, `src/packs/manifest.ts`, `src/packs/loader.ts`) + unit tests
+[X] Loop 2: Beginner Piano Teaching Studio (`src/learn/lessons.ts`, `src/learn/coach.ts`) + unit tests
+[X] Loop 3: MP3 & YouTube Audio-to-Keys Studio (`src/learn/transcribe.ts`, `src/learn/youtube.ts`, Vite `/api/youtube-audio` middleware) + unit tests
+[X] Loop 4: Learner-first UI, 3D piano keys, Learn & Song Lab views, Touch Response selector (`src/ui/App.tsx`, `src/ui/app.css`, `src/ui/LearnPanel.tsx`, `src/ui/SongLabPanel.tsx`)
+[X] Loop 5: Measurable Scorecard suite (`tests/unit/scorecard.test.ts` — 24/24 = 100%), expanded Playwright E2E tests (7/7), live screenshot verification + layout polish, Service Worker `/api/` bypass
+[X] Verified S02/S07/E10/K04/R01/R03/R05/R06 remain honestly blocked and Phase 2-4 remain todo (`CHECK OK {"blocked": 8, "done": 47, "todo": 33}`)

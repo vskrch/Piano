@@ -1,0 +1,8 @@
+Salamander Grand Piano
+Author: Alexander Holm
+Source: FreePats / Alexander Holm
+Source URL: https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html
+License: Creative Commons Attribution 3.0
+License URL: https://creativecommons.org/licenses/by/3.0/
+Piano61's practice-grand adaptation selects four velocity layers, resamples to 32 kHz,
+and shortens and fades sample tails. It is an independent development sound.

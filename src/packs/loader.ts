@@ -1,5 +1,5 @@
 import { decodeWav, sha256Hex, type WavPcm } from "../engine/decode";
-import { validateManifest, type PackManifest } from "./manifest";
+import { activeRangeAssets, validateManifest, type PackManifest } from "./manifest";
 
 export interface LoadedPack {
   manifest: PackManifest;
@@ -26,18 +26,33 @@ export async function loadPack(
   const manifest = validateManifest(await manRes.json());
   const samples = new Map<string, WavPcm>();
   let bytesResident = 0;
-  const names = Object.keys(manifest.assets);
-  const concurrency = 4;
+  const names = activeRangeAssets(manifest);
+  const concurrency = 8;
   let idx = 0;
+  async function fetchAssetWithRetry(url: string): Promise<ArrayBuffer> {
+    const assetInit: RequestInit = {};
+    if (signal) assetInit.signal = signal;
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (signal?.aborted) throw new PackLoadError("aborted");
+      try {
+        const res = await fetch(url, assetInit);
+        if (!res.ok) throw new PackLoadError(`asset http ${res.status}`);
+        return await res.arrayBuffer();
+      } catch (e) {
+        lastErr = e;
+        if (signal?.aborted) throw new PackLoadError("aborted");
+      }
+    }
+    throw lastErr instanceof Error ? lastErr : new PackLoadError(String(lastErr));
+  }
+
   async function worker(): Promise<void> {
     while (idx < names.length) {
       const name = names[idx++]!;
       const meta = manifest.assets[name]!;
-      const assetInit: RequestInit = {};
-      if (signal) assetInit.signal = signal;
-      const res = await fetch(`${baseUrl}/samples/${name}`, assetInit);
-      if (!res.ok) throw new PackLoadError(`asset http ${name} ${res.status}`);
-      const buf = await res.arrayBuffer();
+      const buf = await fetchAssetWithRetry(`${baseUrl}/samples/${name}`);
+      if (signal?.aborted) throw new PackLoadError("aborted");
       if (buf.byteLength !== meta.bytes) throw new PackLoadError(`length mismatch ${name}`);
       const digest = await sha256Hex(buf);
       if (digest !== meta.sha256) throw new PackLoadError(`hash mismatch ${name}`);

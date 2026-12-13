@@ -1,5 +1,13 @@
 Salamander Grand Piano
 Author: Alexander Holm
 Source: FreePats / Alexander Holm
+Source URL: https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html
 License: Creative Commons Attribution 3.0
-This internal development pack is not a Yamaha PSR-E383 capture and is not certified voice 001.
+License URL: https://creativecommons.org/licenses/by/3.0/
+Piano61's practice-grand adaptation selects four velocity layers, resamples to 32 kHz,
+and shortens and fades sample tails. It is an independent development sound.
+
+Basic Pitch and its model are copyright 2022 Spotify AB, licensed under Apache 2.0.
+Source: https://github.com/spotify/basic-pitch-ts
+Piano61 adapts the windowing and overlap handling for streaming WebAssembly inference.
+License text is included with the model in public/models/basic-pitch-1/LICENSE.

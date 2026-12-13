@@ -81,6 +81,63 @@ export function validateManifest(raw: unknown): PackManifest {
   return m;
 }
 
+export interface ZoneIndex {
+  attackByKey: Map<number, PackZone[]>;
+  releaseByKey: Map<number, PackZone[]>;
+}
+
+export function buildZoneIndex(manifest: PackManifest): ZoneIndex {
+  const attackByKey = new Map<number, PackZone[]>();
+  const releaseByKey = new Map<number, PackZone[]>();
+  for (const z of manifest.zones) {
+    const lo = Math.max(0, z.lokey);
+    const hi = Math.min(127, z.hikey);
+    const target = z.trigger === "attack" ? attackByKey : releaseByKey;
+    for (let k = lo; k <= hi; k++) {
+      let bucket = target.get(k);
+      if (!bucket) {
+        bucket = [];
+        target.set(k, bucket);
+      }
+      bucket.push(z);
+    }
+  }
+  return { attackByKey, releaseByKey };
+}
+
+export function activeRangeAssets(manifest: PackManifest, range?: [number, number]): string[] {
+  const [lo, hi] = range ?? manifest.key_range;
+  const used = new Set<string>();
+  for (const z of manifest.zones) {
+    if (z.hikey >= lo && z.lokey <= hi && manifest.assets[z.asset]) {
+      used.add(z.asset);
+    }
+  }
+  return [...used];
+}
+
+export function resolveAttackIndexed(index: ZoneIndex, key: number, velocity: number): PackZone {
+  const bucket = index.attackByKey.get(key);
+  if (bucket) {
+    for (let i = 0; i < bucket.length; i++) {
+      const z = bucket[i]!;
+      if (z.lovel <= velocity && velocity <= z.hivel) return z;
+    }
+  }
+  throw new PackValidationError(`resolve attack key=${key} vel=${velocity} hits=0`);
+}
+
+export function resolveReleaseIndexed(index: ZoneIndex, key: number, velocity: number): PackZone[] {
+  const bucket = index.releaseByKey.get(key);
+  if (!bucket) return [];
+  const out: PackZone[] = [];
+  for (let i = 0; i < bucket.length; i++) {
+    const z = bucket[i]!;
+    if (z.lovel <= velocity && velocity <= z.hivel) out.push(z);
+  }
+  return out;
+}
+
 export function resolveAttack(manifest: PackManifest, key: number, velocity: number): PackZone {
   const hits = manifest.zones.filter(
     (z) =>

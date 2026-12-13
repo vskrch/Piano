@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-12T15:55:09.910020+00:00",
+  "updated": "2026-12-12T23:21:33.659347+00:00",
   "tickets": {
     "F01": {
       "status": "done",
@@ -96,9 +96,12 @@
         "public/packs/dev-grand/manifest.json",
         "NOTICE",
         "docs/evidence/S05-pack.md",
-        "tools/s05_measure.py"
+        "tools/s05_measure.py",
+        "docs/evidence/practice-studio.md",
+        "public/packs/practice-grand/manifest.json",
+        "scripts/make_practice_grand.py"
       ],
-      "notes": "Every key/velocity resolves. Encoded 621.9 MB, decoded 1243.9 MB, max seam RMS 7.99 dB. Seam listening not performed.",
+      "notes": "Bundled CC BY Salamander derivative. 199 assets, 42.0 MB encoded and 84.0 MB decoded PCM. All 61 keys and 127 velocities resolve. Listening and physical-device comparison pending.",
       "blocked_reason": ""
     },
     "S06": {
@@ -386,9 +389,11 @@
     "O06": {
       "status": "done",
       "evidence": [
-        "docs/evidence/O06-offline.md"
+        "docs/evidence/O06-offline.md",
+        "docs/evidence/practice-studio.md",
+        "tests/browser/smoke.spec.ts"
       ],
-      "notes": "Desktop browser offline reload reached Ready. iPad airplane-mode install not tested.",
+      "notes": "Desktop Chrome and WebKit verified offline restart of grand, manifest and cached AI import after shutting down the origin. Physical iPad airplane-mode install remains unverified.",
       "blocked_reason": ""
     },
     "T01": {
@@ -448,9 +453,10 @@
     "R02": {
       "status": "done",
       "evidence": [
-        "docs/evidence/R02-automated.md"
+        "docs/evidence/R02-automated.md",
+        "docs/evidence/practice-studio.md"
       ],
-      "notes": "44 unit tests, 4 Playwright, production build, desktop browser play-through. Device-only tests pending.",
+      "notes": "69 unit tests, 25 scorecard checks, all 11 browser tests in both Chrome and WebKit, and full quality gates passed. Reference comparison and physical-device proof remain pending.",
       "blocked_reason": ""
     },
     "R03": {

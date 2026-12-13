@@ -2,7 +2,7 @@
 
 Independent offline touch piano. Behavioral reference: Yamaha PSR-E383. This is not Yamaha software.
 
-Exact voice 001 release stays blocked until an authorized engine, grant, and PCM-equal reference path exist. The current internal sound is Salamander Grand Piano (CC-BY), labeled **Development sound • reference match pending**.
+The included Salamander Grand uses stereo recordings of a Yamaha C5 acoustic piano under CC BY 3.0. The app labels it **Development sound • Salamander Grand**. Exact voice 001 release requires an authorized engine, grant and PCM-equal reference path.
 
 ## Clean checkout
 
@@ -17,7 +17,9 @@ npm run preview
 
 Open `http://127.0.0.1:4173`, press **Start**, then play.
 
-Development pack: `public/packs/dev-grand` (local, gitignored). Pipeline fixture: `public/packs/fixture-sine`.
+The compact default pack ships in `public/packs/practice-grand`. The larger S05 development pack in `public/packs/dev-grand` is optional and gitignored. See [NOTICE](NOTICE) for attribution.
+
+Open **Learn Steps** for six guided lessons. In **Song Lab**, upload a local audio file to generate a practice map with on-device Basic Pitch. A YouTube link serves as a reference paired with a local audio copy. The analysis assets load on the first upload.
 
 ## Tickets
 

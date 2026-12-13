@@ -9,7 +9,18 @@ export interface PresetRecord {
   reason?: string;
 }
 
+export const DEFAULT_PRESET = "practice-grand";
+
 export const INTERNAL_PRESETS: PresetRecord[] = [
+  {
+    id: DEFAULT_PRESET,
+    display: "Salamander Grand",
+    category: "piano",
+    packUrl: "/packs/practice-grand",
+    available: true,
+    development: true,
+    certified: false,
+  },
   {
     id: "dev-grand",
     display: "Development grand",

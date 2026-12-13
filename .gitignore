@@ -1,6 +1,7 @@
 node_modules/
 dist/
 coverage/
+axe-results.json
 playwright-report/
 test-results/
 .vite/
