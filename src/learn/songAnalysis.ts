@@ -50,8 +50,28 @@ export type AnalysisInput =
 export type AnalysisStage = "voice" | "melody" | "notes";
 /** What the worker is doing: loading the models (downloaded on first use), then each analysis stage. */
 export type AnalysisStep = "load" | AnalysisStage;
-type AnalysisComplete = { result: TranscriptionResult; method: "ai" | "basic" | "sample" };
+/** `reason` says why the on-device AI could not run; it is present only on the "basic" and "sample" fallbacks. */
+type AnalysisComplete = { result: TranscriptionResult; method: "ai" | "basic" | "sample"; reason?: string };
 export type AnalysisMessage = AnalysisComplete | { progress: number; stage?: AnalysisStep } | { error: string };
+
+const REASON_MAX = 100;
+
+/** The line Song Lab shows after analysis: which detector made the map, and why when the AI could not run. */
+export function analysisMethodText(
+  method: AnalysisComplete["method"],
+  summary: TranscriptionResult["summary"],
+  reason?: string,
+): string {
+  if (method === "ai") {
+    return summary.vocalModelError
+      ? "Transcribed with on-device AI, but the vocal models could not load, so the melody comes from the instruments. Check your connection and analyse again for the sung tune."
+      : "Transcribed with on-device AI.";
+  }
+  const why = reason ? ` (${reason.length > REASON_MAX ? `${reason.slice(0, REASON_MAX - 1)}…` : reason})` : "";
+  return method === "basic"
+    ? `The on-device AI could not run, so basic note detection was used. It is much less accurate on real songs. Reload the page (or reopen the installed app) and analyse again.${why}`
+    : `The on-device AI could not run, so the sample used basic note detection; uploaded songs would be much less accurate. Reload the page (or reopen the installed app) and try again.${why}`;
+}
 
 export async function analyzeSong(
   file: File | null,

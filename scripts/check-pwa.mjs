@@ -78,6 +78,13 @@ if (!failures.length) {
       if (!exists(file)) fail(`sw.js shell lists missing dist/${file}`);
     }
   }
+  if (shellMatch) {
+    // An open or installed version must keep its own AI code after a deploy removes the hashed files.
+    const listed = shellMatch[1].split(",").map((entry) => entry.trim()).filter(Boolean);
+    if (!listed.some((entry) => /^"assets\/modelTranscription-[^"]*\.js"$/.test(entry))) fail("sw.js shell must precache the modelTranscription chunk");
+    if (!listed.some((entry) => /\.wasm"$/.test(entry))) fail("sw.js shell must precache the tfjs .wasm files");
+  }
+  if (!sw.includes('cache: "no-cache"')) fail('sw.js navigations must revalidate with cache: "no-cache"');
   if (!sw.includes("self.registration.scope")) fail("sw.js must resolve URLs against its registration scope");
   if (!sw.includes("const BASE = SCOPE.pathname;")) fail("sw.js must derive BASE from the registration scope");
   if (!sw.includes("SHELL_PATHS.map(shellUrl)")) fail("sw.js must map shell paths through shellUrl");

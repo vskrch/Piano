@@ -32,10 +32,13 @@ export default defineConfig({
       enforce: "post",
       generateBundle(_options, bundle) {
         const assets = Object.keys(bundle).filter((name) => /\.(js|css)$/.test(name)).sort();
-        const files = assets.filter((name) => !name.includes("modelTranscription"));
+        // The AI chunk and its tfjs .wasm files are precached too: an open or installed version must keep its own
+        // AI code after a deploy removes those hashed files from the server, or it falls back to basic detection.
+        const wasm = Object.keys(bundle).filter((name) => name.endsWith(".wasm")).sort();
+        const files = [...assets, ...wasm];
         // Include the shell inputs, not just hashed JS/CSS: a manifest, icon, or HTML-only change must
         // rotate the cache name or installed clients keep the old shell indefinitely.
-        const hash = createHash("sha256").update(assets.join("\n"));
+        const hash = createHash("sha256").update(files.join("\n"));
         const html = bundle["index.html"];
         if (html?.type === "asset") hash.update(String(html.source));
         for (const file of ["public/manifest.webmanifest", "public/icon-192.png", "public/icon-512.png", "public/icon-512-maskable.png", "public/sw.js"]) {

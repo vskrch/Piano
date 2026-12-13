@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { disposeSongModels, loadVocalModels, MODEL_SAMPLE_RATE, transcribeWithModel, type SongModels } from "../../src/learn/modelTranscription";
-import { synthesizeDemoMelodyPcm } from "../../src/learn/transcribe";
+import { disposeSongModels, loadVocalModels, MODEL_SAMPLE_RATE, recoverVoiceGaps, recoverVoiceOnsets, transcribeWithModel, type SongModels } from "../../src/learn/modelTranscription";
+import { makePracticeMap, synthesizeDemoMelodyPcm } from "../../src/learn/transcribe";
+import type { DetectedTone } from "../../src/learn/transcribe";
 import type { PitchTrack } from "../../src/learn/vocalPitch";
 import { loadModels } from "../songModels";
 
@@ -43,6 +44,41 @@ const { pcm } = synthesizeDemoMelodyPcm(MODEL_SAMPLE_RATE);
 const frames = Math.floor(pcm.length / MODEL_SAMPLE_RATE / 0.01);
 const TUNE = [67, 69, 71, 72, 71, 69, 67, 65, 64, 62];
 
+it("recovers bounded gaps only on a track with repeated vocal-instrument agreement", () => {
+  const tone = (midi: number, startMs: number, endMs: number): DetectedTone =>
+    ({ midi, startMs, endMs, durationMs: endMs - startMs, confidence: 0.8, note: "", hz: 0, velocity: 90 });
+  const voice = [tone(60, 0, 300), tone(62, 400, 700), tone(60, 800, 1100), tone(62, 1200, 1500), tone(64, 2300, 2600)];
+  const backing = [...voice.slice(0, 4), tone(60, 1600, 1850), tone(62, 1900, 2200)];
+  const recovered = recoverVoiceGaps(voice, backing);
+  expect(recovered.map(n => n.startMs)).toEqual([0, 400, 800, 1200, 1600, 1900, 2300]);
+  expect(recovered.slice(4, 6).every(n => n.inferredLead)).toBe(true);
+  expect(backing.every(n => !n.inferredLead)).toBe(true);
+  expect(recoverVoiceGaps(voice, backing.slice(4))).toEqual(voice);
+  expect(recoverVoiceGaps(voice, [...backing, tone(62, 1700, 1950)])).toEqual(voice);
+  expect(recoverVoiceGaps(voice, [...backing.slice(0, 5), tone(62, 1900, 2340)])).toEqual(voice);
+  expect(recoverVoiceGaps(voice, [...backing.slice(0, 4), tone(62, 1600, 1800)])).toEqual(voice);
+});
+
+it("recovers late voice attacks only from overlapping same-pitch evidence", () => {
+  const tone = (midi: number, startMs: number, endMs: number, confidence = 0.8): DetectedTone =>
+    ({ midi, startMs, endMs, durationMs: endMs - startMs, confidence, note: "", hz: 0, velocity: 90 });
+  const voice = [tone(67, 90, 300), tone(69, 400, 600), tone(72, 868, 1100), tone(72, 1200, 1400)];
+  const backing = [tone(67, 2, 280), tone(57, 310, 700), tone(72, 606, 1050), tone(72, 1000, 1400)];
+  const recovered = recoverVoiceOnsets(voice, backing);
+  expect(recovered.map(n => n.startMs)).toEqual([2, 400, 606, 1200]);
+  expect(recovered.map(n => n.endMs)).toEqual([300, 600, 1100, 1400]);
+  expect(recovered.map(n => n.durationMs)).toEqual([298, 200, 494, 200]);
+  expect(voice[0]!.startMs).toBe(90);
+  const map = makePracticeMap([...recovered, ...backing], { durationSec: 2, bpm: 120, title: "Voice", source: "audio" });
+  expect(map.program.steps[0]!.strikes?.filter(n => n.midi === 67)).toEqual([
+    { midi: 67, startMs: 2, durationMs: 298, velocity: 90 },
+  ]);
+  expect(recoverVoiceOnsets([tone(67, 400, 600)], [tone(67, 99, 600)])[0]!.startMs).toBe(400);
+  expect(recoverVoiceOnsets([tone(67, 400, 600)], [tone(67, 200, 600, 0.49)])[0]!.startMs).toBe(400);
+  expect(recoverVoiceOnsets([tone(67, 400, 600)], [tone(67, 200, 499)])[0]!.startMs).toBe(400);
+  expect(recoverVoiceOnsets([tone(67, 400, 600)], [tone(67, 360, 600)])[0]!.startMs).toBe(400);
+});
+
 /** A sung tune at a 10 ms hop: 400 ms notes with 100 ms breaths, the whole recording through. */
 function sungTrack(): PitchTrack {
   const midi = new Float32Array(frames).fill(Number.NaN);
@@ -65,6 +101,20 @@ beforeAll(async () => {
 afterAll(() => disposeSongModels(models));
 
 describe("Song Lab routing", () => {
+  it("keeps the recovered vocal release in Full playback", () => {
+    stub.voiceShare = 0.5;
+    const track = sungTrack();
+    for (let i = 0; i < 50; i++) {
+      track.midi[i] = i >= 18 && i < 49 ? 60 : Number.NaN;
+      track.confidence[i] = i >= 18 && i < 49 ? 0.9 : 0;
+    }
+    stub.track = track;
+    const result = transcribeWithModel(pcm, "Recovered", models, () => undefined);
+    const first = result.lead![0]!;
+    expect(first.startMs).toBeLessThan(180);
+    const strike = result.program.steps.flatMap(s => s.strikes ?? []).find(s => s.midi === 60 && s.startMs === first.startMs);
+    expect(strike?.durationMs).toBe(first.durationMs);
+  });
   it("takes the tune from the separated voice and the chords from the accompaniment", () => {
     stub.voiceShare = 0.5;
     stub.track = sungTrack();

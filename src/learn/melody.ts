@@ -9,7 +9,7 @@ const VOICED_DB = -30;
 /** Spread of a held note around its key, in semitones: vibrato and gamaka stay on one key. */
 const NOTE_SIGMA = 0.4;
 /** Cost of changing key inside a phrase, in units of the squared spread. */
-const KEY_CHANGE = 6;
+const KEY_CHANGE = 10;
 /** A sung note shorter than this is a slide or grace into its neighbour, not a key to press. */
 const MIN_NOTE_MS = 90;
 
@@ -35,10 +35,12 @@ export function tuningOffset(track: PitchTrack): number {
   const n = midi.length;
   const sum = new Float64Array(n + 1);
   const voiced = new Int32Array(n + 1);
+  const jumps = new Int32Array(n + 1);
   for (let t = 0; t < n; t++) {
     const ok = confidence[t]! > 0.5 && Number.isFinite(midi[t]!);
     sum[t + 1] = sum[t]! + (ok ? midi[t]! : 0);
     voiced[t + 1] = voiced[t]! + (ok ? 1 : 0);
+    jumps[t + 1] = jumps[t]! + (t > 0 && Math.abs(midi[t]! - midi[t - 1]!) >= 0.8 ? 1 : 0);
   }
   const w = TUNING_WINDOW;
   const mean = (a: number) => (voiced[a + w]! - voiced[a]! === w ? (sum[a + w]! - sum[a]!) / w : Number.NaN);
@@ -46,7 +48,7 @@ export function tuningOffset(track: PitchTrack): number {
   let y = 0;
   for (let a = 0; a + 2 * w <= n; a++) {
     const held = mean(a);
-    if (!(Math.abs(held - mean(a + w)) < TUNING_STEADY)) continue;
+    if (jumps[a + 2 * w]! !== jumps[a + 1]! || !(Math.abs(held - mean(a + w)) < TUNING_STEADY)) continue;
     const angle = 2 * Math.PI * (held - Math.round(held));
     x += Math.cos(angle);
     y += Math.sin(angle);
@@ -97,41 +99,59 @@ interface Span {
   end: number;
 }
 
-/** Folds notes shorter than MIN_NOTE_MS into the touching neighbour (the previous one, else the next) and drops isolated blips. */
-function mergeShort(spans: Span[]): Span[] {
-  const minFrames = Math.round(MIN_NOTE_MS / 1000 / PITCH_HOP_SEC);
-  const out: Span[] = [];
-  for (const span of spans) {
-    const prev = out.at(-1);
-    if (span.end - span.start < minFrames && prev && prev.end === span.start) {
-      prev.end = span.end;
-      continue;
+/** Attenuate repeated smooth oscillations whose center stays fixed across two cycles. */
+function smoothVibrato(pitch: Float32Array, from: number, to: number): void {
+  const sums = new Float64Array(to - from);
+  const counts = new Uint16Array(to - from);
+  for (let start = from; start + 30 <= to; start += 5) {
+    for (let period = 15; period <= 22; period++) {
+      const length = period * 2;
+      if (start + length > to) continue;
+      let error = 0;
+      let sum = 0;
+      let smooth = true;
+      let low = Infinity;
+      let high = -Infinity;
+      for (let i = 0; i < length; i++) {
+        const value = pitch[start + i]!;
+        sum += value;
+        low = Math.min(low, value);
+        high = Math.max(high, value);
+        if (i && Math.abs(value - pitch[start + i - 1]!) > 0.5) smooth = false;
+        if (i >= period) error += Math.abs(value - pitch[start + i - period]!);
+      }
+      if (!smooth || high - low < 1 || error / (length - period) > 0.12) continue;
+      const center = sum / length;
+      for (let i = 0; i < length; i++) {
+        const index = start - from + i;
+        sums[index] = sums[index]! + center;
+        counts[index] = counts[index]! + 1;
+      }
+      break;
     }
-    out.push({ ...span });
   }
-  const kept: Span[] = [];
-  for (let i = 0; i < out.length; i++) {
-    const span = out[i]!;
-    if (span.end - span.start >= minFrames) {
-      kept.push(span);
-      continue;
-    }
-    const next = out[i + 1];
-    if (next && next.start === span.end) next.start = span.start;
-  }
-  return kept;
+  for (let i = 0; i < sums.length; i++) if (counts[i]) pitch[from + i] = sums[i]! / counts[i]!;
 }
 
 /** Piano notes of the sung line, tuned to the recording's own concert pitch. */
 export function melodyFromPitch(track: PitchTrack): Melody {
-  const tuningCents = tuningOffset(track);
-  const shift = tuningCents / 100;
   const { midi, confidence, levelDb } = track;
   const pitch = new Float32Array(midi.length).fill(Number.NaN);
   for (let t = 0; t < midi.length; t++) {
-    if (confidence[t]! > VOICED_CONFIDENCE && levelDb[t]! > VOICED_DB && Number.isFinite(midi[t]!)) pitch[t] = midi[t]! - shift;
+    if (confidence[t]! > VOICED_CONFIDENCE && levelDb[t]! > VOICED_DB && Number.isFinite(midi[t]!)) pitch[t] = midi[t]!;
   }
+  for (let t = 0; t < pitch.length;) {
+    if (Number.isNaN(pitch[t]!)) { t++; continue; }
+    let end = t;
+    while (end < pitch.length && !Number.isNaN(pitch[end]!)) end++;
+    smoothVibrato(pitch, t, end);
+    t = end;
+  }
+  const tuningCents = tuningOffset({ ...track, midi: pitch });
+  const shift = tuningCents / 100;
+  for (let t = 0; t < pitch.length; t++) pitch[t] = pitch[t]! - shift;
   const spans: Span[] = [];
+  const minFrames = Math.round(MIN_NOTE_MS / 1000 / PITCH_HOP_SEC);
   for (let t = 0; t < pitch.length;) {
     if (Number.isNaN(pitch[t]!)) {
       t++;
@@ -141,14 +161,52 @@ export function melodyFromPitch(track: PitchTrack): Melody {
     while (end < pitch.length && !Number.isNaN(pitch[end]!)) end++;
     const keys = segmentRun(pitch, t, end);
     for (let i = 0; i < keys.length;) {
+      let j = i + 1;
+      while (j < keys.length && keys[j] === keys[i]) j++;
+      if (j - i >= minFrames) { i = j; continue; }
+      let stop = j;
+      let previous = keys[i]!;
+      let direction = 0;
+      while (stop < keys.length) {
+        let next = stop + 1;
+        while (next < keys.length && keys[next] === keys[stop]) next++;
+        const delta = keys[stop]! - previous;
+        if (next - stop >= minFrames || (direction && Math.sign(delta) !== direction)) break;
+        direction = Math.sign(delta);
+        previous = keys[stop]!;
+        stop = next;
+      }
+      if (stop - i >= 30 && Math.abs(previous - keys[i]!) >= 4) {
+        const groups = Math.floor((stop - i) / 15);
+        for (let g = 0; g < groups; g++) {
+          const a = i + Math.floor(g * (stop - i) / groups);
+          const b = i + Math.floor((g + 1) * (stop - i) / groups);
+          keys.fill(keys[Math.floor((a + b) / 2)]!, a, b);
+        }
+      }
+      i = stop;
+    }
+    let last: Span | undefined;
+    for (let i = 0; i < keys.length;) {
       let j = i;
       while (j < keys.length && keys[j] === keys[i]) j++;
-      spans.push({ midi: keys[i]!, start: t + i, end: t + j });
+      if (j - i < minFrames) {
+        if (last) last.end = t + j;
+      } else if (last && last.midi === keys[i]) {
+        last.end = t + j;
+      } else {
+        last = { midi: keys[i]!, start: last ? t + i : t, end: t + j };
+        spans.push(last);
+      }
       i = j;
+    }
+    if (!last && end - t >= minFrames) {
+      const sorted = pitch.slice(t, end).sort();
+      spans.push({ midi: Math.round(sorted[Math.floor(sorted.length / 2)]!), start: t, end });
     }
     t = end;
   }
-  const notes = mergeShort(spans).map(({ midi: key, start, end }): DetectedTone => {
+  const notes = spans.map(({ midi: key, start, end }): DetectedTone => {
     let conf = 0;
     let level = 0;
     for (let t = start; t < end; t++) {
