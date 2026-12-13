@@ -1,0 +1,186 @@
+{
+ "format": 1,
+ "dtype": "float16",
+ "bytes": 973104,
+ "sha256": "64ff6783de168442cccc091aa71e9789b8908a309c323b998f9df4d97deee28d",
+ "name": "CREPE tiny pitch tracker",
+ "source": "https://github.com/maxrmorrison/torchcrepe (torchcrepe/assets/tiny.pth, converted from https://github.com/marl/crepe)",
+ "license": "MIT",
+ "tensors": {
+  "conv1.kernel": {
+   "shape": [
+    512,
+    1,
+    1,
+    128
+   ],
+   "offset": 0
+  },
+  "conv1.bias": {
+   "shape": [
+    128
+   ],
+   "offset": 65536
+  },
+  "conv1.scale": {
+   "shape": [
+    128
+   ],
+   "offset": 65664
+  },
+  "conv1.shift": {
+   "shape": [
+    128
+   ],
+   "offset": 65792
+  },
+  "conv2.kernel": {
+   "shape": [
+    64,
+    1,
+    128,
+    16
+   ],
+   "offset": 65920
+  },
+  "conv2.bias": {
+   "shape": [
+    16
+   ],
+   "offset": 196992
+  },
+  "conv2.scale": {
+   "shape": [
+    16
+   ],
+   "offset": 197008
+  },
+  "conv2.shift": {
+   "shape": [
+    16
+   ],
+   "offset": 197024
+  },
+  "conv3.kernel": {
+   "shape": [
+    64,
+    1,
+    16,
+    16
+   ],
+   "offset": 197040
+  },
+  "conv3.bias": {
+   "shape": [
+    16
+   ],
+   "offset": 213424
+  },
+  "conv3.scale": {
+   "shape": [
+    16
+   ],
+   "offset": 213440
+  },
+  "conv3.shift": {
+   "shape": [
+    16
+   ],
+   "offset": 213456
+  },
+  "conv4.kernel": {
+   "shape": [
+    64,
+    1,
+    16,
+    16
+   ],
+   "offset": 213472
+  },
+  "conv4.bias": {
+   "shape": [
+    16
+   ],
+   "offset": 229856
+  },
+  "conv4.scale": {
+   "shape": [
+    16
+   ],
+   "offset": 229872
+  },
+  "conv4.shift": {
+   "shape": [
+    16
+   ],
+   "offset": 229888
+  },
+  "conv5.kernel": {
+   "shape": [
+    64,
+    1,
+    16,
+    32
+   ],
+   "offset": 229904
+  },
+  "conv5.bias": {
+   "shape": [
+    32
+   ],
+   "offset": 262672
+  },
+  "conv5.scale": {
+   "shape": [
+    32
+   ],
+   "offset": 262704
+  },
+  "conv5.shift": {
+   "shape": [
+    32
+   ],
+   "offset": 262736
+  },
+  "conv6.kernel": {
+   "shape": [
+    64,
+    1,
+    32,
+    64
+   ],
+   "offset": 262768
+  },
+  "conv6.bias": {
+   "shape": [
+    64
+   ],
+   "offset": 393840
+  },
+  "conv6.scale": {
+   "shape": [
+    64
+   ],
+   "offset": 393904
+  },
+  "conv6.shift": {
+   "shape": [
+    64
+   ],
+   "offset": 393968
+  },
+  "dense.kernel": {
+   "shape": [
+    256,
+    360
+   ],
+   "offset": 394032
+  },
+  "dense.bias": {
+   "shape": [
+    360
+   ],
+   "offset": 486192
+  }
+ }
+}

@@ -46,13 +46,17 @@ export type AnalysisInput =
   | { kind: "file"; pcm: Float32Array<ArrayBuffer>; sampleRate: number; title: string }
   | { kind: "sample"; sampleRate: number; title: string };
 
+/** Analysis stages, in order: separate the voice, follow its melody, then find the instruments' notes. */
+export type AnalysisStage = "voice" | "melody" | "notes";
+/** What the worker is doing: loading the models (downloaded on first use), then each analysis stage. */
+export type AnalysisStep = "load" | AnalysisStage;
 type AnalysisComplete = { result: TranscriptionResult; method: "ai" | "basic" | "sample" };
-export type AnalysisMessage = AnalysisComplete | { progress: number } | { error: string };
+export type AnalysisMessage = AnalysisComplete | { progress: number; stage?: AnalysisStep } | { error: string };
 
 export async function analyzeSong(
   file: File | null,
   signal: AbortSignal,
-  onProgress: (progress: number) => void,
+  onProgress: (progress: number, stage?: AnalysisStep) => void,
 ): Promise<AnalysisComplete> {
   signal.throwIfAborted();
   let input: AnalysisInput = { kind: "sample", sampleRate: SAMPLE_RATE, title: "Sample Concert Melody" };
@@ -95,7 +99,7 @@ export async function analyzeSong(
     cancel = () => reject(signal.reason);
     signal.addEventListener("abort", cancel, { once: true });
     worker.onmessage = ({ data }: MessageEvent<AnalysisMessage>) => {
-      if ("progress" in data) onProgress(data.progress);
+      if ("progress" in data) onProgress(data.progress, data.stage);
       else if ("error" in data) reject(new Error(data.error));
       else resolve(data);
     };

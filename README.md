@@ -15,7 +15,7 @@ No account, no app backend, and no app store. Audio, takes, and progress stay in
 
 - **Play** — 61 keys from C2 to C7, multi-touch and glissando, position-based velocity, sustain with latch, panic, transpose, A4 tuning, split/dual modes, reverb and tone controls.
 - **Learn** — a four-step first-run tour (Middle C, finger numbers, the Listen / Wait / Play-in-time loop), then 18 lessons with right/left/both hands, 50–100% speed, act loops, stars, and local progress.
-- **Song Lab** — upload an audio or video file up to 100 MB, or try the built-in Sample Song. The on-device Basic Pitch model finds notes; Piano61 adds key, tempo, chords, detected-note pills, Easy / Medium / Full arrangements, finger cues, a coach plan, and MIDI export.
+- **Song Lab** — upload an audio or video file up to 100 MB, or try the built-in Sample Song. On-device models separate the vocals (Spleeter), follow the sung melody (CREPE), and find the instruments' notes (Basic Pitch); Piano61 adds key, tempo, chords, detected-note pills, Easy / Medium / Full arrangements, finger cues, a coach plan, review flags, and MIDI export.
 - **Capture** — record takes, play them back, and export MIDI or WAV. Takes and practice state survive reloads.
 - **Install** — a real PWA: manifest, maskable icons, offline shell, and a service worker scoped to the deployment path. The app is usable immediately at [vskrch.github.io/Piano](https://vskrch.github.io/Piano/).
 
@@ -27,12 +27,12 @@ Open [**vskrch.github.io/Piano**](https://vskrch.github.io/Piano/) and press **S
 - **Android (Chrome):** menu → **Install app** or **Add to Home screen**.
 - **Desktop (Chrome / Edge):** install icon in the address bar, or the browser menu → **Install Piano61**.
 
-After the first load and the grand finishes preparing, the keyboard reloads offline from the local cache. A successful Song Lab import also caches the AI model. Browsers may evict site data; keep free storage if you rely on offline use.
+After the first load and the grand finishes preparing, the keyboard reloads offline from the local cache. A successful Song Lab import also caches the AI models (about 22 MB, downloaded on the first song). Browsers may evict site data; keep free storage if you rely on offline use.
 
 ## Song Lab
 
 1. Open **Song Lab** and upload a local MP3, M4A, WAV, or video file — or choose **Try Sample Song**.
-2. Wait for the on-device model to finish. You get the key, tempo, chord symbols, detected notes, and a practice plan.
+2. Wait while the models separate the vocals, follow the sung melody, and find the notes and chords. You get the key, tempo, chord symbols, detected notes, where the melody came from, and a practice plan. A song without singing keeps its top line as the melody.
 3. Choose **Easy · Melody**, **Medium · Melody + Bass**, or **Full · All notes**, then follow the coach plan: slow to 50%, loop one act, use **Wait for me** for one hand, then **Play in time** for stars.
 4. **Export practice MIDI** to keep working in another tool.
 
@@ -89,7 +89,7 @@ npm run check:songs
 QUALITY_BROWSER=1 python3 tools/quality_score.py
 ```
 
-Latest verified on 2026-12-12: **146/146** unit tests, **28/28** scorecard checks, **18/18** browser tests, **17/17** composite quality checks, **20/20** audio checks, **8/8** Song Lab checks plus the built-in demo, **1/1** Pages PWA check, **91.48%** project coverage (**92.8%** changed lines), **85.29 kB** JS and **2.36 kB** CSS (Brotli), LCP **112 ms**, CLS **0**, and **0** critical/serious axe violations. The floor and thresholds live in [CONSTRAINTS.md](CONSTRAINTS.md).
+Latest verified on 2026-12-13: **185/185** unit tests, **28/28** scorecard checks, **21/21** browser tests, **17/17** composite quality checks, **20/20** audio checks, **11/11** Song Lab checks plus the built-in demo, **1/1** Pages PWA check, **92.66%** project coverage (**93.7%** changed lines), **85.83 kB** JS and **2.38 kB** CSS (Brotli), LCP **104 ms**, CLS **0**, and **0** critical/serious axe violations. The floor and thresholds live in [CONSTRAINTS.md](CONSTRAINTS.md).
 
 ## Architecture
 
@@ -99,7 +99,8 @@ src/learn/      on-device transcription, course, arrangement, session logic; no 
 src/packs/      manifest validation, sample loading, preset catalogue
 src/ui/         React shell, keyboard, note highway, first-run tour, Song Lab
 public/packs/   attributed Salamander-derived practice grand + pipeline fixture
-public/models/  Basic Pitch graph model and licence
+public/models/  Basic Pitch, Spleeter vocal and CREPE pitch models, with licences
+tools/          plan tracking, quality scoring, and the dev-only model exporter
 tests/          unit, browser, audio, benchmark, and Pages PWA suites
 ```
 
@@ -109,7 +110,7 @@ The compact practice pack is **40.35 MB / 199 assets**: four velocity layers at 
 
 Piano61 is an independent project, not Yamaha software. The included sound is an independent **Salamander Grand** derivative, labelled **Development sound • Salamander Grand**. It is **not Yamaha voice 001**, and it is not presented as a certified Yamaha instrument. Exact voice 001, certified effects, and physical iPad qualification remain blocked on rights, reference vectors, and hardware. See [docs/handoff.md](docs/handoff.md) and [NOTICE](NOTICE) for attribution.
 
-Song analysis is a practice aid built on [Basic Pitch](https://github.com/spotify/basic-pitch-ts), not a commercial transcription service. Accuracy on dense mixes is not claimed; solo piano and clear melodies work best.
+Song analysis is a practice aid built on [Basic Pitch](https://github.com/spotify/basic-pitch-ts), [Spleeter](https://github.com/deezer/spleeter) and [CREPE](https://github.com/marl/crepe), not a commercial transcription service. On two full commercial songs the sung melody matched a studio-grade reference on 71% and 83% of sung frames (see [evidence](docs/evidence/practice-studio.md)); flagged steps and unflagged ones can still be wrong, so check them by ear with **Review notes**.
 
 ## Project docs
 

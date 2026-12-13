@@ -94,7 +94,8 @@ export function leadFromPcm(pcm: Float32Array, sampleRate: number): DetectedTone
     }
     peaks.push(peak);
     scores.push(row.map((value) => value / peak));
-    times.push(start / sampleRate);
+    // Stamp each frame at its window centre; the window start would put every note 46 ms early.
+    times.push((start + FFT_SIZE / 2) / sampleRate);
   }
   if (!scores.length) return [];
 
@@ -151,9 +152,8 @@ export function leadFromPcm(pcm: Float32Array, sampleRate: number): DetectedTone
       // Cross-check the spectral path against waveform repetition at the proposed pitch.
       const hz = frequencyHz(current.midi, 440);
       const lag = Math.round(sampleRate / hz);
-      const center = FFT_SIZE / 2;
-      const first = Math.round(current.start * sampleRate) + center;
-      const last = Math.min(pcm.length, Math.round(current.end * sampleRate) + center);
+      const first = Math.round(current.start * sampleRate);
+      const last = Math.min(pcm.length, Math.round(current.end * sampleRate));
       let energy = 0;
       let product = 0;
       for (let i = first + lag; i < last; i++) {

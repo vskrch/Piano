@@ -13,3 +13,20 @@ Basic Pitch and its model are copyright 2022 Spotify AB, licensed under Apache 2
 Source: https://github.com/spotify/basic-pitch-ts
 Piano61 adapts the windowing and overlap handling for streaming WebAssembly inference.
 License text is included with the model in public/models/basic-pitch-1/LICENSE.
+
+Spleeter 2-stems vocal model: copyright (c) 2019-present Deezer SA, MIT licence.
+Source: https://github.com/deezer/spleeter (release v1.4.0, 2stems.tar.gz,
+sha256 f3a90b39dd2874269e8b05a48a86745df897b848c61f3958efc80a39152bd692).
+The authors' JOSS paper (doi:10.21105/joss.02154) states that the code and the
+pre-trained models are released under the MIT licence; deezer/spleeter issue #898
+notes that the README names only the code. Piano61 ships the vocal U-Net only,
+converted to float16 by tools/export_song_models.py (batch norm folded, transposed
+convolutions rewritten as sub-pixel convolutions), with the licence text in
+public/models/spleeter-vocals-1/LICENSE.
+
+CREPE pitch tracker ("tiny" capacity): copyright (c) 2018 Jong Wook Kim, MIT licence.
+Weights from torchcrepe, copyright (c) 2020 Max Morrison, MIT licence.
+Sources: https://github.com/marl/crepe and https://github.com/maxrmorrison/torchcrepe
+(tiny.pth, sha256 d4993eea36ed1a0ad9ac549c740dae5265b049ce72004f00c2f59e01c0be8432).
+Converted to float16 by tools/export_song_models.py, with both licence texts in
+public/models/crepe-tiny-1/LICENSE.

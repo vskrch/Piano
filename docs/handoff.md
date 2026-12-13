@@ -8,7 +8,7 @@ LAN iPad preview: `npm run ipad`, then `http://<LAN-IP>:4173`.
 
 Sound: Salamander development pack, labeled **Development sound • Salamander Grand**. Fixture pack is pipeline-only. Neither is Yamaha 001.
 
-New users start with a four-step tour (Middle C, finger numbers, practice loop); **Help** reopens it. Learn Steps has 18 lessons. Song Lab turns a local MP3 or the built-in sample into an Easy / Medium / Full map with key, tempo, chords, notes, acts, finger cues and a practice plan. A YouTube link is a watch-along reference, not downloaded audio.
+New users start with a four-step tour (Middle C, finger numbers, practice loop); **Help** reopens it. Learn Steps has 18 lessons. Song Lab turns a local MP3 or the built-in sample into an Easy / Medium / Full map with key, tempo, chords, notes, acts, finger cues and a practice plan; for sung songs the melody comes from the separated vocals (Spleeter + CREPE). Regenerate the vocal models with `tools/export_song_models.py` (needs TensorFlow and PyTorch; see its header). A YouTube link is a watch-along reference, not downloaded audio.
 
 ## Blocked
 

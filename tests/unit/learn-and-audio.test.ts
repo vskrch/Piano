@@ -356,7 +356,8 @@ describe("Loop 3 · MP3/Audio DSP transcription, Act Map, Chords & YouTube parse
       weightData: weights.buffer,
     }));
     try {
-      const detected = transcribeWithModel(pcm, "Sampled grand", graph, () => undefined);
+      // Basic Pitch alone: a solo piano has no voice to separate.
+      const detected = transcribeWithModel(pcm, "Sampled grand", { notes: graph, separator: null, pitch: null }, () => undefined);
       expect(detected.program.steps.map((step) => step.notes)).toEqual(notes);
       const detectedNotes = detected.tones.map((tone) => tone.midi);
       expect(detectedNotes, JSON.stringify(detected.tones.slice(-6))).toEqual(notes.flat());

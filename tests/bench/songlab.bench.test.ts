@@ -1,16 +1,15 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
-import { io, loadGraphModel, setBackend, type GraphModel } from "@tensorflow/tfjs";
-import { setThreadsCount, setWasmPaths } from "@tensorflow/tfjs-backend-wasm";
+import { afterAll, describe, expect, it } from "vitest";
 import { decodeWav, type WavPcm } from "../../src/engine/decode";
 import { zoneVelocityGain } from "../../src/engine/pcm";
 import { arrangeSong, extractMelody, findSections } from "../../src/learn/arrange";
 import { fingeringProblems } from "../../src/learn/course";
 import { leadFromPcm, mixedRecordingLead } from "../../src/learn/leadTrack";
-import { MODEL_PATH, MODEL_SAMPLE_RATE, transcribeWithModel } from "../../src/learn/modelTranscription";
+import { disposeSongModels, MODEL_SAMPLE_RATE, transcribeWithModel, type SongModels } from "../../src/learn/modelTranscription";
 import { detectKeySignature, makePracticeMap, synthesizeDemoMelodyPcm, type DetectedTone } from "../../src/learn/transcribe";
 import { resolveAttack, validateManifest } from "../../src/packs/manifest";
+import { loadModels } from "../songModels";
 
 // Song Lab benchmark: real piano samples, the shipped model, ground truth known by construction.
 const SR = MODEL_SAMPLE_RATE;
@@ -127,18 +126,11 @@ function f1(found: Pick<DetectedTone, "midi" | "startMs">[], truth: Note[], octa
   return p + r ? (2 * p * r) / (p + r) : 0;
 }
 
-async function model(): Promise<GraphModel> {
-  const path = `public${MODEL_PATH}`;
-  const data = JSON.parse(readFileSync(path, "utf8"));
-  setWasmPaths(resolve("node_modules/@tensorflow/tfjs-backend-wasm/dist") + "/");
-  setThreadsCount(1);
-  await setBackend("wasm");
-  return loadGraphModel(io.fromMemory({
-    modelTopology: data.modelTopology,
-    weightSpecs: data.weightsManifest[0].weights,
-    weightData: new Uint8Array(readFileSync(resolve(path, "../group1-shard1of1.bin"))).buffer,
-  }));
-}
+let shared: Promise<SongModels> | null = null;
+const model = () => (shared ??= loadModels());
+afterAll(async () => {
+  if (shared) disposeSongModels(await shared);
+});
 
 describe("Song Lab benchmark", () => {
   it("turns realistic recordings into playable, correct practice maps", async () => {
@@ -146,7 +138,7 @@ describe("Song Lab benchmark", () => {
     const rows: Array<Record<string, unknown>> = [];
     let audioSec = 0;
     let workSec = 0;
-    try {
+    {
       for (const s of SONGS) {
         const seconds = s.melody.at(-1)!.start + 2;
         const versions: Record<string, Float32Array> = {};
@@ -174,7 +166,7 @@ describe("Song Lab benchmark", () => {
           const played = easy.steps.map(step => ({ midi: step.notes[0]! - easy.octaveShift, startMs: step.startMs }));
           row[`${name}PracticeF1`] = f1(played, s.melody, name === "vocal");
           row[`${name}PracticeExactF1`] = f1(played, s.melody);
-          row[`${name}LeadSelected`] = mixedRecordingLead(result.tones, result.lead);
+          row[`${name}MelodySource`] = result.summary.melodySource;
           if (name === "band") {
             row.key = detectKeySignature(result.tones);
             row.keyOk = row.key === s.key;
@@ -192,8 +184,6 @@ describe("Song Lab benchmark", () => {
         }
         rows.push(row);
       }
-    } finally {
-      graph.dispose();
     }
     const mean = (k: string) => rows.reduce((sum, r) => sum + (r[k] as number), 0) / rows.length;
     const count = (k: string) => rows.filter((r) => r[k] === true).length;
@@ -221,7 +211,7 @@ describe("Song Lab benchmark", () => {
 
   it("routes the one-click Sample Song through the shipped model into 12 clean steps", async () => {
     const graph = await model();
-    try {
+    {
       const { pcm } = synthesizeDemoMelodyPcm(SR);
       const result = transcribeWithModel(pcm, "Sample Concert Melody", graph, () => undefined);
       const groups = [
@@ -236,15 +226,13 @@ describe("Song Lab benchmark", () => {
       expect(result.summary.keySignature).toBe("C Major");
       expect(Math.abs(result.summary.bpm - 120) / 120).toBeLessThanOrEqual(0.05);
       expect(result.program.acts.length).toBeGreaterThanOrEqual(1);
-    } finally {
-      graph.dispose();
     }
   }, 600_000);
 });
 
 it("preserves attacks across analysis batches and past 150 seconds", async () => {
   const graph = await model();
-  try {
+  {
     const pcm = new Float32Array(SR * 154);
     const notes = [59.45, 60.4, 119.3, 120.4, 152].map((start, i) => ({
       midi: [60, 64, 67, 64, 60][i]!, start, dur: 0.8, vel: 90,
@@ -253,10 +241,8 @@ it("preserves attacks across analysis batches and past 150 seconds", async () =>
     const result = transcribeWithModel(pcm, "Boundary notes", graph, () => undefined);
     expect(result.tones.map(t => t.midi)).toEqual(notes.map(n => n.midi));
     result.tones.forEach((t, i) => expect(Math.abs(t.startMs - notes[i]!.start * 1000)).toBeLessThan(50));
-  } finally {
-    graph.dispose();
   }
-});
+}, 600_000);
 
 
 it("uses the tracked PCM lead when accompaniment detections jump", () => {
