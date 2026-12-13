@@ -46,7 +46,7 @@ import {
   type TimingResult,
 } from "../learn/session";
 import { recognizeChord, type TranscriptionResult } from "../learn/transcribe";
-import { analyzeSong, type AnalysisStep } from "../learn/songAnalysis";
+import { analysisMethodText, analyzeSong, type AnalysisStep } from "../learn/songAnalysis";
 import { NoteHighway } from "./NoteHighway";
 
 const LearnPanel = lazy(() => import("./LearnPanel"));
@@ -613,7 +613,7 @@ export function App() {
     setAnalyzeError(null);
     setAnalyzeMessage(file ? "Finding notes in your recording…" : "Finding notes in the sample…");
     try {
-      const { result, method } = await analyzeSong(file, request.signal, (progress, stage) => {
+      const { result, method, reason } = await analyzeSong(file, request.signal, (progress, stage) => {
         if (request.signal.aborted) return;
         setAnalyzeMessage(ANALYSIS_STEP_TEXT[stage ?? "notes"]);
         setAnalyzeProgress(stage === "load" ? null : progress);
@@ -630,12 +630,7 @@ export function App() {
       setSongResult(result);
       setSongPrograms(programs);
       bindProgram(programs[arrangement], null);
-      const methodText = method === "ai"
-        ? result.summary.vocalModelError
-          ? "Transcribed with on-device AI, but the vocal models could not load, so the melody comes from the instruments. Check your connection and analyse again for the sung tune."
-          : "Transcribed with on-device AI."
-        : method === "basic" ? "AI model unavailable. Used basic note detection." : "";
-      setAnalyzeMessage(methodText || null);
+      setAnalyzeMessage(analysisMethodText(method, result.summary, reason));
     } catch (error) {
       if (request.signal.aborted) return;
       setAnalyzeError(error instanceof Error ? error.message : "Could not analyze the recording.");

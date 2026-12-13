@@ -56,6 +56,67 @@ describe("sung melody", () => {
     expect(keys(notes)).toEqual(["60@0-400", "62@400-700"]);
   });
 
+  it("does not turn a chain of short slides into a key", () => {
+    expect(keys(melodyFromPitch(track([[65, 5], [63, 5], [60, 30]])).notes)).toEqual(["60@0-400"]);
+  });
+
+  it("does not retrigger a held key after a short ornament", () => {
+    expect(keys(melodyFromPitch(track([[60, 30], [63, 5], [60, 30]])).notes)).toEqual(["60@0-650"]);
+  });
+
+  it("retains a continuously voiced phrase with very wide vibrato", () => {
+    expect(keys(melodyFromPitch(track([[vibrato(64, 1), 100]])).notes)).toEqual(["64@0-1000"]);
+    for (const hz of [5, 6]) {
+      expect(keys(melodyFromPitch(track([[(t) => 64 + Math.sin(2 * Math.PI * hz * t * 0.01), 100]])).notes)).toEqual(["64@0-1000"]);
+    }
+    expect(melodyFromPitch(track(Array.from({ length: 10 }, (_, i) => [i % 2 ? 63 : 65, 10] as [number, number]))).notes.map((n) => n.midi))
+      .toEqual([65, 63, 65, 63, 65, 63, 65, 63, 65, 63]);
+  });
+
+  it("keeps wider smooth vibrato on its center while preserving deliberate short notes", () => {
+    for (const hz of [5, 5.5, 6]) {
+      expect(keys(melodyFromPitch(track([[(t) => 64 + 1.1 * Math.sin(2 * Math.PI * hz * t * 0.01), 100]])).notes)).toEqual(["64@0-1000"]);
+    }
+    expect(keys(melodyFromPitch(track([[60, 30], [61, 9], [60, 30]])).notes)).toEqual(["60@0-300", "61@300-390", "60@390-690"]);
+  });
+
+  it("does not mistake repeated short semitone steps for a tuning offset", () => {
+    const runs = Array.from({ length: 12 }, (_, i) => [64 + i % 2, 9] as [number, number]);
+    expect(Math.abs(tuningOffset(track(runs)))).toBeLessThan(1);
+    expect(melodyFromPitch(track(runs)).notes.map((n) => n.midi)).toEqual(runs.map(([pitch]) => pitch));
+  });
+
+  it("keeps vibrato centered across a pitch change", () => {
+    const wave = (center: number) => (t: number) => center + 1.1 * Math.sin(2 * Math.PI * 5 * t * 0.01);
+    expect(melodyFromPitch(track([[wave(64), 54], [wave(67), 54]])).notes.map((n) => n.midi)).toEqual([64, 67]);
+  });
+
+  it("preserves a stepped trill and a rising glide", () => {
+    const trill = Array.from({ length: 10 }, (_, i) => [i % 2 ? 67 : 64, 10] as [number, number]);
+    expect(melodyFromPitch(track(trill)).notes.map((n) => n.midi)).toEqual(trill.map(([pitch]) => pitch));
+    const notes = melodyFromPitch(track([[(t) => 60 + t * 0.04, 100]])).notes;
+    expect(notes[0]?.midi).toBe(60);
+    expect(notes.at(-1)?.midi).toBe(64);
+  });
+
+  it("retains directional movement in long glides without emitting sub-90 ms keys", () => {
+    for (const [runs, direction] of [
+      [[[(t: number) => 60 + 12 * t / 99, 100]], 1],
+      [[[60, 30], [(t: number) => 60 + 8 * t / 59, 60], [68, 30]], 1],
+      [[[68, 30], [(t: number) => 68 - 8 * t / 59, 60], [60, 30]], -1],
+    ] as Array<[Array<[number | ((t: number) => number), number]>, number]>) {
+      const notes = melodyFromPitch(track(runs)).notes;
+      expect(direction * (notes.at(-1)!.midi - notes[0]!.midi)).toBeGreaterThanOrEqual(7);
+      expect(notes.length).toBeGreaterThanOrEqual(3);
+      expect(notes.every(note => note.durationMs >= 90)).toBe(true);
+      expect(notes.length).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it("retains a sustained voiced run even when no individual key lasts 90 ms", () => {
+    expect(keys(melodyFromPitch(track([[60, 7], [63, 7], [60, 7]])).notes)).toEqual(["60@0-210"]);
+  });
+
   it("ignores breath, bleed and quiet frames and maps loudness to velocity", () => {
     const { notes } = melodyFromPitch(track([[60, 30, 0.2], [62, 30, 0.9, -40], [64, 30, 0.9, -30 + 1e-3], [65, 30, 0.6, -15]]));
     expect(notes.map((n) => [n.midi, n.velocity, n.confidence])).toEqual([[64, 45, 0.9], [65, 78, 0.6]]);

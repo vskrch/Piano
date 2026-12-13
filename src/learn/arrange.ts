@@ -309,8 +309,12 @@ export function arrangeSong(
     let anchor = 60;
     steps = melody.map((t, i) => {
       const r = rhStep(i, { ...t, midi: t.midi + octaveShift }, anchor);
-      if (t.source === "voice") {
-        if (t.confidence < VOICE_REVIEW_CONFIDENCE || (t.durationMs < VOICE_SHORT_NOTE_MS && t.confidence < VOICE_SHORT_NOTE_CONFIDENCE)) r.step.reviewReason = "Sung pitch is unclear here";
+      if (t.source === "voice" || t.inferredLead) {
+        r.step.strikes = [{ midi: r.step.notes[0]!, startMs: t.startMs, durationMs: t.durationMs, velocity: t.velocity }];
+        r.step.startMs = t.startMs;
+        r.step.durationMs = t.durationMs;
+        if (t.inferredLead) r.step.reviewReason = "Melody inferred from accompaniment";
+        else if (t.confidence < VOICE_REVIEW_CONFIDENCE || (t.durationMs < VOICE_SHORT_NOTE_MS && t.confidence < VOICE_SHORT_NOTE_CONFIDENCE)) r.step.reviewReason = "Sung pitch is unclear here";
       } else if (lead?.length && !byPitch.get(t.midi)?.some(n => n.startMs < t.endMs && t.startMs < n.endMs)) {
         r.step.reviewReason = "Lead and note detectors disagree";
       } else if (t.confidence < 0.4) r.step.reviewReason = "Weak pitch evidence";
@@ -318,14 +322,15 @@ export function arrangeSong(
       return r.step;
     });
     if (level === "melody-bass") {
-      for (const b of bassLine(tones.filter(t => t.source !== "voice"), base.bpm)) {
+      const inferred = new Set(melody.filter(t => t.inferredLead).map(t => `${t.midi}:${t.startMs}`));
+      for (const b of bassLine(tones.filter(t => t.source !== "voice" && !inferred.has(`${t.midi}:${t.startMs}`)), base.bpm)) {
         const cue: FingerCue = { midi: b.midi, note: noteName(b.midi), finger: 5, hand: "LH" };
         const near = steps.find(s => Math.abs(s.startMs - b.startMs) <= CLUSTER_MS);
         if (near) {
-          if (near.notes.includes(b.midi) || near.strikes) continue;
+          if (near.notes.includes(b.midi) || near.cues.some(c => c.hand === "LH")) continue;
           near.strikes = [
             { midi: b.midi, startMs: b.startMs, durationMs: b.durationMs, velocity: b.velocity },
-            { midi: near.notes[0]!, startMs: near.startMs, durationMs: near.durationMs, velocity: near.velocity },
+            ...(near.strikes ?? [{ midi: near.notes[0]!, startMs: near.startMs, durationMs: near.durationMs, velocity: near.velocity }]),
           ].sort((a, b) => a.startMs - b.startMs);
           near.startMs = near.strikes[0]!.startMs;
           // The bass onset can precede the melody, so keep the step's end at the last strike.

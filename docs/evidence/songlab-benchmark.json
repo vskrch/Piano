@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-13T08:47:58.680Z",
+  "generated": "2026-12-13T21:05:38.870Z",
   "score": 1,
   "checks": [
     {
@@ -19,7 +19,7 @@
     {
       "id": "S11",
       "label": "Easy vocal F1 (octave-free)",
-      "value": 0.7074953921234906,
+      "value": 0.8241925644760244,
       "limit": ">= 0.70",
       "pass": true
     },
@@ -40,7 +40,7 @@
     {
       "id": "S3",
       "label": "vocal-style lead F1 (octave-free)",
-      "value": 0.9001582043974369,
+      "value": 0.9308175398926939,
       "limit": ">= 0.70",
       "pass": true
     },
@@ -75,7 +75,7 @@
     {
       "id": "S8",
       "label": "analysis seconds per audio second (Node, 1 thread)",
-      "value": 0.31390311416666744,
+      "value": 0.32827232406527385,
       "limit": "<= 0.5",
       "pass": true
     }
@@ -100,10 +100,10 @@
       "sections": "A A' B A'",
       "sectionsOk": true,
       "playable": true,
-      "vocalF1": 0.9032258064516129,
-      "vocalOctaveFreeF1": 0.9032258064516129,
-      "vocalPracticeF1": 0.689655172413793,
-      "vocalPracticeExactF1": 0.689655172413793,
+      "vocalF1": 0.9180327868852458,
+      "vocalOctaveFreeF1": 0.9180327868852458,
+      "vocalPracticeF1": 0.7241379310344827,
+      "vocalPracticeExactF1": 0.7241379310344827,
       "vocalMelodySource": "voice"
     },
     {
@@ -125,10 +125,10 @@
       "sections": "A A' B A'",
       "sectionsOk": true,
       "playable": true,
-      "vocalF1": 0.75,
-      "vocalOctaveFreeF1": 0.8750000000000001,
-      "vocalPracticeF1": 0.44,
-      "vocalPracticeExactF1": 0.44,
+      "vocalF1": 0.8421052631578947,
+      "vocalOctaveFreeF1": 0.9824561403508771,
+      "vocalPracticeF1": 0.8518518518518519,
+      "vocalPracticeExactF1": 0.8518518518518519,
       "vocalMelodySource": "voice"
     },
     {
@@ -150,10 +150,10 @@
       "sections": "A A' B A'",
       "sectionsOk": true,
       "playable": true,
-      "vocalF1": 0.9152542372881356,
-      "vocalOctaveFreeF1": 0.9152542372881356,
-      "vocalPracticeF1": 0.8928571428571429,
-      "vocalPracticeExactF1": 0.8928571428571429,
+      "vocalF1": 0.9310344827586207,
+      "vocalOctaveFreeF1": 0.9310344827586207,
+      "vocalPracticeF1": 0.9285714285714286,
+      "vocalPracticeExactF1": 0.9285714285714286,
       "vocalMelodySource": "voice"
     },
     {
@@ -175,10 +175,10 @@
       "sections": "A A' B A'",
       "sectionsOk": true,
       "playable": true,
-      "vocalF1": 0.9491525423728813,
-      "vocalOctaveFreeF1": 0.9491525423728813,
-      "vocalPracticeF1": 0.7692307692307692,
-      "vocalPracticeExactF1": 0.7692307692307692,
+      "vocalF1": 0.9824561403508771,
+      "vocalOctaveFreeF1": 0.9824561403508771,
+      "vocalPracticeF1": 0.8846153846153847,
+      "vocalPracticeExactF1": 0.8846153846153847,
       "vocalMelodySource": "voice"
     },
     {
@@ -200,10 +200,10 @@
       "sections": "A A' B A'",
       "sectionsOk": true,
       "playable": true,
-      "vocalF1": 0.8999999999999999,
-      "vocalOctaveFreeF1": 0.8999999999999999,
-      "vocalPracticeF1": 0.5098039215686274,
-      "vocalPracticeExactF1": 0.5098039215686274,
+      "vocalF1": 0.9310344827586207,
+      "vocalOctaveFreeF1": 0.9310344827586207,
+      "vocalPracticeF1": 0.6666666666666666,
+      "vocalPracticeExactF1": 0.6666666666666666,
       "vocalMelodySource": "voice"
     },
     {
@@ -250,10 +250,10 @@
       "sections": "A A' B A'",
       "sectionsOk": true,
       "playable": true,
-      "vocalF1": 0.8387096774193549,
-      "vocalOctaveFreeF1": 0.8387096774193549,
-      "vocalPracticeF1": 0.75,
-      "vocalPracticeExactF1": 0.75,
+      "vocalF1": 0.8524590163934426,
+      "vocalOctaveFreeF1": 0.8524590163934426,
+      "vocalPracticeF1": 0.8275862068965518,
+      "vocalPracticeExactF1": 0.8275862068965518,
       "vocalMelodySource": "voice"
     },
     {
@@ -275,10 +275,10 @@
       "sections": "A A' B A'",
       "sectionsOk": true,
       "playable": true,
-      "vocalF1": 0.8571428571428572,
-      "vocalOctaveFreeF1": 0.888888888888889,
-      "vocalPracticeF1": 0.7118644067796611,
-      "vocalPracticeExactF1": 0.7118644067796611,
+      "vocalF1": 0.8852459016393442,
+      "vocalOctaveFreeF1": 0.9180327868852458,
+      "vocalPracticeF1": 0.8135593220338982,
+      "vocalPracticeExactF1": 0.8135593220338982,
       "vocalMelodySource": "voice"
     }
   ]

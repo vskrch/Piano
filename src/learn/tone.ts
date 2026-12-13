@@ -11,4 +11,6 @@ export interface DetectedTone {
   onset?: number;
   /** "voice": the sung melody, pitch-tracked on the separated vocal; otherwise a note of the instruments. */
   source?: "voice";
+  /** Instrument note inferred to fill a gap in the sung lead. */
+  inferredLead?: true;
 }

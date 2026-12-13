@@ -11,6 +11,7 @@ self.onmessage = async ({ data }: MessageEvent<AnalysisInput>) => {
   const fallback = data.kind === "file" ? "basic" : "sample";
   const pcm = data.kind === "file" ? data.pcm : synthesizeDemoMelodyPcm(MODEL_SAMPLE_RATE).pcm;
   const sampleRate = data.kind === "file" ? data.sampleRate : MODEL_SAMPLE_RATE;
+  let reason: string;
   try {
     send({ progress: 0, stage: "load" });
     const { transcribeWithModel, loadSongModels, disposeSongModels } = await import("./modelTranscription");
@@ -28,12 +29,14 @@ self.onmessage = async ({ data }: MessageEvent<AnalysisInput>) => {
     } finally {
       disposeSongModels(models);
     }
-  } catch {
-    // Keep analysis usable when model assets or the browser backend are unavailable.
+  } catch (error) {
+    // Keep analysis usable when model assets or the browser backend are unavailable, but say why.
+    reason = (error instanceof Error ? error.message : String(error)).slice(0, 200);
+    console.warn(`Song Lab on-device AI unavailable: ${reason}`);
   }
   try {
     const result = transcribeAudioPcm(pcm, sampleRate, { title: data.title, maxSeconds: pcm.length / sampleRate });
-    send({ result, method: fallback });
+    send({ result, method: fallback, reason });
   } catch {
     send({ error: "Analysis stopped. Try again with a short MP3 or WAV recording." });
   }

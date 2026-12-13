@@ -138,6 +138,83 @@ const MIN_SUNG_NOTES = 8;
 /** Inside the sung notes the separated voice carries real energy (above -13 dB of the mix), not bleed. */
 const MIN_VOICE_ENERGY = 0.05;
 
+/** Fill bounded gaps only when the instrument track repeatedly doubles the detected vocal line. */
+export function recoverVoiceGaps(voice: readonly DetectedTone[], instruments: readonly DetectedTone[]): DetectedTone[] {
+  const sorted = instruments.every((n, i) => i === 0 || instruments[i - 1]!.startMs <= n.startMs)
+    ? instruments : [...instruments].sort((a, b) => a.startMs - b.startMs);
+  const byPitch = new Map<number, DetectedTone[]>();
+  for (const note of sorted) {
+    if (note.confidence < 0.5) continue;
+    const list = byPitch.get(note.midi) ?? [];
+    list.push(note);
+    byPitch.set(note.midi, list);
+  }
+  const reliable = voice.filter(n => n.durationMs >= 150 && n.confidence >= 0.65);
+  const positions = new Map<number, number>();
+  const agreed = new Set<number>();
+  let matches = 0;
+  for (const note of reliable) {
+    const list = byPitch.get(note.midi) ?? [];
+    let i = positions.get(note.midi) ?? 0;
+    let found = false;
+    while (i < list.length && list[i]!.startMs <= note.startMs + 80) {
+      const candidate = list[i++]!;
+      if (candidate.startMs >= note.startMs - 300 && candidate.endMs >= note.startMs + note.durationMs * 0.5) found = true;
+    }
+    positions.set(note.midi, i);
+    if (found) { matches++; agreed.add(note.midi); }
+  }
+  if (matches < 4 || agreed.size < 2 || matches < reliable.length * 0.2) return [...voice];
+  const pitches = new Set(reliable.map(n => n.midi));
+  const result: DetectedTone[] = [];
+  let i = 0;
+  for (let j = 0; j < voice.length; j++) {
+    const note = voice[j]!;
+    result.push(note);
+    const next = voice[j + 1];
+    if (!next) break;
+    while (i < sorted.length && sorted[i]!.startMs < note.endMs) i++;
+    const candidates: DetectedTone[] = [];
+    while (i < sorted.length && sorted[i]!.startMs < next.startMs - 100) {
+      const n = sorted[i++]!;
+      if (pitches.has(n.midi) && n.confidence >= 0.5 && n.durationMs >= 150) candidates.push(n);
+    }
+    if (next.startMs - note.endMs <= 2500 && candidates.length &&
+        (candidates.length > 1 || next.startMs - note.endMs <= 1000) &&
+        candidates[0]!.midi !== note.midi && candidates.at(-1)!.midi !== next.midi &&
+        candidates.at(-1)!.endMs <= next.startMs &&
+        candidates.every((n, k) => k === 0 || (n.midi !== candidates[k - 1]!.midi && n.startMs >= candidates[k - 1]!.endMs && n.startMs - candidates[k - 1]!.endMs <= 200))) {
+      result.push(...candidates.map(n => ({ ...n, inferredLead: true as const })));
+    }
+  }
+  return result;
+}
+
+/** Recover a late vocal attack only when a strong same-pitch instrument overlaps the sung note. */
+export function recoverVoiceOnsets(voice: readonly DetectedTone[], instruments: readonly DetectedTone[]): DetectedTone[] {
+  const byPitch = new Map<number, DetectedTone[]>();
+  for (const tone of [...instruments].sort((a, b) => a.startMs - b.startMs)) {
+    const notes = byPitch.get(tone.midi) ?? [];
+    notes.push(tone);
+    byPitch.set(tone.midi, notes);
+  }
+  const positions = new Map<number, number>();
+  let previousEnd = 0;
+  return voice.map(note => {
+    const candidates = byPitch.get(note.midi) ?? [];
+    let i = positions.get(note.midi) ?? 0;
+    let start = note.startMs;
+    while (i < candidates.length && candidates[i]!.startMs < note.startMs - 40) {
+      const candidate = candidates[i++]!;
+      if (candidate.startMs >= Math.max(previousEnd, note.startMs - 300) && candidate.confidence >= 0.5 &&
+          candidate.endMs >= note.startMs + note.durationMs * 0.5) start = Math.min(start, candidate.startMs);
+    }
+    positions.set(note.midi, i);
+    previousEnd = note.endMs;
+    return start === note.startMs ? note : { ...note, startMs: start, durationMs: note.endMs - start };
+  });
+}
+
 export function isSungLine(notes: readonly DetectedTone[], vocals: Float32Array, mix: Float32Array, sampleRate: number): boolean {
   if (notes.length < MIN_SUNG_NOTES) return false;
   const sungMs = notes.reduce((sum, n) => sum + n.durationMs, 0);
@@ -189,8 +266,9 @@ export function transcribeWithModel(
   }
   const instruments = instrumentNotes(accompaniment, models.notes, report("notes"));
   if (sung) {
-    const result = makePracticeMap([...instruments, ...sung.notes], { durationSec, title, source: "audio" });
-    return { ...result, lead: sung.notes, summary: { ...result.summary, melodySource: "voice", tuningCents: sung.tuningCents } };
+    const lead = recoverVoiceOnsets(sung.notes, instruments);
+    const result = makePracticeMap([...lead, ...instruments], { durationSec, title, source: "audio" });
+    return { ...result, lead: recoverVoiceGaps(lead, instruments), summary: { ...result.summary, melodySource: "voice", tuningCents: sung.tuningCents } };
   }
   const result = makePracticeMap(instruments, { durationSec, title, source: "audio" });
   const missing = !vocal && models.vocalError !== null ? { vocalModelError: models.vocalError } : {};

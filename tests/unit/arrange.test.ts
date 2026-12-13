@@ -191,3 +191,37 @@ it("keeps the bass attack and dynamics independent of the melody in one-hand pra
   expect(notes[0]).toMatchObject({ midi: 48, velocity: 47, on: 0.08 });
   expect(notes[0]!.off).toBeCloseTo(1.88);
 });
+
+it("preserves voice durations in melody arrangements", () => {
+  const lead = [
+    { ...tone(60, 100, 90), source: "voice" as const },
+    { ...tone(62, 190, 3000), source: "voice" as const },
+  ];
+  const tones = [{ ...tone(48, 120, 500), velocity: 47 }];
+  const base = makePracticeMap(tones, { durationSec: 4, bpm: 120, title: "Voice", source: "audio" }).program;
+  for (const level of ["melody", "melody-bass"] as const) {
+    const program = arrangeSong(base, tones, level, lead);
+    const notes = planNotes(program, { start: 0, end: program.steps.length }, { hand: "both", include: "all", speed: 1 });
+    expect(notes.filter(n => n.midi >= 60).map(n => [n.midi, n.on, n.off])).toEqual([[60, 0, 0.09], [62, 0.09, 3.09]]);
+    expect(program.steps.at(-1)!.durationMs).toBe(3000);
+    if (level === "melody") expect(program.steps[0]!.durationMs).toBe(90);
+    if (level === "melody-bass") expect(notes.find(n => n.midi === 48)).toMatchObject({ velocity: 47, on: 0.02, off: 0.52 });
+  }
+});
+
+it("preserves inferred lead timing, marks it for review and does not duplicate its source as bass", () => {
+  const source = tone(36, 100, 3000);
+  const lead = [{ ...source, inferredLead: true as const }];
+  const base = makePracticeMap([source], { durationSec: 4, bpm: 120, title: "Inferred", source: "audio" }).program;
+  for (const level of ["melody", "melody-bass"] as const) {
+    const program = arrangeSong(base, [source], level, lead);
+    expect(program.octaveShift).toBe(24);
+    expect(program.steps).toHaveLength(1);
+    expect(program.steps[0]).toMatchObject({ startMs: 100, durationMs: 3000, reviewReason: "Melody inferred from accompaniment" });
+    expect(program.steps[0]!.strikes).toEqual([{ midi: 60, startMs: 100, durationMs: 3000, velocity: source.velocity }]);
+    expect(program.steps[0]!.cues.every(c => c.hand === "RH")).toBe(true);
+  }
+  const otherBass = tone(43, 100, 500);
+  const medium = arrangeSong(base, [source, otherBass], "melody-bass", lead);
+  expect(medium.steps[0]!.cues.some(c => c.hand === "LH" && c.midi === 43)).toBe(true);
+});
