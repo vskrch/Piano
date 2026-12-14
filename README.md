@@ -38,6 +38,8 @@ After the first load and the grand finishes preparing, the keyboard reloads offl
 
 A YouTube link is a **watch-along reference** only. Piano61 does not download or isolate YouTube audio; upload a local audio copy you have the right to use. Song Lab processes the full recording up to 10 minutes and 100 MB.
 
+**Optional cloud transcription:** turn it on under **Song Lab → Cloud transcription (optional)**, enter an https endpoint that speaks the [JSON contract](docs/user-guide.md#optional-cloud-transcription) and confirm you may upload the recording. Piano61 sends a mono 22.05 kHz WAV and builds chords, sections and fingering from the returned notes; if the service fails, times out or returns invalid data, the on-device models transcribe the song instead. The setting stays in this browser, and the endpoint sees your audio, so only point it at a service you trust.
+
 ## Run locally
 
 Requires Node 20 or newer.
@@ -93,10 +95,71 @@ Latest verified on 2026-12-13: **192/192** unit tests, **28/28** scorecard check
 
 ## Architecture
 
+```mermaid
+flowchart TB
+  subgraph UI["UI & Input (React shell · src/ui/, src/input/, src/clock/)"]
+    Shell["App.tsx · FirstRun · LearnPanel · NoteHighway · SongLabPanel"]
+    Inputs["Pointers / Touch · QWERTY · Web MIDI (src/input/)"]
+    Clock["Transport · AudioScheduler · Metronome (src/clock/)"]
+  end
+
+  subgraph Engine["Real-Time Audio & Packs (no React · src/engine/, src/packs/, contracts/)"]
+    Contract["EngineEvent / AttackToken (contracts/engine.ts, src/music/pitch.ts)"]
+    AudioEngine["PianoEngine: Web Audio voices, polyphony, DSP (src/engine/)"]
+    PackLoader["Pack Loader & Zone Index (src/packs/)"]
+  end
+
+  subgraph Learn["Practice & Song Lab (no React · src/learn/)"]
+    Coach["Course, Coach, Session & Arrangements"]
+    Analyze["analyzeSong() (songAnalysis.ts)"]
+    Cloud["Optional Cloud HTTPS Endpoint (cloudTranscribe.ts)"]
+    Worker["Web Worker + TF.js WASM: Spleeter, CREPE, Basic Pitch"]
+    BasicDSP["Basic DSP Fallback (transcribe.ts)"]
+  end
+
+  subgraph Persist["Takes, Export & Offline Storage (src/takes/, src/offline/, public/)"]
+    Takes["TakeJournal · ReplayEngine · SMF MIDI & Offline WAV Export (src/takes/)"]
+    Offline["IndexedDB Prefs / Takes & Storage Quota (src/offline/)"]
+    SW["Service Worker & Cache Storage (public/sw.js)"]
+    Assets["public/packs/ (practice-grand) & public/models/ (TF.js weights)"]
+  end
+
+  Inputs --> Shell
+  Clock --> Shell
+  Shell -->|"AttackToken / NoteOn & NoteOff"| Contract
+  Contract --> AudioEngine
+  Shell --> PackLoader
+  PackLoader --> AudioEngine
+  Shell --> Coach
+  Shell --> Analyze
+  Shell --> Takes
+  Shell --> Offline
+
+  Analyze -->|"if opted in"| Cloud
+  Cloud -->|"timeout / error / invalid"| Worker
+  Analyze -->|"default / local"| Worker
+  Worker -->|"WASM or models unavailable"| BasicDSP
+  Cloud --> Coach
+  Worker --> Coach
+  BasicDSP --> Coach
+
+  Takes -->|"offline WAV render"| AudioEngine
+  Takes --> Offline
+  PackLoader -->|"fetch & cache-first"| SW
+  Worker -->|"fetch & cache-first"| SW
+  SW --> Assets
+```
+
 ```text
+contracts/      engine event & state contracts shared across UI and engine
 src/engine/     Web Audio engine, PCM voices, DSP, offline render; no React
 src/learn/      on-device transcription, course, arrangement, session logic; no React
 src/packs/      manifest validation, sample loading, preset catalogue
+src/input/      pointer/touch velocity, QWERTY keyboard, Web MIDI input
+src/clock/      transport, audio lookahead scheduler, metronome
+src/takes/      take journal, replay, SMF MIDI export, offline WAV render
+src/offline/    IndexedDB prefs/takes, Cache Storage pack install, quota
+src/music/      MIDI, pitch, tuning, and Sargam helpers
 src/ui/         React shell, keyboard, note highway, first-run tour, Song Lab
 public/packs/   attributed Salamander-derived practice grand + pipeline fixture
 public/models/  Basic Pitch, Spleeter vocal and CREPE pitch models, with licences
