@@ -3,12 +3,14 @@ import type { FingerCue, PracticeAct, PracticeProgram, PracticeStep } from "./le
 import { assignFingering, recognizeChord, type DetectedTone } from "./transcribe";
 
 /** Practice versions of a song: tune only, tune with left-hand bass on chord changes, or every detected note. */
-export type Arrangement = "melody" | "melody-bass" | "full";
+export type Arrangement = "melody" | "melody-bass" | "full" | "original" | "expressive";
 
 export const ARRANGEMENT_LABELS: Record<Arrangement, string> = {
   melody: "Easy · Melody",
   "melody-bass": "Medium · Melody + Bass",
   full: "Full · All notes",
+  original: "Original octave",
+  expressive: "Expressive melody",
 };
 
 const CLUSTER_MS = 60;
@@ -299,31 +301,32 @@ export function arrangeSong(
     const byPitch = new Map<number, DetectedTone[]>();
     if (lead?.length) {
       for (const tone of tones) {
-        if (tone.source === "voice") continue;
+        if (tone.source) continue;
         const list = byPitch.get(tone.midi) ?? [];
         list.push(tone);
         byPitch.set(tone.midi, list);
       }
     }
-    octaveShift = comfortShift(melody);
+    octaveShift = level === "original" || level === "expressive" ? 0 : comfortShift(melody);
     let anchor = 60;
     steps = melody.map((t, i) => {
       const r = rhStep(i, { ...t, midi: t.midi + octaveShift }, anchor);
-      if (t.source === "voice" || t.inferredLead) {
-        r.step.strikes = [{ midi: r.step.notes[0]!, startMs: t.startMs, durationMs: t.durationMs, velocity: t.velocity }];
+      if (t.source === "voice" || t.inferredLead || level === "original" || level === "expressive") {
+        r.step.strikes = [{ midi: level === "original" || level === "expressive" ? t.midi : r.step.notes[0]!, startMs: t.startMs, durationMs: t.durationMs, velocity: t.velocity }];
         r.step.startMs = t.startMs;
         r.step.durationMs = t.durationMs;
         if (t.inferredLead) r.step.reviewReason = "Melody inferred from accompaniment";
-        else if (t.confidence < VOICE_REVIEW_CONFIDENCE || (t.durationMs < VOICE_SHORT_NOTE_MS && t.confidence < VOICE_SHORT_NOTE_CONFIDENCE)) r.step.reviewReason = "Sung pitch is unclear here";
-      } else if (lead?.length && !byPitch.get(t.midi)?.some(n => n.startMs < t.endMs && t.startMs < n.endMs)) {
+        else if (t.source === "voice" && (t.confidence < VOICE_REVIEW_CONFIDENCE || (t.durationMs < VOICE_SHORT_NOTE_MS && t.confidence < VOICE_SHORT_NOTE_CONFIDENCE))) r.step.reviewReason = "Sung pitch is unclear here";
+      }
+      if (!t.inferredLead && lead?.length && !t.source && !byPitch.get(t.midi)?.some(n => n.startMs < t.endMs && t.startMs < n.endMs)) {
         r.step.reviewReason = "Lead and note detectors disagree";
-      } else if (t.confidence < 0.4) r.step.reviewReason = "Weak pitch evidence";
+      } else if (!t.inferredLead && t.source !== "voice" && t.confidence < 0.4) r.step.reviewReason = "Weak pitch evidence";
       anchor = r.anchor;
       return r.step;
     });
     if (level === "melody-bass") {
       const inferred = new Set(melody.filter(t => t.inferredLead).map(t => `${t.midi}:${t.startMs}`));
-      for (const b of bassLine(tones.filter(t => t.source !== "voice" && !inferred.has(`${t.midi}:${t.startMs}`)), base.bpm)) {
+      for (const b of bassLine(tones.filter(t => !t.source && !inferred.has(`${t.midi}:${t.startMs}`)), base.bpm)) {
         const cue: FingerCue = { midi: b.midi, note: noteName(b.midi), finger: 5, hand: "LH" };
         const near = steps.find(s => Math.abs(s.startMs - b.startMs) <= CLUSTER_MS);
         if (near) {
@@ -400,7 +403,7 @@ export function reviseStep(program: PracticeProgram, index: number, pitches: rea
     if (pitches.every((m, i) => m === original[i]!.midi)) return { ...program, steps };
     const notes = [...new Set(strikes.map(n => clampTo61(n.midi)))].sort((a, b) => a - b);
     const assigned = assignFingering(notes);
-    if (step.cues.length === 1 && (program.id.endsWith("-melody") || program.id.endsWith("-melody-bass"))) {
+    if (step.cues.length === 1 && ["-melody", "-melody-bass", "-original", "-expressive"].some(suffix => program.id.endsWith(suffix))) {
       assigned.cues[0]!.hand = step.cues[0]!.hand;
     }
     const chord = recognizeChord(notes);

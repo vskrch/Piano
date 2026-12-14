@@ -47,6 +47,7 @@ import {
 } from "../learn/session";
 import { recognizeChord, type TranscriptionResult } from "../learn/transcribe";
 import { analysisMethodText, analyzeSong, type AnalysisStep } from "../learn/songAnalysis";
+import { cloudConfig, loadCloudSettings } from "./cloudSettings";
 import { NoteHighway } from "./NoteHighway";
 
 const LearnPanel = lazy(() => import("./LearnPanel"));
@@ -68,6 +69,7 @@ const ANALYSIS_STEP_TEXT: Record<AnalysisStep, string> = {
   voice: "Separating the vocals",
   melody: "Following the sung melody",
   notes: "Finding notes, chords and bass",
+  cloud: "Sending the recording to the cloud service",
 };
 const LEGACY_DONE_KEY = "piano61.completedLessons";
 const WELCOME_KEY = "piano61.welcome.v1";
@@ -187,8 +189,9 @@ export function App() {
   const sessionRequest = useRef(0);
   const sessionRef = useRef<Session | null>(null);
   const pauseRef = useRef<() => void>(() => undefined);
+  const songTuningRef = useRef<number | undefined>(undefined);
   const playerRef = useRef(new LookaheadPlayer({
-    noteOn: (token, velocity, when) => engineRef.current.noteOn(token, velocity, when),
+    noteOn: (token, velocity, when) => engineRef.current.noteOn(token, velocity, when, songTuningRef.current),
     noteOff: (token, when) => engineRef.current.noteOff(token, when),
     cancelNote: (token, when) => engineRef.current.cancelNote(token, when),
   }));
@@ -218,6 +221,7 @@ export function App() {
   const [review, setReview] = useState(false);
   const [songResult, setSongResult] = useState<TranscriptionResult | null>(null);
   const [songPrograms, setSongPrograms] = useState<Record<Arrangement, PracticeProgram> | null>(null);
+  const [originalAvailable, setOriginalAvailable] = useState(false);
   const [arrangement, setArrangement] = useState<Arrangement>("melody");
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeMessage, setAnalyzeMessage] = useState<string | null>(null);
@@ -307,7 +311,8 @@ export function App() {
   const songProgram = songPrograms?.[arrangement] ?? null;
   const activeProgram: PracticeProgram | null =
     studioMode === "learn" ? activeLesson : studioMode === "songlab" ? songProgram : null;
-  const tonic = tonicPitchClass(activeProgram?.keySignature ?? "C");
+  songTuningRef.current = studioMode === "songlab" ? songResult?.summary.tuningCents : undefined;
+  const tonic = (studioMode === "songlab" ? songResult?.summary.saPitchClass : undefined) ?? tonicPitchClass(activeProgram?.keySignature ?? "C");
 
   const span = spanFor(view, size.w);
   const endMidi = view === "overview" ? MIDI_MAX : Math.min(MIDI_MAX, startMidi + span.octaves * 12);
@@ -430,7 +435,7 @@ export function App() {
     const notes = planNotes(coachRef.current.program, { start: index, end: index + 1 }, { hand, speed, include: "accompaniment" });
     for (const n of notes) {
       const token: AttackToken = { id: `acc-${n.id}-${now}`, origin: "playback", sourceId: "lesson", note: n.midi };
-      engine.noteOn(token, n.velocity, now + n.on);
+      engine.noteOn(token, n.velocity, now + n.on, songTuningRef.current);
       engine.noteOff(token, now + n.off);
     }
   };
@@ -613,24 +618,32 @@ export function App() {
     setAnalyzeError(null);
     setAnalyzeMessage(file ? "Finding notes in your recording…" : "Finding notes in the sample…");
     try {
-      const { result, method, reason } = await analyzeSong(file, request.signal, (progress, stage) => {
+      const { result, method, reason, cloudFailure } = await analyzeSong(file, request.signal, (progress, stage) => {
         if (request.signal.aborted) return;
         setAnalyzeMessage(ANALYSIS_STEP_TEXT[stage ?? "notes"]);
         setAnalyzeProgress(stage === "load" ? null : progress);
-      });
+      }, { cloud: cloudConfig(loadCloudSettings()) });
       const { arrangeSong } = await import("../learn/arrange");
       if (request.signal.aborted) return;
+      const melody = arrangeSong(result.program, result.tones, "melody", result.lead);
       const programs: Record<Arrangement, PracticeProgram> = {
-        melody: arrangeSong(result.program, result.tones, "melody", result.lead),
+        melody,
         "melody-bass": arrangeSong(result.program, result.tones, "melody-bass", result.lead),
         full: arrangeSong(result.program, result.tones, "full", result.lead),
+        original: arrangeSong(result.program, result.tones, "original", result.lead),
+        expressive: result.expressiveLead?.length ? arrangeSong(result.program, result.tones, "expressive", result.expressiveLead) : melody,
       };
+      const originalUseful = programs.original.steps.some((step, i) =>
+        step.strikes?.[0]?.midi !== (programs.melody.steps[i]?.strikes?.[0]?.midi ?? programs.melody.steps[i]?.notes[0]));
+      const nextArrangement = (arrangement === "expressive" && !result.expressiveLead?.length) || (arrangement === "original" && !originalUseful) ? "melody" : arrangement;
       setOriginalFile(file);
       setReview(false);
       setSongResult(result);
+      setOriginalAvailable(originalUseful);
       setSongPrograms(programs);
-      bindProgram(programs[arrangement], null);
-      setAnalyzeMessage(analysisMethodText(method, result.summary, reason));
+      setArrangement(nextArrangement);
+      bindProgram(programs[nextArrangement], null);
+      setAnalyzeMessage(analysisMethodText(method, result.summary, reason, cloudFailure));
     } catch (error) {
       if (request.signal.aborted) return;
       setAnalyzeError(error instanceof Error ? error.message : "Could not analyze the recording.");
@@ -794,7 +807,7 @@ export function App() {
             return;
           }
           const token: AttackToken = { id: tokenId, origin: "pointer", sourceId: tokenId, note: midi };
-          engineRef.current.noteOn(token, velocity);
+          engineRef.current.noteOn(token, velocity, undefined, songTuningRef.current);
           logEvent({ t: performance.now(), kind: "on", tokenId, note: midi, velocity });
           notifyCoach(midi);
         },
@@ -1014,7 +1027,7 @@ export function App() {
           note: midi,
         };
         const at = base + (together ? 0 : index * 0.34);
-        engine.noteOn(token, 84, at);
+        engine.noteOn(token, 84, at, songTuningRef.current);
         engine.noteOff(token, at + 0.32);
       });
     };
@@ -1076,7 +1089,7 @@ export function App() {
         return;
       }
       const token: AttackToken = { id: `k-${ev.code}`, origin: "keyboard", sourceId: ev.code, note: midi };
-      engineRef.current.noteOn(token, manualVel);
+      engineRef.current.noteOn(token, manualVel, undefined, songTuningRef.current);
       logEvent({ t: performance.now(), kind: "on", tokenId: token.id, note: midi, velocity: manualVel });
       notifyCoach(midi);
       keyboardMidi.current.set(ev.code, midi);
@@ -1812,7 +1825,7 @@ export function App() {
                   noteOn: (note, velocity, channel, portId) => {
                     if (note < 36 || note > 96 || engineRef.current.state !== "ready") return;
                     const id = midiFifo.current.attack(portId, channel, note);
-                    engineRef.current.noteOn({ id, origin: "midi", sourceId: portId, note }, velocity);
+                    engineRef.current.noteOn({ id, origin: "midi", sourceId: portId, note }, velocity, undefined, songTuningRef.current);
                     midiHeld.current.set(id, note);
                     scheduleHeld();
                     logEvent({ t: performance.now(), kind: "on", tokenId: id, note, velocity });
@@ -2108,6 +2121,7 @@ export function App() {
             result={songResult}
             program={songProgram}
             arrangement={arrangement}
+            originalAvailable={originalAvailable}
             analyzing={analyzing}
             analyzeMessage={analyzeMessage}
             analyzeProgress={analyzeProgress}

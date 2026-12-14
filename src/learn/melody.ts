@@ -27,8 +27,42 @@ const ATTACK_APPROACH = 0.3;
 
 export interface Melody {
   notes: DetectedTone[];
+  expressiveNotes?: DetectedTone[];
   /** How far the recording sits from A4 = 440 Hz, in cents (positive is sharp). */
   tuningCents: number;
+}
+
+/** Minimize capped pitch error plus a key-change cost, with at least min frames per note. */
+function expressiveRun(pitch: Float32Array, from: number, to: number, min: number): Int16Array {
+  const n = to - from;
+  const out = new Int16Array(n);
+  if (n < min) return out;
+  let low = Infinity;
+  let high = -Infinity;
+  for (let t = from; t < to; t++) { low = Math.min(low, pitch[t]!); high = Math.max(high, pitch[t]!); }
+  const base = Math.round(low);
+  const count = Math.round(high) - base + 1;
+  const best = new Float64Array(n + 1).fill(Infinity);
+  const key = new Int16Array(n + 1);
+  const start = new Int32Array(n + 1);
+  const rolling = new Float64Array(count);
+  const acc = new Float64Array(count).fill(Infinity);
+  const pos = new Int32Array(count);
+  best[0] = -2;
+  for (let t = 1; t <= n; t++) {
+    for (let k = 0; k < count; k++) {
+      const cost = Math.min(4, Math.abs(pitch[from + t - 1]! - base - k));
+      rolling[k] = rolling[k]! + cost;
+      if (t > min) rolling[k] = rolling[k]! - Math.min(4, Math.abs(pitch[from + t - min - 1]! - base - k));
+      if (t < min) continue;
+      acc[k] = acc[k]! + cost;
+      const change = best[t - min]! + 2 + rolling[k]!;
+      if (change < acc[k]!) { acc[k] = change; pos[k] = t - min; }
+      if (acc[k]! < best[t]!) { best[t] = acc[k]!; key[t] = k + base; start[t] = pos[k]!; }
+    }
+  }
+  for (let t = n; t > 0; t = start[t]!) out.fill(key[t]!, start[t]!, t);
+  return out;
 }
 
 /** Frames in a tuning window: about one 5-6 Hz vibrato cycle, so the window mean is the held pitch. */
@@ -146,7 +180,7 @@ function smoothVibrato(pitch: Float32Array, from: number, to: number): void {
 }
 
 /** Piano notes of the sung line, tuned to the recording's own concert pitch. */
-export function melodyFromPitch(track: PitchTrack): Melody {
+export function melodyFromPitch(track: PitchTrack, expressive = false): Melody {
   const { midi, confidence, levelDb } = track;
   const pitch = new Float32Array(midi.length).fill(Number.NaN);
   for (let t = 0; t < midi.length; t++) {
@@ -162,98 +196,103 @@ export function melodyFromPitch(track: PitchTrack): Melody {
   const tuningCents = tuningOffset({ ...track, midi: pitch });
   const shift = tuningCents / 100;
   for (let t = 0; t < pitch.length; t++) pitch[t] = pitch[t]! - shift;
-  const spans: Span[] = [];
   const minFrames = Math.round(MIN_NOTE_MS / 1000 / PITCH_HOP_SEC);
-  for (let t = 0; t < pitch.length;) {
-    if (Number.isNaN(pitch[t]!)) {
-      t++;
-      continue;
-    }
-    let end = t;
-    while (end < pitch.length && !Number.isNaN(pitch[end]!)) end++;
-    const keys = segmentRun(pitch, t, end);
-    for (let i = 0; i < keys.length;) {
-      let j = i + 1;
-      while (j < keys.length && keys[j] === keys[i]) j++;
-      if (j - i >= minFrames) { i = j; continue; }
-      let stop = j;
-      let previous = keys[i]!;
-      let direction = 0;
-      while (stop < keys.length) {
-        let next = stop + 1;
-        while (next < keys.length && keys[next] === keys[stop]) next++;
-        const delta = keys[stop]! - previous;
-        if (next - stop >= minFrames || (direction && Math.sign(delta) !== direction)) break;
-        direction = Math.sign(delta);
-        previous = keys[stop]!;
-        stop = next;
+  const decode = (detail: boolean): DetectedTone[] => {
+    const spans: Span[] = [];
+    for (let t = 0; t < pitch.length;) {
+      if (Number.isNaN(pitch[t]!)) {
+        t++;
+        continue;
       }
-      if (stop - i >= 30 && Math.abs(previous - keys[i]!) >= 4) {
-        const groups = Math.floor((stop - i) / 15);
-        for (let g = 0; g < groups; g++) {
-          const a = i + Math.floor(g * (stop - i) / groups);
-          const b = i + Math.floor((g + 1) * (stop - i) / groups);
-          keys.fill(keys[Math.floor((a + b) / 2)]!, a, b);
+      let end = t;
+      while (end < pitch.length && !Number.isNaN(pitch[end]!)) end++;
+      if (detail && end - t < minFrames) { t = end; continue; }
+      const keys = detail ? expressiveRun(pitch, t, end, minFrames) : segmentRun(pitch, t, end);
+      for (let i = 0; i < keys.length;) {
+        let j = i + 1;
+        while (j < keys.length && keys[j] === keys[i]) j++;
+        if (j - i >= minFrames) { i = j; continue; }
+        let stop = j;
+        let previous = keys[i]!;
+        let direction = 0;
+        while (stop < keys.length) {
+          let next = stop + 1;
+          while (next < keys.length && keys[next] === keys[stop]) next++;
+          const delta = keys[stop]! - previous;
+          if (next - stop >= minFrames || (direction && Math.sign(delta) !== direction)) break;
+          direction = Math.sign(delta);
+          previous = keys[stop]!;
+          stop = next;
         }
+        if (stop - i >= 30 && Math.abs(previous - keys[i]!) >= 4) {
+          const groups = Math.floor((stop - i) / 15);
+          for (let g = 0; g < groups; g++) {
+            const a = i + Math.floor(g * (stop - i) / groups);
+            const b = i + Math.floor((g + 1) * (stop - i) / groups);
+            keys.fill(keys[Math.floor((a + b) / 2)]!, a, b);
+          }
+        }
+        i = stop;
       }
-      i = stop;
-    }
-    let last: Span | undefined;
-    const runFirst = spans.length;
-    for (let i = 0; i < keys.length;) {
-      let j = i;
-      while (j < keys.length && keys[j] === keys[i]) j++;
-      if (j - i < minFrames) {
-        if (last) last.end = t + j;
-      } else if (last && last.midi === keys[i]) {
-        last.end = t + j;
-      } else {
-        last = { midi: keys[i]!, start: last ? t + i : t, end: t + j };
-        spans.push(last);
+      let last: Span | undefined;
+      const runFirst = spans.length;
+      for (let i = 0; i < keys.length;) {
+        let j = i;
+        while (j < keys.length && keys[j] === keys[i]) j++;
+        if (j - i < minFrames) {
+          if (last) last.end = t + j;
+        } else if (last && last.midi === keys[i]) {
+          last.end = t + j;
+        } else {
+          last = { midi: keys[i]!, start: last ? t + i : t, end: t + j };
+          spans.push(last);
+        }
+        i = j;
       }
-      i = j;
-    }
-    if (!last && end - t >= minFrames) {
-      const sorted = pitch.slice(t, end).sort();
-      spans.push({ midi: Math.round(sorted[Math.floor(sorted.length / 2)]!), start: t, end });
-    }
-    // The run's first note reaches back through its quiet attack ramp, where the network already hears the
-    // sung pitch below the level gate and the level rises into the note. Silence, unrelated pitch, falling
-    // (bleed) levels or a ramp that never moves toward the key stop the walk.
-    const attack = spans[runFirst];
-    if (attack) {
-      const runStart = attack.start;
-      const keyDist = (t: number) => Math.abs(midi[t]! - shift - attack.midi);
-      let back = runStart;
-      while (back > 0 && runStart - back < ATTACK_BACKDATE_FRAMES) {
-        const p = midi[back - 1]! - shift;
-        if (confidence[back - 1]! <= ATTACK_CONFIDENCE || !Number.isFinite(p) || Math.abs(p - attack.midi) > ATTACK_SEMITONES) break;
-        if (levelDb[back - 1]! >= levelDb[back]! - ATTACK_MIN_RISE_DB) break;
-        back--;
+      if (!last && end - t >= minFrames) {
+        const sorted = pitch.slice(t, end).sort();
+        spans.push({ midi: Math.round(sorted[Math.floor(sorted.length / 2)]!), start: t, end });
       }
-      if (back < runStart && keyDist(back) - keyDist(runStart) < ATTACK_APPROACH) back = runStart;
-      attack.start = back;
+      // The run's first note reaches back through its quiet attack ramp, where the network already hears the
+      // sung pitch below the level gate and the level rises into the note. Silence, unrelated pitch, falling
+      // (bleed) levels or a ramp that never moves toward the key stop the walk.
+      const attack = spans[runFirst];
+      if (attack) {
+        const runStart = attack.start;
+        const keyDist = (t: number) => Math.abs(midi[t]! - shift - attack.midi);
+        let back = runStart;
+        while (back > 0 && runStart - back < ATTACK_BACKDATE_FRAMES) {
+          const p = midi[back - 1]! - shift;
+          if (confidence[back - 1]! <= ATTACK_CONFIDENCE || !Number.isFinite(p) || Math.abs(p - attack.midi) > ATTACK_SEMITONES) break;
+          if (levelDb[back - 1]! >= levelDb[back]! - ATTACK_MIN_RISE_DB) break;
+          back--;
+        }
+        if (back < runStart && keyDist(back) - keyDist(runStart) < ATTACK_APPROACH) back = runStart;
+        attack.start = back;
+      }
+      t = end;
     }
-    t = end;
-  }
-  const notes = spans.map(({ midi: key, start, end }): DetectedTone => {
-    let conf = 0;
-    let level = 0;
-    for (let t = start; t < end; t++) {
-      conf += confidence[t]!;
-      level += levelDb[t]!;
-    }
-    conf /= end - start;
-    level /= end - start;
-    const startMs = Math.round(start * PITCH_HOP_SEC * 1000);
-    const endMs = Math.round(end * PITCH_HOP_SEC * 1000);
-    return {
-      midi: key, note: noteName(key), hz: frequencyHz(key, 440), startMs, endMs, durationMs: endMs - startMs,
-      // Louder singing plays louder: -30 dB maps to a soft 45, the loudest phrases to 110.
-      velocity: Math.round(Math.max(45, Math.min(110, 110 + (level * 65) / 30))),
-      confidence: Number(conf.toFixed(3)),
-      source: "voice",
-    };
-  });
-  return { notes, tuningCents: Math.round(tuningCents) };
+    const notes = spans.map(({ midi: key, start, end }): DetectedTone => {
+      let conf = 0;
+      let level = 0;
+      for (let t = start; t < end; t++) {
+        conf += confidence[t]!;
+        level += levelDb[t]!;
+      }
+      conf /= end - start;
+      level /= end - start;
+      const startMs = Math.round(start * PITCH_HOP_SEC * 1000);
+      const endMs = Math.round(end * PITCH_HOP_SEC * 1000);
+      return {
+        midi: key, note: noteName(key), hz: frequencyHz(key, 440), startMs, endMs, durationMs: endMs - startMs,
+        // Louder singing plays louder: -30 dB maps to a soft 45, the loudest phrases to 110.
+        velocity: Math.round(Math.max(45, Math.min(110, 110 + (level * 65) / 30))),
+        confidence: Number(conf.toFixed(3)),
+        source: "voice",
+      };
+    });
+    return notes;
+  };
+  const notes = decode(false);
+  return { notes, tuningCents: Math.round(tuningCents), ...(expressive ? { expressiveNotes: decode(true) } : {}) };
 }

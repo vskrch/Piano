@@ -1,3 +1,4 @@
+import type { CloudConfig } from "./cloudTranscribe";
 import type { TranscriptionResult } from "./transcribe";
 
 /** The on-device model's sample rate: every analysis input is decoded or generated at this rate. */
@@ -49,9 +50,10 @@ export type AnalysisInput =
 /** Analysis stages, in order: separate the voice, follow its melody, then find the instruments' notes. */
 export type AnalysisStage = "voice" | "melody" | "notes";
 /** What the worker is doing: loading the models (downloaded on first use), then each analysis stage. */
-export type AnalysisStep = "load" | AnalysisStage;
-/** `reason` says why the on-device AI could not run; it is present only on the "basic" and "sample" fallbacks. */
-type AnalysisComplete = { result: TranscriptionResult; method: "ai" | "basic" | "sample"; reason?: string };
+export type AnalysisStep = "load" | AnalysisStage | "cloud";
+/** `reason` says why the on-device AI could not run; it is present only on the "basic" and "sample" fallbacks.
+ * `cloudFailure` says why the optional cloud service was not used; the on-device path still transcribed. */
+type AnalysisComplete = { result: TranscriptionResult; method: "ai" | "cloud" | "basic" | "sample"; reason?: string; cloudFailure?: string };
 export type AnalysisMessage = AnalysisComplete | { progress: number; stage?: AnalysisStep } | { error: string };
 
 const REASON_MAX = 100;
@@ -61,15 +63,24 @@ export function analysisMethodText(
   method: AnalysisComplete["method"],
   summary: TranscriptionResult["summary"],
   reason?: string,
+  cloudFailure?: string,
 ): string {
+  const short = (text: string) => {
+    const clean = text.trim().replace(/\.$/, "");
+    return clean.length > REASON_MAX ? `${clean.slice(0, REASON_MAX - 1)}…` : clean;
+  };
+  if (method === "cloud") return "Transcribed with a cloud service. Its confidence is not calibrated here, so check every phrase by ear.";
+  const fallback = cloudFailure
+    ? ` Cloud transcription was not used (${short(cloudFailure)}), so this device transcribed the recording.`
+    : "";
+  const why = reason ? ` (${short(reason)})` : "";
   if (method === "ai") {
-    return summary.vocalModelError
+    return (summary.vocalModelError
       ? "Transcribed with on-device AI, but the vocal models could not load, so the melody comes from the instruments. Check your connection and analyse again for the sung tune."
-      : "Transcribed with on-device AI.";
+      : "Transcribed with on-device AI.") + fallback;
   }
-  const why = reason ? ` (${reason.length > REASON_MAX ? `${reason.slice(0, REASON_MAX - 1)}…` : reason})` : "";
   return method === "basic"
-    ? `The on-device AI could not run, so basic note detection was used. It is much less accurate on real songs. Reload the page (or reopen the installed app) and analyse again.${why}`
+    ? `The on-device AI could not run, so basic note detection was used. It is much less accurate on real songs. Reload the page (or reopen the installed app) and analyse again.${why}${fallback}`
     : `The on-device AI could not run, so the sample used basic note detection; uploaded songs would be much less accurate. Reload the page (or reopen the installed app) and try again.${why}`;
 }
 
@@ -77,6 +88,7 @@ export async function analyzeSong(
   file: File | null,
   signal: AbortSignal,
   onProgress: (progress: number, stage?: AnalysisStep) => void,
+  options?: { cloud?: CloudConfig | null },
 ): Promise<AnalysisComplete> {
   signal.throwIfAborted();
   let input: AnalysisInput = { kind: "sample", sampleRate: SAMPLE_RATE, title: "Sample Concert Melody" };
@@ -113,6 +125,20 @@ export async function analyzeSong(
     };
   }
 
+  let cloudFailure: string | undefined;
+  if (input.kind === "file" && options?.cloud) {
+    onProgress(0.02, "cloud");
+    try {
+      const { transcribeInCloud } = await import("./cloudTranscribe");
+      const result = await transcribeInCloud(input.pcm, input.sampleRate, input.title, options.cloud, signal);
+      if (!result.program.steps.length) throw new Error("Cloud transcription: the service returned no playable notes.");
+      return { result, method: "cloud" };
+    } catch (error) {
+      signal.throwIfAborted();
+      cloudFailure = error instanceof Error ? error.message : String(error);
+    }
+  }
+
   const worker = new Worker(new URL("./transcribe.worker.ts", import.meta.url), { type: "module" });
   let cancel: (() => void) | undefined;
   const complete = await new Promise<AnalysisComplete>((resolve, reject) => {
@@ -132,5 +158,5 @@ export async function analyzeSong(
   if (!complete.result.program.steps.length) {
     throw new Error("No clear notes found. Try a recording with one instrument and a clear melody.");
   }
-  return complete;
+  return cloudFailure ? { ...complete, cloudFailure } : complete;
 }

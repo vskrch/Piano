@@ -25,6 +25,10 @@ const keys = (notes: readonly DetectedTone[]) => notes.map((n) => `${n.midi}@${n
 const vibrato = (centre: number, depth: number) => (t: number) => centre + depth * Math.sin(2 * Math.PI * 5.5 * t * 0.01);
 
 describe("sung melody", () => {
+  it("preserves expressive steps and rests with a 90 ms minimum", () => {
+    const result = melodyFromPitch(track([[60, 20], [61, 9], [62, 20], [Number.NaN, 15], [64, 8], [Number.NaN, 10], [65, 12]]), true);
+    expect(keys(result.expressiveNotes!)).toEqual(["60@0-200", "61@200-290", "62@290-490", "65@820-940"]);
+  });
   it("keeps a wide vibrato on one key and reads the tuning from its centre", () => {
     const sung = track([[vibrato(64, 0.6), 100]]);
     expect(Math.abs(tuningOffset(sung))).toBeLessThan(5);
