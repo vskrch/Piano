@@ -48,10 +48,15 @@ import {
 import { recognizeChord, type TranscriptionResult } from "../learn/transcribe";
 import { analysisMethodText, analyzeSong, type AnalysisStep } from "../learn/songAnalysis";
 import { NoteHighway } from "./NoteHighway";
+import type { HeardEvent, Tuning } from "../listen/detector";
+import type { ListenSession, ListenState } from "./listenSession";
 
 const LearnPanel = lazy(() => import("./LearnPanel"));
 const SongLabPanel = lazy(() => import("./SongLabPanel"));
 const FirstRun = lazy(() => import("./FirstRun"));
+// "Play on my piano" loads the microphone listener on its first use only.
+const loadListen = () => import("./listenSession");
+type ListenModule = Awaited<ReturnType<typeof loadListen>>;
 
 type ViewMode = "overview" | "1" | "2" | "3" | "dual";
 type LabelStyle = "off" | "scientific" | "flats" | "sharps" | "solfege" | "sargam";
@@ -187,8 +192,13 @@ export function App() {
   const sessionRequest = useRef(0);
   const sessionRef = useRef<Session | null>(null);
   const pauseRef = useRef<() => void>(() => undefined);
+  // The microphone listener while "Play on my piano" is on; every app note is marked so the mic ignores it.
+  const listenRef = useRef<ListenSession | null>(null);
   const playerRef = useRef(new LookaheadPlayer({
-    noteOn: (token, velocity, when) => engineRef.current.noteOn(token, velocity, when),
+    noteOn: (token, velocity, when) => {
+      engineRef.current.noteOn(token, velocity, when);
+      listenRef.current?.mark([token.note], when);
+    },
     noteOff: (token, when) => engineRef.current.noteOff(token, when),
     cancelNote: (token, when) => engineRef.current.cancelNote(token, when),
   }));
@@ -212,6 +222,17 @@ export function App() {
   const [sessionPaused, setSessionPaused] = useState(false);
   const [timingResult, setTimingResult] = useState<TimingResult | null>(null);
   const [judgement, setJudgement] = useState<string | null>(null);
+  const listenModule = useRef<Promise<ListenModule> | null>(null);
+  const listenWanted = useRef(false);
+  const listenMeter = useRef<HTMLSpanElement | null>(null);
+  const flashTimers = useRef(new Set<number>());
+  const [listenOn, setListenOn] = useState(false);
+  const [listenState, setListenState] = useState<ListenState>("off");
+  const [listenHeard, setListenHeard] = useState<number[] | null>(null);
+  const [flashKeys, setFlashKeys] = useState<Set<number>>(() => new Set());
+  // A verdict belongs to the coach snapshot it produced; any later coach change hides it.
+  const [listenVerdict, setListenVerdict] = useState<{ text: string; snap: CoachSnapshot } | null>(null);
+  const [listenTuning, setListenTuning] = useState<Tuning>({ transpose: 0, cents: 0 });
 
   const [originalFile, setOriginalFile] = useState<File | null>(null);
   const originalAudio = useRef<HTMLAudioElement>(null);
@@ -431,6 +452,7 @@ export function App() {
     for (const n of notes) {
       const token: AttackToken = { id: `acc-${n.id}-${now}`, origin: "playback", sourceId: "lesson", note: n.midi };
       engine.noteOn(token, n.velocity, now + n.on);
+      listenRef.current?.mark([n.midi], now + n.on);
       engine.noteOff(token, now + n.off);
     }
   };
@@ -446,16 +468,26 @@ export function App() {
       return;
     }
     if (session || practiceRef.current.review || practiceRef.current.mode !== "wait") return;
-    queueMicrotask(() => {
-      const coach = coachRef.current;
-      const step = coach.currentStep();
-      const res = coach.onNotePlayed(midi);
-      setCoachSnap(res.snapshot);
-      if (res.advanced && step && practiceRef.current.hand !== "both") playAccompaniment(step.index);
-      if (res.advanced && res.snapshot.completed && res.snapshot.activeActIndex === null) {
-        updateProgress(res.snapshot.programId, "wait", waitStars(res.snapshot.accuracy), res.snapshot.accuracy / 100);
-      }
-    });
+    queueMicrotask(() => playCoachNote(midi));
+  };
+
+  /** Shows a coach transition; stars count only when a whole-lesson run (not an act, not a recheck) has just finished. */
+  const showCoach = (wasCompleted: boolean, snap: CoachSnapshot) => {
+    setCoachSnap(snap);
+    if (!wasCompleted && snap.completed && snap.activeActIndex === null && snap.recheck === null) {
+      updateProgress(snap.programId, "wait", waitStars(snap.accuracy), snap.accuracy / 100);
+    }
+  };
+
+  /** One note played in Wait for me, from a screen key, a computer key, MIDI or the microphone. */
+  const playCoachNote = (midi: number) => {
+    const coach = coachRef.current;
+    const step = coach.currentStep();
+    const wasCompleted = coach.completed;
+    const res = coach.onNotePlayed(midi);
+    if (res.advanced && step && practiceRef.current.hand !== "both") playAccompaniment(step.index);
+    showCoach(wasCompleted, res.snapshot);
+    return res.snapshot;
   };
 
   // Steps that belong only to the other hand play on their own, then the lesson moves on.
@@ -467,7 +499,8 @@ export function App() {
     playAccompaniment(step.index);
     autoTimer.current = window.setTimeout(() => {
       autoTimer.current = null;
-      setCoachSnap(coachRef.current.advanceAuto());
+      const wasCompleted = coachRef.current.completed;
+      showCoach(wasCompleted, coachRef.current.advanceAuto());
     }, Math.max(150, step.durationMs / practiceSpeed));
     return () => {
       if (autoTimer.current != null) window.clearTimeout(autoTimer.current);
@@ -536,7 +569,9 @@ export function App() {
       const countIn = kind === "timing" ? 4 * beatSec : 0;
       const origin = ctx.currentTime + 0.15 + countIn;
       for (let i = 0; kind === "timing" && i < 4; i++) {
-        engine.click(i === 0, origin - countIn + i * beatSec, 0.35, "count");
+        const at = origin - countIn + i * beatSec;
+        engine.click(i === 0, at, 0.35, "count");
+        listenRef.current?.mark([], at);
       }
       const notes = planNotes(program, scope, { hand: playing, include: kind === "listen" ? "all" : "accompaniment", speed });
       playerRef.current.start(notes, origin);
@@ -795,6 +830,7 @@ export function App() {
           }
           const token: AttackToken = { id: tokenId, origin: "pointer", sourceId: tokenId, note: midi };
           engineRef.current.noteOn(token, velocity);
+          listenRef.current?.mark([midi]);
           logEvent({ t: performance.now(), kind: "on", tokenId, note: midi, velocity });
           notifyCoach(midi);
         },
@@ -1000,7 +1036,7 @@ export function App() {
   };
 
   /** Plays a short guided preview from the welcome tour, unlocking audio on the gesture if needed. */
-  const hearNotes = (midis: number[], together = false) => {
+  const hearNotes = (midis: number[], together = false, velocity = 84, gap = 0.34) => {
     const play = () => {
       const engine = engineRef.current;
       const ctx = engine.context;
@@ -1013,8 +1049,9 @@ export function App() {
           sourceId: "first-run",
           note: midi,
         };
-        const at = base + (together ? 0 : index * 0.34);
-        engine.noteOn(token, 84, at);
+        const at = base + (together ? 0 : index * gap);
+        engine.noteOn(token, velocity, at);
+        listenRef.current?.mark([midi], at);
         engine.noteOff(token, at + 0.32);
       });
     };
@@ -1077,6 +1114,7 @@ export function App() {
       }
       const token: AttackToken = { id: `k-${ev.code}`, origin: "keyboard", sourceId: ev.code, note: midi };
       engineRef.current.noteOn(token, manualVel);
+      listenRef.current?.mark([midi]);
       logEvent({ t: performance.now(), kind: "on", tokenId: token.id, note: midi, velocity: manualVel });
       notifyCoach(midi);
       keyboardMidi.current.set(ev.code, midi);
@@ -1129,7 +1167,10 @@ export function App() {
     const id = window.setInterval(() => {
       const now = ctx.currentTime;
       const clicks = schedulerRef.current.replenish(metroCfg(), origin, now, gen);
-      for (const c of clicks) engineRef.current.click(c.accent, c.time, metroLevelRef.current);
+      for (const c of clicks) {
+        engineRef.current.click(c.accent, c.time, metroLevelRef.current);
+        listenRef.current?.mark([], c.time);
+      }
       const last = clicks[clicks.length - 1];
       if (last) setBeat(last.beat);
     }, 25);
@@ -1158,6 +1199,7 @@ export function App() {
             { id: `play-${ev.tokenId ?? ev.serial}`, origin: "playback", sourceId: "playback", note: ev.note },
             ev.velocity ?? 96,
           );
+          listenRef.current?.mark([ev.note]);
         } else if (ev.kind === "off") {
           engineRef.current.noteOff({
             id: `play-${ev.tokenId ?? ev.serial}`,
@@ -1187,6 +1229,148 @@ export function App() {
     }, 16);
     return () => window.clearInterval(id);
   }, [playState]);
+
+  const clearFlashes = () => {
+    for (const id of flashTimers.current) window.clearTimeout(id);
+    flashTimers.current.clear();
+  };
+
+  /** Lights `notes` blue for a moment, after `delayMs`: what the mic heard, or the order Show me plays. */
+  const flashLater = (notes: number[], delayMs = 0) => {
+    const later = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(() => {
+        flashTimers.current.delete(id);
+        fn();
+      }, ms);
+      flashTimers.current.add(id);
+    };
+    later(() => {
+      const lit = new Set(notes);
+      setFlashKeys(lit);
+      later(() => setFlashKeys((current) => (current === lit ? new Set() : current)), 450);
+    }, delayMs);
+  };
+
+  const stopListening = () => {
+    listenWanted.current = false;
+    listenRef.current?.stop();
+    listenRef.current = null;
+    clearFlashes();
+    setListenOn(false);
+    setListenState("off");
+    setListenHeard(null);
+    setListenVerdict(null);
+    setFlashKeys(new Set());
+  };
+
+  /** Where a heard strike goes right now: the coach, the play-along judge, or only the readout. */
+  const listenRouteNow = (mod: ListenModule) => {
+    const session = sessionRef.current;
+    const { mode, review: reviewing } = practiceRef.current;
+    const original = originalAudio.current;
+    return mod.listenRoute({
+      studio: studioModeRef.current,
+      mode,
+      review: reviewing,
+      session: session ? { timing: session.judge != null } : null,
+      appAudioPlaying: original != null && !original.paused,
+    });
+  };
+
+  const onHeardStrike = (mod: ListenModule, event: HeardEvent) => {
+    setListenHeard(event.notes);
+    flashLater(event.notes);
+    const session = sessionRef.current;
+    if (!session?.judge || listenRouteNow(mod) !== "timing") return;
+    let last: Judgement | null = null;
+    for (const hit of mod.timingHits(event, session.origin)) {
+      last = session.judge.onPlayed(hit.midi, hit.t);
+    }
+    if (last) setJudgement(JUDGEMENT_TEXT[last]);
+  };
+
+  // Runs in the toggle's click handler: iOS needs the gesture to unlock audio. The mic never starts without the toggle.
+  const startListening = () => {
+    listenWanted.current = true;
+    setListenOn(true);
+    if (audioMissing) {
+      setListenState("unsupported");
+      return;
+    }
+    setListenState("asking");
+    const ctx = engineRef.current.unlockFromGesture();
+    if (status === "Locked") void startAudio();
+    listenModule.current ??= loadListen();
+    listenModule.current
+      .then((mod) => {
+        if (!listenWanted.current || listenRef.current) return;
+        const tuning = mod.loadTuning();
+        setListenTuning(tuning);
+        const session = mod.createListenSession({
+          ctx,
+          tuning,
+          getExpected: () => {
+            if (listenRouteNow(mod) !== "wait") return null;
+            const snap = coachRef.current.snapshot();
+            return snap.targetNotes.length ? { expected: snap.targetNotes, matched: snap.matchedNotes } : null;
+          },
+          onVerdict: (verdict) => {
+            const snap = coachRef.current.snapshot();
+            const { notes, message } = mod.coachInputsFor(verdict, snap.targetNotes, snap.matchedNotes);
+            let shown: CoachSnapshot | null = null;
+            for (const midi of notes) shown = playCoachNote(midi);
+            if (!shown) {
+              shown = coachRef.current.snapshot();
+              setCoachSnap(shown);
+            }
+            setListenVerdict({ text: message, snap: shown });
+          },
+          onHeard: (event) => onHeardStrike(mod, event),
+          onLevel: (db) => listenMeter.current?.style.setProperty("--level", String(Math.max(0, Math.min(1, (db + 80) / 60)))),
+          onState: (next) => {
+            setListenState(next);
+            if (next !== "ended" && next !== "failed") return;
+            // The session already released the mic; the toggle goes off and the panel says why.
+            listenWanted.current = false;
+            listenRef.current = null;
+            clearFlashes();
+            setListenOn(false);
+            setFlashKeys(new Set());
+          },
+        });
+        listenRef.current = session;
+        return session.start();
+      })
+      .catch(() => setListenState("error"));
+  };
+
+  // Leaving the page, hiding it or going to free play turns listening off; the learner turns it back on.
+  useEffect(() => {
+    if (!listenOn) return;
+    const hide = () => stopListening();
+    const vis = () => {
+      if (document.visibilityState === "hidden") stopListening();
+    };
+    // A tap on the glass can sound like a note to the mic: an empty mark makes the detector skip that onset.
+    const tap = () => listenRef.current?.mark([]);
+    window.addEventListener("pagehide", hide);
+    document.addEventListener("visibilitychange", vis);
+    window.addEventListener("pointerdown", tap, true);
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      document.removeEventListener("visibilitychange", vis);
+      window.removeEventListener("pointerdown", tap, true);
+    };
+  }, [listenOn]);
+  useEffect(() => {
+    if (studioMode === "play" && (listenWanted.current || listenState !== "off")) stopListening();
+  }, [studioMode]);
+  useEffect(() => () => {
+    listenWanted.current = false;
+    listenRef.current?.stop();
+    listenRef.current = null;
+    clearFlashes();
+  }, []);
 
   const msgs = caps ? missingApiMessages(caps) : [];
 
@@ -1296,7 +1480,44 @@ export function App() {
     },
     onListen: () => (running ? finishSession(true) : startSession("listen")),
     onStartTiming: () => (running ? finishSession(true) : startSession("timing")),
+    listen: {
+      on: listenOn,
+      state: listenState,
+      judging: practiceMode !== "listen" && !review,
+      waitStep: practiceMode === "wait" && !running && !review,
+      heard: listenHeard,
+      verdict: listenVerdict?.snap === coachSnap && practiceMode === "wait" ? listenVerdict.text : null,
+      coach: coachSnap,
+      tuning: listenTuning,
+      meterRef: listenMeter,
+      onToggle: () => (listenOn ? stopListening() : startListening()),
+      onResume: () => listenRef.current?.resume(),
+      onHear: () => hearNotes(coachSnap.targetNotes, true, 60),
+      onShow: () => {
+        // hearNotes starts each note 60 ms ahead, 0.4 s apart; each key lights as its note plays.
+        hearNotes(coachSnap.targetNotes, false, 60, 0.4);
+        coachSnap.targetNotes.forEach((midi, i) => flashLater([midi], 60 + i * 400));
+      },
+      onSkip: () => {
+        const wasCompleted = coachRef.current.completed;
+        showCoach(wasCompleted, coachRef.current.skipStep());
+      },
+      onRecheck: () => setCoachSnap(coachRef.current.startRecheck()),
+      onCheckKeyboard: (done: (result: Tuning & { heard: number }) => void) => {
+        const session = listenRef.current;
+        void listenModule.current?.then((mod) => session?.captureNext((event) => done(mod.tuningFromStrike(event, 60))));
+      },
+      onCancelCheck: () => listenRef.current?.captureNext(null),
+      onUseTuning: (tuning: Tuning) => {
+        listenRef.current?.setTuning(tuning);
+        setListenTuning(tuning);
+        void listenModule.current?.then((mod) => mod.saveTuning(tuning));
+      },
+    },
   };
+  // Red for the latest wrong note and blue for what the mic just heard, only while listening.
+  const listenKeyClass = (midi: number) =>
+    listenOn ? `${coachSnap.lastWrong === midi ? " wrong" : ""}${flashKeys.has(midi) ? " heard" : ""}` : "";
 
   const selectAct = (actIdx: number | null) => {
     finishSession(true);
@@ -1813,6 +2034,7 @@ export function App() {
                     if (note < 36 || note > 96 || engineRef.current.state !== "ready") return;
                     const id = midiFifo.current.attack(portId, channel, note);
                     engineRef.current.noteOn({ id, origin: "midi", sourceId: portId, note }, velocity);
+                    listenRef.current?.mark([note]);
                     midiHeld.current.set(id, note);
                     scheduleHeld();
                     logEvent({ t: performance.now(), kind: "on", tokenId: id, note, velocity });
@@ -2298,7 +2520,7 @@ export function App() {
               <button
                 type="button"
                 key={`${k.midi}-${k.rect.y}`}
-                className={`key white ${k.midi === 60 ? "middle-c" : ""} ${held.has(k.midi) ? "held" : ""} ${cue ? (isMatched ? "matched" : "target") : ""} ${cue?.hand === "LH" ? "lh" : ""}`}
+                className={`key white ${k.midi === 60 ? "middle-c" : ""} ${held.has(k.midi) ? "held" : ""} ${cue ? (isMatched ? "matched" : "target") : ""} ${cue?.hand === "LH" ? "lh" : ""}${listenKeyClass(k.midi)}`}
                 style={{ left: k.rect.x, top: k.rect.y, width: k.rect.w, height: k.rect.h }}
                 data-midi={k.midi}
                 aria-label={noteName(k.midi)}
@@ -2320,7 +2542,7 @@ export function App() {
               <button
                 type="button"
                 key={`${k.midi}-${k.rect.y}`}
-                className={`key black ${held.has(k.midi) ? "held" : ""} ${cue ? (isMatched ? "matched" : "target") : ""} ${cue?.hand === "LH" ? "lh" : ""}`}
+                className={`key black ${held.has(k.midi) ? "held" : ""} ${cue ? (isMatched ? "matched" : "target") : ""} ${cue?.hand === "LH" ? "lh" : ""}${listenKeyClass(k.midi)}`}
                 style={{ left: k.rect.x, top: k.rect.y, width: k.rect.w, height: k.rect.h }}
                 data-midi={k.midi}
                 aria-label={noteName(k.midi)}

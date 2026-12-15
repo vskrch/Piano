@@ -38,7 +38,38 @@ export interface CoachSnapshot {
   completed: boolean;
   feedback: string;
   feedbackKind: "neutral" | "good" | "hint" | "done";
+  /** Wrong notes on the current step; resets whenever the step changes. */
+  stepMisses: number;
+  /** min(3, stepMisses): how much extra help to show. */
+  hintLevel: 0 | 1 | 2 | 3;
+  /** Extra help text; null at levels 0 and 1 (level 1 uses the direction feedback). */
+  hint: string | null;
+  /** True once the learner may skip the current step for now (level 3). */
+  canSkip: boolean;
+  /** MIDI of the latest wrong note on the current step, until a correct note or a step change. */
+  lastWrong: number | null;
+  /** Steps in this run (or the last finished recheck) with a miss or a skip. */
+  reviewCount: number;
+  /** Steps completed in this run with no misses and no skip. */
+  firstTry: number;
+  /** Recheck progress; null outside recheck. `done` marks a recheck (not run) completion. */
+  recheck: { position: number; total: number; fixed: number; done: boolean } | null;
 }
+
+interface StepOutcome {
+  misses: number;
+  skipped: boolean;
+  done: boolean;
+}
+
+interface RecheckState {
+  queue: number[];
+  pos: number;
+  done: boolean;
+  outcomes: Map<number, StepOutcome>;
+}
+
+const SKIP_HINT = "Still tricky? Tap Show me to watch it, or Skip for now and we'll come back to it.";
 
 export class PracticeCoach {
   program: PracticeProgram;
@@ -54,6 +85,10 @@ export class PracticeCoach {
   completed = false;
   feedback = "Press the glowing key to begin.";
   feedbackKind: "neutral" | "good" | "hint" | "done" = "neutral";
+  stepMisses = 0;
+  lastWrong: number | null = null;
+  private outcomes = new Map<number, StepOutcome>();
+  private recheck: RecheckState | null = null;
 
   constructor(program: PracticeProgram) {
     this.program = program;
@@ -113,6 +148,8 @@ export class PracticeCoach {
     this.stepIndex = clamped;
     this.matched.clear();
     this.completed = false;
+    this.recheck = null;
+    this.resetStepState();
     this.feedback = targetStep.tip ?? `Play ${targetStep.label}`;
     this.feedbackKind = "neutral";
     return this.snapshot();
@@ -128,6 +165,10 @@ export class PracticeCoach {
 
   currentStep(): PracticeStep | null {
     const { start, end } = this.scopeBounds();
+    if (this.recheck) {
+      const queued = this.recheck.done ? undefined : this.program.steps[this.recheck.queue[this.recheck.pos]!];
+      return queued ?? null;
+    }
     if (this.completed || this.stepIndex < start || this.stepIndex >= end) return null;
     return this.program.steps[this.stepIndex] ?? null;
   }
@@ -139,6 +180,9 @@ export class PracticeCoach {
     this.hits = 0;
     this.misses = 0;
     this.streak = 0;
+    this.recheck = null;
+    this.outcomes.clear();
+    this.resetStepState();
     this.completed = start >= end;
     const step = this.currentStep();
     this.feedback = step?.tip ?? (step ? `Play ${step.label}` : "No playable steps in this section.");
@@ -154,6 +198,7 @@ export class PracticeCoach {
     const cues = step.cues.filter((c) => required.includes(c.midi));
 
     if (required.includes(midi)) {
+      this.lastWrong = null;
       this.matched.add(midi);
       const allMatched = required.every((n) => this.matched.has(n));
       if (!allMatched) {
@@ -163,16 +208,24 @@ export class PracticeCoach {
         return { advanced: false, matched: true, snapshot: this.snapshot() };
       }
 
-      this.hits += 1;
-      this.streak += 1;
-      if (this.streak > this.bestStreak) this.bestStreak = this.streak;
+      if (!this.recheck) {
+        this.hits += 1;
+        this.streak += 1;
+        if (this.streak > this.bestStreak) this.bestStreak = this.streak;
+      }
+      this.outcomeFor(this.stepIndex).done = true;
       this.matched.clear();
       this.moveNext();
       return { advanced: true, matched: true, snapshot: this.snapshot() };
     }
 
-    this.misses += 1;
-    this.streak = 0;
+    if (!this.recheck) {
+      this.misses += 1;
+      this.streak = 0;
+    }
+    this.stepMisses += 1;
+    this.lastWrong = midi;
+    this.outcomeFor(this.stepIndex).misses += 1;
     const missing = cues.filter((c) => !this.matched.has(c.midi));
     const target = missing[0] ?? cues[0];
     if (target) {
@@ -185,7 +238,97 @@ export class PracticeCoach {
     return { advanced: false, matched: false, snapshot: this.snapshot() };
   }
 
+  /** Only after three misses on a step the learner has to play: skipping must never earn a clean run. */
+  private canSkip(): boolean {
+    return this.stepMisses >= 3 && this.currentStep() != null && !this.isAutoStep();
+  }
+
+  /** Moves on without counting a hit; the step is flagged for a later recheck. Needs `canSkip`. */
+  skipStep(): CoachSnapshot {
+    if (!this.canSkip()) return this.snapshot();
+    this.outcomeFor(this.stepIndex).skipped = true;
+    if (!this.recheck) this.streak = 0;
+    this.matched.clear();
+    this.moveNext();
+    return this.snapshot();
+  }
+
+  /** Indices of steps with a miss or a skip, in step order: this run, or the last finished recheck. */
+  trickySteps(): number[] {
+    const source = this.recheck?.done ? this.recheck.outcomes : this.outcomes;
+    return [...source.entries()]
+      .filter(([, o]) => o.misses > 0 || o.skipped)
+      .map(([index]) => index)
+      .sort((a, b) => a - b);
+  }
+
+  /** Replays only the tricky steps. Main-run counters are untouched. Needs a finished run or recheck. */
+  startRecheck(): CoachSnapshot {
+    const queue = this.trickySteps();
+    const finished = this.recheck ? this.recheck.done : this.completed;
+    if (!queue.length || !finished) return this.snapshot();
+    this.recheck = { queue, pos: 0, done: false, outcomes: new Map() };
+    this.stepIndex = queue[0]!;
+    this.matched.clear();
+    this.resetStepState();
+    this.completed = false;
+    const count = `${queue.length} tricky step${queue.length === 1 ? "" : "s"}`;
+    this.feedback = `Recheck: ${count}. Play ${this.program.steps[queue[0]!]!.label}.`;
+    this.feedbackKind = "neutral";
+    return this.snapshot();
+  }
+
+  private outcomeFor(index: number): StepOutcome {
+    const outcomes = this.recheck ? this.recheck.outcomes : this.outcomes;
+    let outcome = outcomes.get(index);
+    if (!outcome) {
+      outcome = { misses: 0, skipped: false, done: false };
+      outcomes.set(index, outcome);
+    }
+    return outcome;
+  }
+
+  private resetStepState(): void {
+    this.stepMisses = 0;
+    this.lastWrong = null;
+  }
+
+  private recheckFixed(rc: RecheckState): number {
+    const reached = rc.done ? rc.queue.length : rc.pos;
+    return rc.queue.slice(0, reached).filter((i) => {
+      const o = rc.outcomes.get(i);
+      return !o || (o.misses === 0 && !o.skipped);
+    }).length;
+  }
+
+  private hintText(step: PracticeStep, level: number): string | null {
+    if (level < 2) return null;
+    if (level >= 3) return SKIP_HINT;
+    const cues = step.cues.filter((c) => requiredNotes(step, this.hand).includes(c.midi) && !this.matched.has(c.midi));
+    const what = cues.length
+      ? cues.map((c) => `${c.note} with ${c.hand} finger ${c.finger}`).join(" and ")
+      : step.label;
+    return `Listen first: tap Hear it, then play ${what}.`;
+  }
+
   private moveNext(): void {
+    this.resetStepState();
+    const rc = this.recheck;
+    if (rc) {
+      if (rc.pos + 1 < rc.queue.length) {
+        rc.pos += 1;
+        this.stepIndex = rc.queue[rc.pos]!;
+        const next = this.program.steps[this.stepIndex]!;
+        this.feedback = next.tip ?? `Great! Next: ${next.label}`;
+        this.feedbackKind = "good";
+      } else {
+        rc.done = true;
+        this.completed = true;
+        this.feedback = `Recheck done: ${this.recheckFixed(rc)} of ${rc.queue.length} right first time.`;
+        this.feedbackKind = "done";
+      }
+      return;
+    }
     const { start, end } = this.scopeBounds();
     if (this.stepIndex + 1 < end) {
       this.stepIndex += 1;
@@ -213,13 +356,16 @@ export class PracticeCoach {
   snapshot(): CoachSnapshot {
     const { start, end } = this.scopeBounds();
     const step = this.currentStep();
+    const rc = this.recheck;
+    const hintLevel = Math.min(3, this.stepMisses) as 0 | 1 | 2 | 3;
+    const position = rc ? (rc.done ? rc.queue.length : rc.pos) : null;
     return {
       programId: this.program.id,
       activeActIndex: this.activeActIndex,
       loopAct: this.loopAct,
       stepIndex: this.stepIndex,
-      stepInAct: Math.max(0, this.stepIndex - start),
-      totalInScope: Math.max(0, end - start),
+      stepInAct: position ?? Math.max(0, this.stepIndex - start),
+      totalInScope: rc ? rc.queue.length : Math.max(0, end - start),
       matchedNotes: [...this.matched],
       targetNotes: step ? requiredNotes(step, this.hand) : [],
       autoNotes: step ? accompanimentNotes(step, this.hand) : [],
@@ -232,6 +378,14 @@ export class PracticeCoach {
       completed: this.completed,
       feedback: this.feedback,
       feedbackKind: this.feedbackKind,
+      stepMisses: this.stepMisses,
+      hintLevel,
+      hint: step ? this.hintText(step, hintLevel) : null,
+      canSkip: this.canSkip(),
+      lastWrong: this.lastWrong,
+      reviewCount: this.trickySteps().length,
+      firstTry: [...this.outcomes.values()].filter((o) => o.done && o.misses === 0 && !o.skipped).length,
+      recheck: rc && position != null ? { position, total: rc.queue.length, fixed: this.recheckFixed(rc), done: rc.done } : null,
     };
   }
 }

@@ -1,0 +1,361 @@
+// Streams the listener must stay quiet on, ignore on request, or retune for; plus per-call cost.
+import { describe, expect, it } from "vitest";
+import { NoteDetector } from "../../src/listen/detector";
+import type { HeardEvent } from "../../src/listen/detector";
+import { tuningFromStrike } from "../../src/listen/calibrate";
+import { judge } from "../../src/listen/judge";
+import { attackZones, dbToGain, FFT, keyZone, noise, poll, released, rng, scene, SR } from "./listenAudio";
+
+const pct = (n: number, d: number): number => (100 * n) / d;
+const detector = (tuning?: { transpose: number; cents: number }) => new NoteDetector({ sampleRate: SR, ...(tuning ? { tuning } : {}) });
+
+describe("false triggers", () => {
+  it("stays silent on 10 s of -50 dBFS noise that swells by +-6 dB", () => {
+    const r = rng(9);
+    const s = noise(10 * SR + FFT, -50, r);
+    for (let i = 0; i < s.length; i++) s[i]! *= dbToGain(6 * Math.sin((2 * Math.PI * 0.4 * i) / SR));
+    const events = poll(detector(), s, r);
+    console.log(`noise swells: ${events.length} events`);
+    expect(events).toHaveLength(0);
+  });
+
+  it("reports one event for a note left to decay for 3 s", () => {
+    for (const [midi, layer] of [[36, 2], [48, 3], [60, 2], [72, 1], [84, 3]] as const) {
+      const r = rng(midi);
+      const sc = scene([{ zone: keyZone(midi, layer), at: 0.4 }], 3.4, r);
+      const events = poll(detector(), sc.stream, r);
+      console.log(`3 s decay of ${midi}: ${events.length} event(s)`);
+      expect(events).toHaveLength(1);
+    }
+  });
+});
+
+/** Voiced syllables: a gliding 110-150 Hz voice through three vowel formants, one every 0.38 s. */
+function speech(seed: number): Float32Array {
+  const r = rng(seed);
+  const x = noise(6 * SR, -70, r);
+  const formants = [[700, 110], [1220, 120], [2600, 160]] as const;
+  let phase = 0;
+  for (let s = 0; s < 14; s++) {
+    const start = Math.round((0.4 + s * 0.38) * SR);
+    const n = Math.round(0.22 * SR);
+    const fa = 110 + 40 * r();
+    const fb = fa * (0.85 + 0.3 * r());
+    for (let i = 0; i < n; i++) {
+      const u = i / n;
+      const f0 = fa + (fb - fa) * u;
+      phase += (2 * Math.PI * f0) / SR;
+      let v = 0;
+      for (let h = 1; h * f0 < 4000; h++) {
+        let g = 0;
+        for (const [fc, bw] of formants) g += 1 / (1 + ((h * f0 - fc) / bw) ** 2);
+        v += (g / h ** 0.3) * Math.sin(h * phase);
+      }
+      x[start + i]! += 0.03 * Math.sin(Math.PI * u) ** 0.5 * v;
+    }
+  }
+  return x;
+}
+
+describe("a voice", () => {
+  it("is judged unclear, not a wrong key, whenever it sits well between the keys", () => {
+    const kinds: string[] = [];
+    for (const seed of [8, 9, 10]) {
+      const r = rng(seed + 100);
+      for (const e of poll(detector(), speech(seed), r)) kinds.push(judge(e, [60]).kind);
+    }
+    const unclear = kinds.filter((k) => k === "unclear").length;
+    console.log(`speech: ${kinds.length} events, ${kinds.filter((k) => k === "wrong").length} judged wrong, ${unclear} unclear`);
+    // shortcut: only off-grid pitch is caught; a voice that lands near a key still reads as that key.
+    expect(kinds.length).toBeGreaterThan(0);
+    expect(unclear / kinds.length).toBeGreaterThanOrEqual(0.35);
+  });
+});
+
+describe("legato", () => {
+  it("hears a new key struck 400 ms after the previous one is still ringing", () => {
+    const pairs: [number, number][] = [[60, 64], [60, 67], [64, 60], [48, 55], [72, 67], [57, 62], [66, 61], [69, 76], [53, 60], [62, 59]];
+    let n = 0;
+    let pass = 0;
+    for (const layer of [1, 2, 3]) {
+      for (const [a, b] of pairs) {
+        const r = rng(a * 100 + b + layer);
+        const sc = scene([{ zone: keyZone(a, layer), at: 0.4 }, { zone: keyZone(b, layer), at: 0.8 }], 1.6, r);
+        const events = poll(detector(), sc.stream, r);
+        n++;
+        const second = events.find((e) => Math.abs(e.onsetTime - sc.onsets[1]!) < 0.08);
+        if (second && judge(second, [b]).kind === "pass") pass++;
+      }
+    }
+    console.log(`legato pairs (${n}): B passes ${pct(pass, n).toFixed(1)}%`);
+    expect(pct(pass, n)).toBeGreaterThanOrEqual(95);
+  });
+});
+
+describe("striking a key that is still sounding", () => {
+  const keys = [48, 55, 60, 64, 67, 72, 79];
+
+  for (const gap of [0.3, 0.4, 0.5]) {
+    for (const letGo of [false, true]) {
+      it(`hears the same key struck again ${gap * 1000} ms later${letGo ? ", released 50 ms before" : ", still ringing"}`, () => {
+        let n = 0;
+        let pass = 0;
+        const misses: string[] = [];
+        for (const layer of [1, 2, 3]) {
+          for (const k of keys) {
+            const r = rng(k * 10 + layer);
+            const z = keyZone(k, layer);
+            const first = letGo ? released(z, gap - 0.05) : z;
+            const sc = scene([{ zone: first, at: 0.4 }, { zone: z, at: 0.4 + gap }], 0.4 + gap + 0.8, r);
+            const second = poll(detector(), sc.stream, r).find((e) => Math.abs(e.onsetTime - sc.onsets[1]!) < 0.08);
+            n++;
+            if (second && judge(second, [k]).kind === "pass") pass++;
+            else misses.push(`${k}/L${layer}:${second ? second.notes.join("+") : "-"}`);
+          }
+        }
+        console.log(`re-strike after ${gap} s${letGo ? " (released)" : ""}: ${pct(pass, n).toFixed(1)}% pass ${misses.join(" ")}`);
+        expect(pct(pass, n)).toBeGreaterThanOrEqual(90);
+      });
+    }
+  }
+
+  it("does not hear a tap or knock on the instrument as the ringing key struck again", () => {
+    const keys = [36, 41, 48, 55, 60, 64, 67, 72, 79];
+    const reports: string[] = [];
+    let n = 0;
+    for (const [cutoffHz, levelDb] of [[300, -12], [1000, -18]] as const) {
+      for (const after of [1, 2]) {
+        for (const layer of [1, 2, 3]) {
+          for (const k of keys) {
+            const r = rng(k * 5 + layer + cutoffHz);
+            const sc = scene([{ zone: keyZone(k, layer), at: 0.4 }], 0.4 + after + 0.8, r);
+            let peak = 0;
+            for (const v of sc.stream) peak = Math.max(peak, Math.abs(v));
+            // A 10 ms noise thump through a one-pole low-pass, `levelDb` below the note's peak.
+            const start = FFT + Math.round((0.4 + after) * SR);
+            const len = Math.round(0.01 * SR);
+            const pole = Math.exp((-2 * Math.PI * cutoffHz) / SR);
+            const gain = 4 * peak * dbToGain(levelDb);
+            let y = 0;
+            for (let i = 0; i < 3 * len; i++) {
+              y = (1 - pole) * (i < len ? (r() * 2 - 1) * Math.exp((-3 * i) / len) : 0) + pole * y;
+              sc.stream[start + i]! += gain * y;
+            }
+            const e = poll(detector(), sc.stream, r).find((q) => Math.abs(q.onsetTime - start / SR) < 0.08);
+            n++;
+            if (e?.notes.includes(k)) reports.push(`${k}/L${layer}@${after}s`);
+          }
+        }
+      }
+    }
+    console.log(`taps on a ringing note (${n}): ringing key reported ${reports.length} ${reports.join(" ")}`);
+    expect(reports.length / n).toBeLessThanOrEqual(0.1);
+  });
+
+  it("hears a pedalled melody whose notes all keep ringing", () => {
+    const lines = [[60, 62, 64, 65, 67, 65, 64, 62, 60], [67, 64, 60, 64, 67, 72, 67, 64], [55, 60, 64, 67, 64, 60, 55]];
+    let n = 0;
+    let pass = 0;
+    for (const line of lines) {
+      for (const gap of [0.25, 0.35, 0.5]) {
+        for (const layer of [1, 2, 3]) {
+          const r = rng(layer * 7 + line[1]!);
+          const sc = scene(line.map((m, i) => ({ zone: keyZone(m, layer), at: 0.4 + i * gap })), 0.4 + line.length * gap + 0.6, r);
+          const events = poll(detector(), sc.stream, r);
+          line.forEach((m, i) => {
+            n++;
+            const e = events.find((q) => Math.abs(q.onsetTime - sc.onsets[i]!) < 0.08);
+            if (e && judge(e, [m]).kind === "pass") pass++;
+          });
+        }
+      }
+    }
+    console.log(`pedalled melodies (${n} notes): ${pct(pass, n).toFixed(1)}% pass`);
+    expect(pct(pass, n)).toBeGreaterThanOrEqual(90);
+  });
+
+  it("hears a chord change that keeps a common tone ringing", () => {
+    const changes: [number[], number[]][] = [
+      [[60, 64, 67], [60, 65, 69]],
+      [[60, 64, 67], [59, 62, 67]],
+      [[48, 55], [48, 57]],
+      [[57, 60, 64], [57, 62, 65]],
+      [[55, 59, 62], [55, 60, 64]],
+      [[53, 57, 60], [53, 58, 62]],
+    ];
+    let n = 0;
+    let pass = 0;
+    const misses: string[] = [];
+    for (const [a, b] of changes) {
+      for (const layer of [1, 2, 3]) {
+        const r = rng(a[0]! + b[1]! + layer);
+        const sc = scene([...a.map((m) => ({ zone: keyZone(m, layer), at: 0.4 })), ...b.map((m) => ({ zone: keyZone(m, layer), at: 1.2 }))], 2.0, r);
+        const second = poll(detector(), sc.stream, r).find((e) => Math.abs(e.onsetTime - sc.onsets[a.length]!) < 0.08);
+        n++;
+        if (second && judge(second, b).kind === "pass") pass++;
+        else misses.push(`${a.join(",")}->${b.join(",")}/L${layer}:${second ? second.notes.join("+") : "-"}`);
+      }
+    }
+    console.log(`chord changes with a common tone (${n}): ${pct(pass, n).toFixed(1)}% pass ${misses.join(" ")}`);
+    expect(pct(pass, n)).toBeGreaterThanOrEqual(90);
+  });
+});
+
+describe("the app's own sound", () => {
+  it("ignores an onset the app announced and still hears a strike 400 ms later", () => {
+    const r = rng(4);
+    const sc = scene([{ zone: keyZone(60, 2), at: 0.5 }, { zone: keyZone(64, 2), at: 0.9 }], 1.6, r);
+    const det = detector();
+    det.markAppSound([60], sc.onsets[0]! - 0.02);
+    const events = poll(det, sc.stream, r);
+    expect(events).toHaveLength(1);
+    expect(events[0]!.notes).toEqual([64]);
+    expect(Math.abs(events[0]!.onsetTime - sc.onsets[1]!)).toBeLessThan(0.05);
+  });
+
+  it("hears a learner's different note struck 0.2 s after the app's note sounds", () => {
+    let n = 0;
+    let pass = 0;
+    for (const layer of [1, 2]) {
+      for (const [app, learner] of [[60, 64], [55, 62], [67, 72], [62, 57]] as const) {
+        const r = rng(app + learner + layer);
+        const sc = scene([{ zone: keyZone(app, layer), at: 0.5 }, { zone: keyZone(learner, layer), at: 0.7 }], 1.6, r);
+        const det = detector();
+        // The app announces its note 40 ms before the microphone hears it; the learner comes in 0.2 s after it sounds.
+        det.markAppSound([app], sc.onsets[0]! - 0.04);
+        const events = poll(det, sc.stream, r);
+        n++;
+        const e = events.find((q) => Math.abs(q.onsetTime - sc.onsets[1]!) < 0.08);
+        if (e && judge(e, [learner]).kind === "pass") pass++;
+        expect(events.every((q) => Math.abs(q.onsetTime - sc.onsets[0]!) > 0.08)).toBe(true);
+      }
+    }
+    console.log(`learner 0.2 s after an app note: ${pass}/${n} pass`);
+    expect(pass).toBeGreaterThanOrEqual(n - 1);
+  });
+
+  it("does not blame the learner for app notes that start inside their strike's window", () => {
+    const kinds: string[] = [];
+    for (const layer of [1, 2]) {
+      for (const m of [64, 67, 72, 76]) {
+        const r = rng(m * 3 + layer);
+        const sc = scene([{ zone: keyZone(m, layer), at: 0.5 }, { zone: keyZone(48, 1), at: 0.58 }, { zone: keyZone(55, 1), at: 0.58 }], 1.6, r);
+        const det = detector();
+        det.markAppSound([48, 55], sc.onsets[1]! - 0.03);
+        const e = poll(det, sc.stream, r).find((q) => Math.abs(q.onsetTime - sc.onsets[0]!) < 0.08);
+        kinds.push(e ? judge(e, [m]).kind : "none");
+      }
+    }
+    console.log(`learner 80 ms ahead of an app chord: ${kinds.join(",")}`);
+    expect(kinds).not.toContain("wrong");
+    expect(kinds.filter((k) => k === "pass").length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("never lets a late echo of any app note through, octave ghosts included", () => {
+    const leaks: string[] = [];
+    for (const late of [0.2, 0.3]) {
+      for (const z of attackZones()) {
+        const r = rng(z.root + z.layer);
+        const sc = scene([{ zone: z, at: 0.6 }], 1.2, r);
+        const det = detector();
+        det.markAppSound([z.root], sc.onsets[0]! - late);
+        for (const e of poll(det, sc.stream, r)) leaks.push(`${z.root}/L${z.layer}+${late}:${e.notes.join("+")}`);
+      }
+    }
+    console.log(`late echoes leaked: ${leaks.length} ${leaks.join(" ")}`);
+    expect(leaks).toEqual([]);
+  });
+
+  it("drops a late echo of the announced notes but not a different note", () => {
+    const echo = (heardMidi: number): HeardEvent[] => {
+      const r = rng(heardMidi);
+      const sc = scene([{ zone: keyZone(heardMidi, 2), at: 0.6 }], 1.2, r);
+      const det = detector();
+      det.markAppSound([60], sc.onsets[0]! - 0.3);
+      return poll(det, sc.stream, r);
+    };
+    expect(echo(60)).toHaveLength(0);
+    expect(echo(64).map((e) => e.notes)).toEqual([[64]]);
+    expect(echo(72).map((e) => e.notes)).toEqual([[72]]);
+  });
+});
+
+describe("tuning", () => {
+  it("reports the key pressed when the keyboard sounds a transposition higher", () => {
+    const r = rng(2);
+    const sc = scene([{ zone: keyZone(62, 2), at: 0.5 }], 1.2, r);
+    const events = poll(detector({ transpose: 2, cents: 0 }), sc.stream, r);
+    expect(events).toHaveLength(1);
+    expect(events[0]!.notes).toContain(60);
+    expect(judge(events[0]!, [60]).kind).toBe("pass");
+  });
+
+  it("calibrates from a middle-C strike on a keyboard sounding 2 semitones and 15 cents high", () => {
+    const r = rng(3);
+    const sc = scene([{ zone: keyZone(62, 2, 15), at: 0.5 }], 1.2, r);
+    const [e] = poll(detector(), sc.stream, r);
+    const t = tuningFromStrike(e!);
+    console.log(`calibration of +2 st +15 c: transpose ${t.transpose}, cents ${t.cents.toFixed(1)}`);
+    expect(t.transpose).toBe(2);
+    expect(Math.abs(t.cents - 15)).toBeLessThanOrEqual(5);
+    expect(t.heard).toBe(62);
+  });
+
+  it("calibrates to nothing on an unshifted C4, on every velocity layer", () => {
+    for (const z of attackZones().filter((q) => q.root === 60)) {
+      const r = rng(z.layer);
+      const sc = scene([{ zone: z, at: 0.5 }], 1.2, r);
+      const [e] = poll(detector(), sc.stream, r);
+      const t = tuningFromStrike(e!);
+      expect(t.transpose).toBe(0);
+      expect(Math.abs(t.cents)).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it("then hears the shifted keyboard correctly with the calibrated tuning", () => {
+    const r = rng(6);
+    const calib = poll(detector(), scene([{ zone: keyZone(62, 2, 15), at: 0.5 }], 1.2, r).stream, r)[0]!;
+    const t = tuningFromStrike(calib);
+    const sc = scene([{ zone: keyZone(67, 2, 15), at: 0.5 }], 1.2, r);
+    const events = poll(detector({ transpose: t.transpose, cents: t.cents }), sc.stream, r);
+    expect(events).toHaveLength(1);
+    expect(judge(events[0]!, [65]).kind).toBe("pass");
+  });
+});
+
+describe("cost", () => {
+  it("keeps update() cheap on every frame and on the frames that analyse", () => {
+    const r = rng(11);
+    const quiet = noise(4 * SR + FFT, -70, r);
+    const idle: number[] = [];
+    const d2 = detector();
+    for (let i = 0; i < 400; i++) {
+      const idx = FFT + i * 400;
+      const t0 = performance.now();
+      d2.update(quiet.subarray(idx - FFT, idx), idx / SR);
+      idle.push(performance.now() - t0);
+    }
+    const strikes = [60, 72, 48, 64, 67, 55].map((midi, i) => ({ zone: keyZone(midi, 2), at: 0.4 + 0.6 * i }));
+    const sc = scene(strikes, 4.2, r);
+    const analysed: number[] = [];
+    const all: number[] = [];
+    const d3 = detector();
+    for (let t = FFT / SR; t < sc.stream.length / SR; t += 1 / 60) {
+      const idx = Math.round(t * SR);
+      const t0 = performance.now();
+      const e = d3.update(sc.stream.subarray(idx - FFT + 1, idx + 1), idx / SR);
+      const ms = performance.now() - t0;
+      all.push(ms);
+      if (e) analysed.push(ms);
+    }
+    const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+    const sorted = [...all].sort((x, y) => x - y);
+    const p95 = sorted[Math.floor(0.95 * (sorted.length - 1))]!;
+    console.log(
+      `cost: update() over a played stream mean ${mean(all).toFixed(3)} ms p95 ${p95.toFixed(3)} ms max ${sorted[sorted.length - 1]!.toFixed(2)} ms (${all.length} calls); quiet ${mean(idle.slice(10)).toFixed(3)} ms; analysing frames ${mean(analysed).toFixed(2)} ms (${analysed.length})`,
+    );
+    expect(analysed.length).toBe(strikes.length);
+    expect(mean(all)).toBeLessThan(0.5);
+    expect([...analysed].sort((x, y) => x - y)[analysed.length >> 1]!).toBeLessThan(10);
+  });
+});

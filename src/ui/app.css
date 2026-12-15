@@ -104,6 +104,8 @@ html[data-theme="light"] .live-readout { background: #3a2b0d; color: #ffe39e; }
 .key.target.lh.black { background: linear-gradient(180deg, #a99bff 0%, #4a35b0 100%); }
 .key.matched.white, .key.matched.black { background: linear-gradient(180deg, #74f2b3 0%, var(--matched) 100%); box-shadow: inset 0 0 0 2px #0d5e37; }
 .key.held { background: linear-gradient(180deg, #f7d682 0%, var(--held) 100%) !important; transform: translateY(2px); box-shadow: inset 0 2px 6px rgba(92, 62, 8, .55), inset 0 0 0 2px #997118; }
+.key.wrong { box-shadow: inset 0 0 0 3px #e0453a, inset 0 0 18px rgba(224, 69, 58, .75) !important; }
+.key.heard { outline: 3px solid #4ea1ff; outline-offset: -3px; }
 .key span { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font-size: 12px; font-weight: 600; pointer-events: none; }
 .finger-badge { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 12px; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: #08271d; color: #b4ffe5; white-space: nowrap; pointer-events: none; }
 .finger-badge.black-badge { bottom: 26px; padding: 1px 5px; font-size: 11px; }

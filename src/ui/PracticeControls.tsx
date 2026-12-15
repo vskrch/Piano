@@ -1,6 +1,7 @@
 import { memo } from "react";
 import type { HandChoice } from "../learn/coach";
 import type { PracticeMode, TimingResult } from "../learn/session";
+import { ListenPanel, type ListenControls } from "./ListenPanel";
 
 interface PracticeControlsProps {
   mode: PracticeMode;
@@ -18,6 +19,8 @@ interface PracticeControlsProps {
   onRestart: () => void;
   onListen: () => void;
   onStartTiming: () => void;
+  /** "Play on my piano": the toggle shows when given; the panel only while it is on. */
+  listen?: ListenControls;
 }
 
 const MODES: Array<{ id: PracticeMode; label: string; hint: string }> = [
@@ -45,7 +48,9 @@ function Stars({ count }: { count: number }) {
 /** Yamaha-style lesson steps (Listen, Waiting, Timing), hand choice, speed and the play-along result. */
 export const PracticeControls = memo(function PracticeControls(p: PracticeControlsProps) {
   const active = MODES.find((m) => m.id === p.mode)!;
+  const listen = p.listen;
   return (
+    <>
     <div className="practice-controls">
       <div className="segmented" role="radiogroup" aria-label="Practice step">
         {MODES.map((m) => (
@@ -79,6 +84,11 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
           {p.loop ? "Loop: On" : "Loop"}
         </button>
         <button type="button" onClick={p.onRestart}>Restart</button>
+        {listen ? (
+          <button type="button" aria-pressed={listen.on} className={listen.on ? "on" : ""} onClick={listen.onToggle}>
+            <span aria-hidden="true">🎹 </span>Play on my piano{listen.on ? <span aria-hidden="true"> · On</span> : null}
+          </button>
+        ) : null}
       </div>
       {p.result ? (
         <div className="result-card" role="status">
@@ -89,6 +99,8 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
         </div>
       ) : null}
     </div>
+    {listen && (listen.on || listen.state === "ended" || listen.state === "failed") ? <ListenPanel {...listen} /> : null}
+    </>
   );
 });
 

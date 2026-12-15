@@ -63,7 +63,7 @@ export default defineConfig({
     headers: {
       "Content-Security-Policy":
         "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; worker-src 'self'; connect-src 'self'; font-src 'self'; frame-src https://www.youtube-nocookie.com",
-      "Permissions-Policy": "microphone=(), camera=(), geolocation=()",
+      "Permissions-Policy": "microphone=(self), camera=(), geolocation=()",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
       "Cross-Origin-Opener-Policy": "same-origin",

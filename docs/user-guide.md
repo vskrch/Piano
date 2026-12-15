@@ -19,6 +19,7 @@ The default sound is **Development sound • Salamander Grand**, sampled from a 
 5. **Play in time** counts four clicks, then scores each note. Stars stay on this device.
 6. Choose an act to practice a short section. **Loop** repeats the selection. Changing speed during playback restarts the passage. Finish the lesson and select **Next lesson** to continue.
 7. Settings → **Key labels** → **Sa Re Ga** puts Sa on the key note of the current lesson.
+8. To play a lesson on a real keyboard while the iPad listens, see [Play on my piano](play-on-my-piano.md).
 
 ## Song Lab
 

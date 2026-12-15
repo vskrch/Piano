@@ -1,0 +1,9 @@
+.listen-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); font-size: 13px; }
+.listen-panel p { margin: 0; }
+.listen-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.listen-dot { width: 9px; height: 9px; border-radius: 50%; background: #e0453a; }
+.listen-meter { width: 56px; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.listen-meter::after { content: ""; display: block; height: 100%; background: var(--target); transform: scaleX(var(--level, 0)); transform-origin: left; }
+.listen-note { color: var(--muted); }
+.listen-verdict { font-weight: 700; }
+.listen-hint { color: var(--held); }
