@@ -366,6 +366,8 @@ That is the judgment a teacher makes when reading a pitch trace, and it can expl
 - **Limits.** Calls are on demand ("Ask Claude" on a card), with per-install and global daily caps and a monthly spend cap.
 - **Offline.** There is no network, so the button is hidden; nothing else changes.
 
+**BYOK option in the browser (built).** Song Lab now has an optional "Ask AI" on the check card that calls any OpenAI-compatible chat endpoint straight from the browser, with the learner's own base URL, model and key (stored in `localStorage` only). It keeps the guardrails above: it receives note names and timings only (no audio, no file name, no title), it appears only after the learner has heard the step once, it is never pre-selected, and it never clears a flag. It sends no plot, so it judges from melodic context alone. The gateway design in this section stays the route for a hosted key. See `docs/song-lab-second-pass.md`.
+
 **Privacy.** Claude receives derived features (the plot, numbers and note names), never audio, and never the file name or title. Anthropic says API inputs and outputs are not used for training by default (privacy page dated 2026-08-18). That page states no retention period, so SL04 records Anthropic's retention terms before launch. The consent card names Anthropic as a processor for "Ask Claude".
 
 **Model and cost.** The default is Claude Opus 5.5 at `medium` effort, with server-side refusal fallbacks enabled. SL27 also measures Sonnet 5.5 and Haiku 5.5, so the owner can choose by measured accuracy and cost. Per-flag cost is an estimate until SL27 measures it:

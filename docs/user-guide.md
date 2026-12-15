@@ -36,6 +36,8 @@ Use **Easy · Melody** for a simpler right-hand line. **Original octave** appear
 
 In Song Lab the piano and live keys follow the estimated recording tuning. Your usual A4 setting still applies outside Song Lab. MIDI export contains note numbers and timing, so playback elsewhere may differ in tuning. Sargam labels use **Estimated Sa** when drone and vocal evidence agree. If Sa is uncertain, they use the displayed key.
 
+Flagged notes can get a second opinion from an automatic repeat check and, optionally, your own AI service: see [Song Lab second pass](song-lab-second-pass.md).
+
 ### Optional cloud transcription
 
 Song Lab is on-device by default. A cloud service is opt-in and only runs when you open **Cloud transcription (optional)**, enter an endpoint, tick **Use a cloud transcription service** and confirm you have the right to upload the recording. The endpoint and an optional access token stay in this browser; clearing site data removes them.

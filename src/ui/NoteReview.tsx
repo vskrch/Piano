@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { PracticeProgram, PracticeStep } from "../learn/lessons";
 import { reviseStep } from "../learn/arrange";
 import { noteName } from "../music/pitch";
+import { AskAi } from "./AskAi";
 
 interface Props {
   program: PracticeProgram;
@@ -14,6 +15,14 @@ interface Props {
 export function NoteReview({ program, step, audio, onPreview, onApply }: Props) {
   const [pitches, setPitches] = useState<(number | null)[]>(() => step.strikes?.map(n => n.midi) ?? step.notes);
   const [error, setError] = useState("");
+  const [heard, setHeard] = useState(false);
+  // The suggestion waits for the recording itself: playing the piano preview is not hearing the original.
+  useEffect(() => {
+    const player = audio.current;
+    const heardOriginal = () => setHeard(true);
+    player?.addEventListener("play", heardOriginal);
+    return () => player?.removeEventListener("play", heardOriginal);
+  }, [audio]);
   const notes = pitches.filter(n => n !== null);
   const compare = async () => {
     const player = audio.current;
@@ -21,8 +30,16 @@ export function NoteReview({ program, step, audio, onPreview, onApply }: Props) 
     try {
       player.currentTime = Math.max(0, step.startMs / 1000 - 0.2);
       await player.play();
+      setHeard(true);
     } catch {
       setError("Use the Original player to listen to this passage.");
+    }
+  };
+  const apply = (next: (number | null)[]) => {
+    try {
+      onApply(reviseStep(program, step.index, next), step.index);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update this step.");
     }
   };
   return (
@@ -43,13 +60,8 @@ export function NoteReview({ program, step, audio, onPreview, onApply }: Props) 
         </label>
       ))}
       <button type="button" disabled={!notes.length} onClick={() => onPreview(notes)}>Hear piano</button>
-      <button type="button" className="primary" onClick={() => {
-        try {
-          onApply(reviseStep(program, step.index, pitches), step.index);
-        } catch (e) {
-          setError(e instanceof Error ? e.message : "Could not update this step.");
-        }
-      }}>{notes.length ? "Confirm notes" : "Remove step"}</button>
+      <button type="button" className="primary" onClick={() => apply(pitches)}>{notes.length ? "Confirm notes" : "Remove step"}</button>
+      <AskAi program={program} step={step} heard={heard} canUse={pitches.length === 1} onUse={midi => apply([midi])} />
       <small>Wait mode pauses during review. Edits apply to this arrangement until you reload or replace the song. Export MIDI to keep them.</small>
       {error && <span role="alert">{error}</span>}
     </div>
