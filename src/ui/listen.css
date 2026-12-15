@@ -7,3 +7,5 @@
 .listen-note { color: var(--muted); }
 .listen-verdict { font-weight: 700; }
 .listen-hint { color: var(--held); }
+/* First in the practice row, which scrolls sideways on iPad: never shrink or wrap. */
+.listen-toggle { flex: none; white-space: nowrap; }
