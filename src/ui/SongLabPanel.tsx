@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ARRANGEMENT_LABELS, type Arrangement } from "../learn/arrange";
 import type { CoachSnapshot } from "../learn/coach";
+import { REPEAT_CONFIRMED } from "../learn/flagResolve";
 import type { PracticeProgram, PracticeStep } from "../learn/lessons";
 import type { TranscriptionResult } from "../learn/transcribe";
 import { SONG_LIMIT_MB, SONG_LIMIT_SECONDS } from "../learn/songAnalysis";
@@ -116,6 +117,8 @@ export const SongLabPanel = memo(function SongLabPanel({
   const actIndex = coach?.activeActIndex ?? (program && program.steps.length > 120 ? currentStep?.actIndex : null);
   const visibleAct = actIndex == null ? undefined : program?.acts[actIndex];
   const flagged = useMemo(() => program?.steps.filter(s => s.reviewReason) ?? [], [program]);
+  // A "likely right" note keeps its flag (only a person clears it), so say how many of the flags are that.
+  const likelyRight = useMemo(() => flagged.filter(s => s.reviewReason === REPEAT_CONFIRMED).length, [flagged]);
   const visibleSteps = !program ? [] : visibleAct ? program.steps.slice(visibleAct.stepStart, visibleAct.stepEnd) : program.steps;
 
   return (
@@ -335,7 +338,7 @@ export const SongLabPanel = memo(function SongLabPanel({
           {originalFile && (
             <div className="song-review">
               <div className="tone-meta">
-                <span role="status">Estimated notes · {flagged.length} flagged for review</span>
+                <span role="status">Estimated notes · {flagged.length} flagged for review{likelyRight > 0 ? ` · ${likelyRight} likely right` : ""}</span>
                 {flagged.length > 0 && <button type="button" disabled={analyzing} onClick={() => {
                   const target = flagged.find(s => s.index > coach.stepIndex) ?? flagged[0]!;
                   onJumpStep(!review && currentStep?.reviewReason ? currentStep.index : target.index);
@@ -353,7 +356,7 @@ export const SongLabPanel = memo(function SongLabPanel({
               </div>
               {review && currentStep && !controls.running && !analyzing && (
                 <NoteReview key={program.id + "-" + currentStep.index + "-" + revision}
-                  program={program} step={currentStep} audio={originalAudio} onPreview={onPreview}
+                  program={program} step={currentStep} audio={originalAudio} onPreview={onPreview} saPitchClass={result?.summary.saPitchClass ?? null}
                   onApply={(next, index) => {
                     setRevision(n => n + 1);
                     setUndo({ previous: program, next, index });

@@ -10,9 +10,11 @@ interface Props {
   audio: React.RefObject<HTMLAudioElement | null>;
   onPreview: (notes: number[]) => void;
   onApply: (program: PracticeProgram, index: number) => void;
+  /** Pitch class of Sa (0 = C) when the song's tonic was estimated, shared with Ask AI. */
+  saPitchClass?: number | null | undefined;
 }
 
-export function NoteReview({ program, step, audio, onPreview, onApply }: Props) {
+export function NoteReview({ program, step, audio, onPreview, onApply, saPitchClass }: Props) {
   const [pitches, setPitches] = useState<(number | null)[]>(() => step.strikes?.map(n => n.midi) ?? step.notes);
   const [error, setError] = useState("");
   const [heard, setHeard] = useState(false);
@@ -61,7 +63,7 @@ export function NoteReview({ program, step, audio, onPreview, onApply }: Props) 
       ))}
       <button type="button" disabled={!notes.length} onClick={() => onPreview(notes)}>Hear piano</button>
       <button type="button" className="primary" onClick={() => apply(pitches)}>{notes.length ? "Confirm notes" : "Remove step"}</button>
-      <AskAi program={program} step={step} heard={heard} canUse={pitches.length === 1} onUse={midi => apply([midi])} />
+      <AskAi program={program} step={step} heard={heard} canUse={pitches.length === 1} saPitchClass={saPitchClass} onUse={midi => apply([midi])} />
       <small>Wait mode pauses during review. Edits apply to this arrangement until you reload or replace the song. Export MIDI to keep them.</small>
       {error && <span role="alert">{error}</span>}
     </div>

@@ -12,6 +12,8 @@ interface Props {
   heard: boolean;
   /** Offered only when the suggestion can replace the step's single note. */
   canUse: boolean;
+  /** Pitch class of Sa (0 = C) when known; sent with the key as context. */
+  saPitchClass?: number | null | undefined;
   onUse: (midi: number) => void;
 }
 
@@ -27,7 +29,7 @@ function describe(review: AiReview): string {
 }
 
 /** Optional second opinion on a flagged note. It only suggests: the learner hears the step first and decides. */
-export function AskAi({ program, step, heard, canUse, onUse }: Props) {
+export function AskAi({ program, step, heard, canUse, saPitchClass, onUse }: Props) {
   const [settings, setSettings] = useState<AiSettings>(() => loadAiSettings());
   const [draft, setDraft] = useState<AiSettings>(settings);
   const [settingsNote, setSettingsNote] = useState("");
@@ -45,7 +47,7 @@ export function AskAi({ program, step, heard, canUse, onUse }: Props) {
     setError("");
     setReview(null);
     try {
-      const messages = buildReviewMessages(program, step.index, { keySignature: program.keySignature });
+      const messages = buildReviewMessages(program, step.index, { keySignature: program.keySignature, saPitchClass: saPitchClass ?? null });
       setReview(await askReviewer(settings, messages, controller.signal));
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "The AI could not answer.");
