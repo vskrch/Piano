@@ -1,5 +1,6 @@
 import type { PracticeProgram, PracticeStep } from "./lessons";
 import { isAllowedEndpoint } from "./cloudEndpoint";
+import { phraseEvidence } from "./flagResolve";
 import { noteName } from "../music/pitch";
 
 /** A second opinion on one doubtful step, from any OpenAI-compatible chat endpoint the learner supplies. */
@@ -32,19 +33,22 @@ const WINDOW = 6;
 const REASON_MAX = 280;
 const TIMEOUT_MS = 60_000;
 const MAX_CANDIDATES = 20;
-const MAX_BODY_CHARS = 64 * 1024;
+const MAX_BODY_BYTES = 64 * 1024;
 
 const SYSTEM_PROMPT = [
   "You are a music transcription reviewer. A program transcribed a melody from a recording and flagged one note as doubtful.",
   "You cannot hear audio. Judge only from the melodic context in the JSON: the notes before and after, their durations, the key and the flag reason.",
   "Suggest, never decide: a person will listen and choose.",
   'Reply with one JSON object only, no other text: {"choice":"keep"|"alt"|"ornament"|"cannot-tell","midi":<integer 21-108, only when choice is "alt">,"confidence":<0 to 1>,"reason":"<one plain sentence a learner can check by ear>"}.',
+  "`repeats` lists other places where the tune around the flagged note follows the same intervals, with the note found there moved to this passage's pitch (flagged: true when that place is itself doubtful), and `noteUse` counts how often each note name is used elsewhere in the tune.",
+  "Repeats can differ on purpose, especially at the end of a phrase, so they are evidence, not proof.",
   '"keep" means the flagged note fits; "alt" means another note fits better; "ornament" means it is a slide or grace note around the main note; "cannot-tell" means the context is not enough.',
 ].join(" ");
 
 const names = (notes: readonly number[]) => notes.map(n => noteName(n));
 const beats = (ms: number, bpm: number) => Math.round((ms * bpm) / 600) / 100;
-const brief = (step: PracticeStep, bpm: number) => ({ notes: names(step.notes), beats: beats(step.durationMs, bpm) });
+/** Strike pitches keep the true octave that the review card edits; `notes` is folded into the 61 keys. */
+const brief = (step: PracticeStep, bpm: number) => ({ notes: names(step.strikes?.map(s => s.midi) ?? step.notes), beats: beats(step.durationMs, bpm) });
 
 /** Chat messages for one flagged step. They carry note names and timings only: no audio, no title, no file name. */
 export function buildReviewMessages(program: PracticeProgram, stepIndex: number, ctx: ReviewContext = {}): ChatMessage[] {
@@ -57,6 +61,7 @@ export function buildReviewMessages(program: PracticeProgram, stepIndex: number,
     before: program.steps.slice(Math.max(0, stepIndex - WINDOW), stepIndex).map(s => brief(s, program.bpm)),
     flagged: { ...brief(step, program.bpm), ...(step.reviewReason ? { reason: step.reviewReason } : {}) },
     after: program.steps.slice(stepIndex + 1, stepIndex + 1 + WINDOW).map(s => brief(s, program.bpm)),
+    ...phraseEvidence(program, stepIndex),
   };
   return [
     { role: "system", content: SYSTEM_PROMPT },
@@ -150,6 +155,29 @@ const failure = (status: number): string => {
   return `The AI service returned an error (HTTP ${status}).`;
 };
 
+/** The response text, read in chunks so an oversized body is cancelled as soon as it passes the byte cap. */
+async function readCapped(response: Response): Promise<string> {
+  if (!response.body) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) throw new Error("too large");
+    return text;
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    bytes += value.byteLength;
+    if (bytes > MAX_BODY_BYTES) {
+      await reader.cancel();
+      throw new Error("too large");
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 /** Ask the learner's own OpenAI-compatible endpoint for a second opinion. Throws an Error with a readable message. */
 export async function askReviewer(config: AiConfig, messages: ChatMessage[], signal?: AbortSignal): Promise<AiReview> {
   if (!isAllowedEndpoint(config.baseUrl)) throw new Error("Use an https address (http is allowed only on localhost).");
@@ -182,10 +210,10 @@ export async function askReviewer(config: AiConfig, messages: ChatMessage[], sig
     if (!response.ok) throw new Error(failure(response.status));
     let body: unknown;
     try {
-      const text = await response.text();
-      if (text.length > MAX_BODY_CHARS) throw new Error("too large");
-      body = JSON.parse(text);
+      body = JSON.parse(await readCapped(response));
     } catch {
+      if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
+      if (timedOut) throw new Error("The AI service took too long to answer.");
       throw new Error("The AI service sent a reply this app can't read.");
     }
     const message = (body as { choices?: { message?: { content?: unknown; refusal?: unknown } }[] } | null)?.choices?.[0]?.message;

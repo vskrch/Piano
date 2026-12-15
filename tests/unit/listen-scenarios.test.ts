@@ -1,5 +1,6 @@
 // Streams the listener must stay quiet on, ignore on request, or retune for; plus per-call cost.
 import { describe, expect, it } from "vitest";
+import { PianoEngine } from "../../src/engine/engine";
 import { NoteDetector } from "../../src/listen/detector";
 import type { HeardEvent } from "../../src/listen/detector";
 import { tuningFromStrike } from "../../src/listen/calibrate";
@@ -71,6 +72,18 @@ describe("a voice", { timeout: HEAVY }, () => {
     // shortcut: only off-grid pitch is caught; a voice that lands near a key still reads as that key.
     expect(kinds.length).toBeGreaterThan(0);
     expect(unclear / kinds.length).toBeGreaterThanOrEqual(0.35);
+  });
+
+  it("rarely reads a sliding voice as a wrong key, because a piano partial holds its pitch", () => {
+    const kinds: string[] = [];
+    for (const seed of [8, 9, 10]) {
+      const r = rng(seed + 100);
+      for (const e of poll(detector(), speech(seed), r)) kinds.push(judge(e, [60]).kind);
+    }
+    const wrong = kinds.filter((k) => k === "wrong").length;
+    console.log(`speech (steady-pitch check): ${kinds.length} events, ${wrong} judged wrong`);
+    expect(kinds).toHaveLength(42);
+    expect(wrong).toBeLessThanOrEqual(10);
   });
 });
 
@@ -279,6 +292,39 @@ describe("the app's own sound", { timeout: HEAVY }, () => {
     expect(echo(60)).toHaveLength(0);
     expect(echo(64).map((e) => e.notes)).toEqual([[64]]);
     expect(echo(72).map((e) => e.notes)).toEqual([[72]]);
+  });
+});
+
+describe("the app's own sound under Transpose", { timeout: HEAVY }, () => {
+  /** Key 60 struck by the app, its sound reaching the microphone 0.3 s later; returns what the detector reports. */
+  const lateEcho = (transpose: number, tuning: { transpose: number; cents: number }, markSounding: boolean): HeardEvent[] => {
+    const engine = new PianoEngine();
+    engine.setSettings({ transpose });
+    const sounded = engine.soundingNotes(60);
+    const r = rng(60 + transpose);
+    const sc = scene([{ zone: keyZone(sounded[0]!, 2), at: 0.6 }], 1.2, r);
+    const det = detector(tuning);
+    det.markAppSound(markSounding ? sounded : [60], sc.onsets[0]! - 0.3);
+    return poll(det, sc.stream, r);
+  };
+
+  it("hears the transposed pitch the speakers sound for a key", () => {
+    const engine = new PianoEngine();
+    engine.setSettings({ transpose: 2, partOctave: { main: 1, dual: -1, split: 0 }, dualEnabled: true });
+    expect(engine.soundingNotes(60)).toEqual([74, 50]);
+    engine.setSettings({ transpose: 0, dualEnabled: false, partOctave: { main: 0, dual: 0, split: 0 } });
+    expect(engine.soundingNotes(60)).toEqual([60]);
+  });
+
+  it("does not return an app note under Settings Transpose +2 as a wrong note", () => {
+    expect(lateEcho(2, { transpose: 0, cents: 0 }, true)).toHaveLength(0);
+    // Marking the key instead of the pitch sounded is the old behaviour: the echo reads as a different note.
+    expect(lateEcho(2, { transpose: 0, cents: 0 }, false).map((e) => judge(e, [60]).kind)).toEqual(["wrong"]);
+  });
+
+  it("keeps the app's Transpose apart from the keyboard's own calibration transpose", () => {
+    // A keyboard that sounds 3 above its keys, and an app transposed +2: the room hears 62 for the app's key 60.
+    expect(lateEcho(2, { transpose: 3, cents: 0 }, true)).toHaveLength(0);
   });
 });
 

@@ -343,6 +343,12 @@ export class PianoEngine {
     return parts;
   }
 
+  /** The pitches (MIDI) the speakers sound for a key: one per part that plays it, after Transpose and part octaves. */
+  soundingNotes(physical: number): number[] {
+    const pitches = this.partsFor(physical).map((part) => soundingMidi(physical, this.settings.transpose, this.settings.partOctave[part]));
+    return [...new Set(pitches)];
+  }
+
   /** Samples are chosen by the pitch that sounds, clamped to the pack, so transposed notes keep their timbre. */
   private zoneKey(sounding: number): number {
     const [lo, hi] = this.pack?.manifest.key_range ?? [sounding, sounding];

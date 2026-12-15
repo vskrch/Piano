@@ -13,6 +13,8 @@ export interface Pick {
   salience: number;
   /** Measured deviation from the grid, in cents. */
   cents: number;
+  /** Median width (bins, at half height) of the key's upper partials: about 2.3 for a steady string, wider for a sliding voice; 0 when too few are clear. */
+  width: number;
 }
 
 const P = 40;
@@ -40,6 +42,14 @@ const RISE_MIN_LEVEL = 0.1;
 /** Salience cap for notes that are only supported as an octave above another note: heard, but never confident. */
 const OCTAVE_SALIENCE = 0.45;
 
+/** Partials (and the evidence each needs) whose peak width tells a steady string from a sliding voice. */
+const WIDTH_FIRST = 6;
+const WIDTH_LAST = 16;
+const WIDTH_EVIDENCE = 0.3;
+const WIDTH_MIN_PARTIALS = 3;
+/** Widest a peak is followed outwards from its top, in bins. */
+const WIDTH_SPAN = 24;
+
 /** Cents of upward stretch per (h*h-1), fitted to the grand-piano pack; grows toward the treble. */
 export function stretch(k: number): number {
   return Math.min(4, 0.28 * 2.35 ** ((k - 60) / 12));
@@ -60,6 +70,7 @@ export class PitchAnalyzer {
   private readonly ev = new Float32Array((KEY_HI + 1) * (P + 1));
   private readonly amp = new Float32Array((KEY_HI + 1) * (P + 1));
   private readonly dev = new Float32Array((KEY_HI + 1) * (P + 1));
+  private readonly wid = new Float32Array((KEY_HI + 1) * (P + 1));
   private readonly sal = new Float32Array(KEY_HI + 1);
 
   constructor(readonly sampleRate: number, readonly fftSize: number) {
@@ -88,7 +99,7 @@ export class PitchAnalyzer {
     return kept
       .sort((a, b) => b - a)
       .slice(-maxNotes)
-      .map((key) => ({ key, salience: this.octaveOnly(key, kept) ? Math.min(this.sal[key]!, OCTAVE_SALIENCE) : this.sal[key]!, cents: this.measureCents(key) }));
+      .map((key) => ({ key, salience: this.octaveOnly(key, kept) ? Math.min(this.sal[key]!, OCTAVE_SALIENCE) : this.sal[key]!, cents: this.measureCents(key), width: this.measureWidth(key) }));
   }
 
   /**
@@ -204,6 +215,7 @@ export class PitchAnalyzer {
         }
         this.ev[i] = this.evidence(spec, b);
         this.amp[i] = spec[b]!;
+        this.wid[i] = this.widthAt(spec, b);
         this.dev[i] = 1200 * Math.log2((this.refine(spec, b) * this.binHz) / (this.f0[k]! * h)) - stretch(k) * (h * h - 1);
         sum += this.weights[h]! * this.ev[i]!;
       }
@@ -341,6 +353,31 @@ export class PitchAnalyzer {
     if (t.length < 2) return -Infinity;
     t.sort((x, y) => x - y);
     return t[t.length >> 1]!;
+  }
+
+  /** Width in bins of the spectral peak at `b`, counted where it first falls below half its height on each side. */
+  private widthAt(spec: Float32Array, b: number): number {
+    const half = spec[b]! / 2;
+    let w = 1;
+    for (const dir of [-1, 1]) {
+      let j = b;
+      while (j + dir > 0 && j + dir < this.nBins && spec[j + dir]! >= half && Math.abs(j - b) < WIDTH_SPAN) j += dir;
+      const inside = spec[j]!;
+      const outside = spec[j + dir] ?? 0;
+      w += Math.abs(j - b) + (inside > outside ? (inside - half) / (inside - outside) : 0);
+    }
+    return w - 1;
+  }
+
+  /** Median peak width over the key's upper partials. */
+  private measureWidth(k: number): number {
+    const ws: number[] = [];
+    for (let h = WIDTH_FIRST; h <= WIDTH_LAST; h++) {
+      const i = k * (P + 1) + h;
+      if (h <= this.partials(k) && this.ev[i]! >= WIDTH_EVIDENCE) ws.push(this.wid[i]!);
+    }
+    ws.sort((x, y) => x - y);
+    return ws.length < WIDTH_MIN_PARTIALS ? 0 : ws[ws.length >> 1]!;
   }
 
   /** Pitch deviation from the grid in cents: evidence-weighted mean over the lowest few partials. */

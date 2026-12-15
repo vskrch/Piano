@@ -366,7 +366,14 @@ That is the judgment a teacher makes when reading a pitch trace, and it can expl
 - **Limits.** Calls are on demand ("Ask Claude" on a card), with per-install and global daily caps and a monthly spend cap.
 - **Offline.** There is no network, so the button is hidden; nothing else changes.
 
-**BYOK option in the browser (built).** Song Lab now has an optional "Ask AI" on the check card that calls any OpenAI-compatible chat endpoint straight from the browser, with the learner's own base URL, model and key (stored in `localStorage` only). It keeps the guardrails above: it receives note names and timings only (no audio, no file name, no title), it appears only after the learner has heard the step once, it is never pre-selected, and it never clears a flag. It sends no plot, so it judges from melodic context alone. The gateway design in this section stays the route for a hosted key. See `docs/song-lab-second-pass.md`.
+**BYOK option in the browser (built).** Song Lab now has an optional "Ask AI" on the check card that calls any OpenAI-compatible chat endpoint straight from the browser, with the learner's own base URL, model and key (stored in `localStorage` only). It differs from the guardrails above in these ways:
+- **Key.** The base URL, model and key are stored in this browser's `localStorage`, not in a gateway. A key with a spending limit is the only protection.
+- **Offline.** The button is not hidden offline. The request fails and the card shows a readable message.
+- **Provenance.** No `by: "me+claude"` is recorded; the map does not note that a decision followed a suggestion.
+- **Heard.** "Heard" means any play of the Original recording; the app does not check that the learner listened to this passage.
+- **Clearing a flag.** Ask AI never changes a note itself, and its suggestion is never pre-selected. Pressing "Use X" is the learner deciding and does clear the flag, the same as Confirm notes. "Use" is hidden on a step with more than one note.
+
+It keeps these: it receives note names, beat lengths, the key, Sa and the tempo, plus the repeats of the phrase and note use from the repeat check, never audio, a file name or a title, and it sends no plot, so it judges from melodic context alone. The gateway design in this section stays the route for a hosted key. See `docs/song-lab-second-pass.md`.
 
 **Privacy.** Claude receives derived features (the plot, numbers and note names), never audio, and never the file name or title. Anthropic says API inputs and outputs are not used for training by default (privacy page dated 2026-08-18). That page states no retention period, so SL04 records Anthropic's retention terms before launch. The consent card names Anthropic as a processor for "Ask Claude".
 

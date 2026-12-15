@@ -367,8 +367,9 @@ export function arrangeSong(
     arrangement: level,
     octaveShift,
   };
-  // A second pass: doubtful tune notes are checked against the song's own repeats ("full" keeps every note as heard).
-  return level === "full" ? arranged : resolveFlags(arranged, reviseStep).program;
+  // A second pass on every level: doubtful single-note tune steps are checked against the song's own repeats.
+  // Chord and multi-note steps are never changed by it, so "full" keeps its chords as heard.
+  return resolveFlags(arranged, reviseSteps).program;
 }
 
 function checkReach(step: PracticeStep): void {
@@ -380,10 +381,16 @@ function checkReach(step: PracticeStep): void {
   }
 }
 
-/** Keep the source performance intact. Edits apply only to this arrangement. */
-export function reviseStep(program: PracticeProgram, index: number, pitches: readonly (number | null)[]): PracticeProgram {
-  const step = program.steps[index];
-  if (!step || !Number.isInteger(index)) throw new Error("Select a step to review.");
+/** One change to one step: `pitches` holds a new midi per strike of the step, or null to remove that strike. */
+export interface StepEdit {
+  index: number;
+  pitches: readonly (number | null)[];
+  /** Keep every note in its hand (a new pitch in a step with other notes goes to the right hand), as the repeat check never changes hands. */
+  keepHand?: boolean;
+}
+
+/** Applies one edit to `step`, a copy owned by the caller: whether the step is now gone, and whether anything but its flag changed. */
+function reviseOne(program: PracticeProgram, step: PracticeStep, pitches: readonly (number | null)[], keepHand: boolean): { removed: boolean; changed: boolean } {
   const original = step.strikes ?? step.notes.map(midi => ({
     midi, startMs: step.startMs, durationMs: step.durationMs, velocity: step.velocity,
   }));
@@ -396,32 +403,60 @@ export function reviseStep(program: PracticeProgram, index: number, pitches: rea
   });
   if (strikes.some((strike, i) => strikes.slice(0, i).some(n => n.midi === strike.midi && n.startMs === strike.startMs)) &&
       pitches.some((m, i) => m !== original[i]!.midi)) throw new Error("Two notes have the same pitch and start. Remove one.");
-  const steps = program.steps.map(s => ({ ...s }));
-  if (!strikes.length) {
-    if (steps.length === 1) throw new Error("Keep at least one note in the song.");
-    steps.splice(index, 1);
-  } else {
-    const updated = steps[index]!;
-    delete updated.reviewReason;
-    if (pitches.every((m, i) => m === original[i]!.midi)) return { ...program, steps };
-    const notes = [...new Set(strikes.map(n => clampTo61(n.midi)))].sort((a, b) => a - b);
-    const assigned = assignFingering(notes);
-    if (step.cues.length === 1 && ["-melody", "-melody-bass", "-original", "-expressive"].some(suffix => program.id.endsWith(suffix))) {
-      assigned.cues[0]!.hand = step.cues[0]!.hand;
-    }
-    const chord = recognizeChord(notes);
-    delete updated.chord;
-    if (chord) updated.chord = chord;
-    updated.notes = notes;
-    updated.cues = assigned.cues;
-    updated.label = chord ?? assigned.cues.map(c => c.note).join(" + ");
-    updated.strikes = strikes;
-    updated.startMs = strikes[0]!.startMs;
-    updated.durationMs = Math.max(...strikes.map(n => n.startMs + n.durationMs)) - updated.startMs;
-    updated.velocity = Math.max(...strikes.map(n => n.velocity));
-    checkReach(updated);
+  if (!strikes.length) return { removed: true, changed: true };
+  delete step.reviewReason;
+  if (pitches.every((m, i) => m === original[i]!.midi)) return { removed: false, changed: false };
+  const notes = [...new Set(strikes.map(n => clampTo61(n.midi)))].sort((a, b) => a - b);
+  const assigned = assignFingering(notes);
+  if (step.cues.length === 1 && (keepHand || ["-melody", "-melody-bass", "-original", "-expressive"].some(suffix => program.id.endsWith(suffix)))) {
+    assigned.cues[0]!.hand = step.cues[0]!.hand;
   }
-  steps.forEach((s, i) => { s.index = i; });
-  const acts = sectionActs(steps, findSections(steps, program.bpm));
-  return { ...program, steps, acts, subtitle: `${program.keySignature} · ${program.bpm} BPM · ${acts.length} acts · ${steps.length} steps` };
+  // A step that keeps its hands holds a melody note beside a bass note: the new pitch goes to the right hand, the rest
+  // stay where they were, and the harmony label (set from the bass) is not re-guessed from two notes.
+  const shared = keepHand && step.cues.length > 1;
+  if (shared) {
+    const handOf = new Map(step.cues.flatMap(c => [[c.midi, c.hand], [clampTo61(c.midi), c.hand]] as const));
+    for (const cue of assigned.cues) cue.hand = handOf.get(cue.midi) ?? "RH";
+  }
+  const chord = shared ? step.chord : recognizeChord(notes);
+  delete step.chord;
+  if (chord) step.chord = chord;
+  step.notes = notes;
+  step.cues = assigned.cues;
+  step.label = shared && chord ? `${chord} · ${assigned.cues.filter(c => c.hand === "RH").map(c => c.note).join(" + ")}` : chord ?? assigned.cues.map(c => c.note).join(" + ");
+  step.strikes = strikes;
+  step.startMs = strikes[0]!.startMs;
+  step.durationMs = Math.max(...strikes.map(n => n.startMs + n.durationMs)) - step.startMs;
+  step.velocity = Math.max(...strikes.map(n => n.velocity));
+  checkReach(step);
+  return { removed: false, changed: true };
+}
+
+/**
+ * Keep the source performance intact. Edits apply only to this arrangement. Several edits (each step at most once,
+ * indexes into `program`) are applied together, and the sections and acts are rebuilt once at the end.
+ */
+export function reviseSteps(program: PracticeProgram, edits: readonly StepEdit[]): PracticeProgram {
+  const steps = program.steps.map(s => ({ ...s }));
+  const removed = new Set<number>();
+  const seen = new Set<number>();
+  let changed = false;
+  for (const { index, pitches, keepHand } of edits) {
+    if (!program.steps[index] || !Number.isInteger(index) || seen.has(index)) throw new Error("Select a step to review.");
+    seen.add(index);
+    const result = reviseOne(program, steps[index]!, pitches, keepHand === true);
+    if (result.removed) removed.add(index);
+    changed ||= result.changed;
+  }
+  if (!changed) return { ...program, steps };
+  if (removed.size === steps.length) throw new Error("Keep at least one note in the song.");
+  const kept = removed.size ? steps.filter((_, i) => !removed.has(i)) : steps;
+  kept.forEach((s, i) => { s.index = i; });
+  const acts = sectionActs(kept, findSections(kept, program.bpm));
+  return { ...program, steps: kept, acts, subtitle: `${program.keySignature} · ${program.bpm} BPM · ${acts.length} acts · ${kept.length} steps` };
+}
+
+/** Keep the source performance intact. Edits apply only to this arrangement. */
+export function reviseStep(program: PracticeProgram, index: number, pitches: readonly (number | null)[]): PracticeProgram {
+  return reviseSteps(program, [{ index, pitches }]);
 }

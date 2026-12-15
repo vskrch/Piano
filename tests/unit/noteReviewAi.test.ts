@@ -32,9 +32,9 @@ const onPreview = vi.fn();
 
 let original: HTMLAudioElement;
 
-function mount(flagged = program.steps[1]!) {
+function mount(flagged = program.steps[1]!, saPitchClass?: number | null) {
   act(() => {
-    root.render(createElement(NoteReview, { program, step: flagged, audio: { current: original }, onPreview, onApply }));
+    root.render(createElement(NoteReview, { program, step: flagged, audio: { current: original }, onPreview, onApply, ...(saPitchClass === undefined ? {} : { saPitchClass }) }));
   });
 }
 const button = (name: string) => [...host.querySelectorAll("button")].find(b => b.textContent === name);
@@ -145,5 +145,61 @@ describe("NoteReview Ask AI", () => {
     await settled();
     expect(host.querySelector(".ai-result [role=alert]")?.textContent).toBe("The key was rejected.");
     expect(button("Ask AI")?.disabled).toBe(false);
+  });
+  /** A request that never answers, so the card stays busy; its signal is the one the card can abort. */
+  function hangingFetch() {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      signals.push(init.signal!);
+      init.signal!.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+    })));
+    return signals;
+  }
+
+  it.each(["Save", "Clear"])("aborts an Ask AI request that is in flight when %s is pressed", async name => {
+    configure();
+    const signals = hangingFetch();
+    mount();
+    act(() => void original.dispatchEvent(new Event("play")));
+    click(button("Ask AI"));
+    await settled();
+    expect(signals).toHaveLength(1);
+    expect(signals[0]!.aborted).toBe(false);
+    expect(button("Asking…")?.disabled).toBe(true);
+    click(button(name));
+    await settled();
+    expect(signals[0]!.aborted).toBe(true);
+    expect(host.querySelector(".ai-result [role=alert]")).toBeNull();
+  });
+
+  it("does not offer Use on a step with a melody note and a bass note", async () => {
+    configure();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(GOOD("alt", '"midi":64,'))));
+    const withBass: PracticeStep = {
+      ...step(1, 62, "Weak pitch evidence"), notes: [45, 62],
+      cues: [{ midi: 45, note: "A2", hand: "LH", finger: 5 }, { midi: 62, note: "D4", hand: "RH", finger: 2 }],
+    };
+    mount(withBass);
+    act(() => void original.dispatchEvent(new Event("play")));
+    click(button("Ask AI"));
+    await settled();
+    expect(host.querySelector(".ai-result")?.textContent).toBe("AI suggests E4 · 60% sure — Fits the run");
+    expect(button("Use E4")).toBeUndefined();
+  });
+
+  it.each([
+    [2, "D"],
+    [null, undefined],
+    [undefined, undefined],
+  ])("sends Sa %s as %s in the request", async (sa, expected) => {
+    configure();
+    const fetchFn = vi.fn(async (_url: string, _init: RequestInit) => new Response(GOOD("keep")));
+    vi.stubGlobal("fetch", fetchFn);
+    mount(program.steps[1]!, sa);
+    act(() => void original.dispatchEvent(new Event("play")));
+    click(button("Ask AI"));
+    await settled();
+    const features = JSON.parse(JSON.parse(fetchFn.mock.calls[0]![1].body as string).messages[1].content) as Record<string, unknown>;
+    expect(features.sa).toBe(expected);
   });
 });

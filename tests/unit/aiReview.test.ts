@@ -41,6 +41,54 @@ describe("buildReviewMessages", () => {
   });
 });
 
+describe("buildReviewMessages evidence", () => {
+  /** A tune of `copies` repeated phrases, each followed by a distinct two-note tail. */
+  const TUNE = [64, 67, 69, 67, 64, 62, 60, 62];
+  function tune(copies: number): PracticeProgram {
+    const steps = Array.from({ length: copies }, (_, c) => [...TUNE, 55 + c % 7, 58 + c % 5].map(midi => ({ midi, c }))).flat()
+      .map(({ midi }, i) => step(i, [midi], {}));
+    steps.forEach(s => { s.cues = [{ midi: s.notes[0]!, note: "x", finger: 1, hand: "RH" }]; });
+    return { ...program(0), steps };
+  }
+
+  it("sends the true-octave strike pitches for the flagged step and its neighbours", () => {
+    const p = program(5);
+    p.steps[2] = step(2, [60], { strikes: [{ midi: 36, startMs: 0, durationMs: 500, velocity: 80 }], reviewReason: "Weak pitch evidence" });
+    p.steps[3] = step(3, [61], { strikes: [{ midi: 85, startMs: 0, durationMs: 500, velocity: 80 }, { midi: 49, startMs: 0, durationMs: 500, velocity: 80 }] });
+    const features = user(buildReviewMessages(p, 2));
+    expect((features.flagged as { notes: string[] }).notes).toEqual(["C2"]);
+    expect((features.after as { notes: string[] }[])[0]!.notes).toEqual(["C#6", "C#3"]);
+    expect((features.before as { notes: string[] }[])[1]!.notes).toEqual(["C#4"]);
+  });
+
+  it("adds repeats of the flagged phrase, marking a flagged repeat, and counts note use over unflagged notes", () => {
+    const p = tune(3);
+    p.steps[3]!.reviewReason = "Weak pitch evidence";
+    p.steps[3]!.notes = [72];
+    p.steps[3]!.cues = [{ midi: 72, note: "x", finger: 1, hand: "RH" }];
+    p.steps[13]!.reviewReason = "Weak pitch evidence";
+    const features = user(buildReviewMessages(p, 3)) as { repeats: unknown[]; noteUse: Record<string, number> };
+    expect(features.repeats).toEqual([{ note: "G4", flagged: true }, { note: "G4" }]);
+    expect(features.noteUse).toMatchObject({ E: 6, G: 5 });
+    expect(Object.values(features.noteUse).reduce((a, b) => a + b, 0)).toBe(p.steps.filter(s => !s.reviewReason).length);
+  });
+
+  it("explains the repeats and note use to the model", () => {
+    const system = buildReviewMessages(program(20), 10)[0]!.content;
+    expect(system).toContain("`repeats`");
+    expect(system).toContain("`noteUse`");
+    expect(system).toContain("phrase");
+  });
+
+  it("keeps the request under 4 KB for a 2,000-step song", () => {
+    const p = tune(200);
+    p.steps[3]!.reviewReason = "Weak pitch evidence";
+    const message = buildReviewMessages(p, 3)[1]!.content;
+    expect(JSON.parse(message).repeats).toHaveLength(3);
+    expect(new TextEncoder().encode(message).length).toBeLessThan(4096);
+  });
+});
+
 describe("parseReviewReply", () => {
   it("accepts a good reply and trims the reason to 280 characters", () => {
     expect(parseReviewReply('{"choice":"alt","midi":64,"confidence":0.6,"reason":"  Fits the E minor run. "}'))
@@ -224,5 +272,78 @@ describe("askReviewer", () => {
     const settled = expect(pending).rejects.toThrow("took too long");
     await vi.advanceTimersByTimeAsync(60_000);
     await settled;
+  });
+  describe("reading the reply body", () => {
+    const encoder = new TextEncoder();
+    /** A body that follows the request's signal the way a real fetch body does. */
+    const streamOf = (init: RequestInit, start: (c: ReadableStreamDefaultController<Uint8Array>) => void, extra: UnderlyingDefaultSource<Uint8Array> = {}) =>
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          init.signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+          start(controller);
+        },
+        ...extra,
+      });
+
+    it("rejects an endless body after the cap without reading it all, and cancels the stream", async () => {
+      let pulls = 0;
+      let cancelled = false;
+      stubFetch(async () => new Response(new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulls++;
+          controller.enqueue(new Uint8Array(16 * 1024));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      })));
+      await expect(askReviewer(config, messages)).rejects.toThrow("can't read");
+      expect(cancelled).toBe(true);
+      expect(pulls).toBeLessThan(10);
+    });
+
+    it("counts bytes, not characters, against the cap", async () => {
+      const content = "\u00e9".repeat(40_000);
+      expect(content.length).toBeLessThan(64 * 1024);
+      stubFetch(async () => new Response(JSON.stringify({ choices: [{ message: { content: GOOD, pad: content } }] })));
+      await expect(askReviewer(config, messages)).rejects.toThrow("can't read");
+      stubFetch(async () => ({ ok: true, status: 200, body: null, text: async () => JSON.stringify({ pad: content }) }) as unknown as Response);
+      await expect(askReviewer(config, messages)).rejects.toThrow("can't read");
+    });
+
+    it("falls back to text() when the response has no stream, and decodes characters split across chunks", async () => {
+      const reply = JSON.stringify({ choices: [{ message: { content: GOOD.replace("Fits the run", "Fits the \u00e9 run") } }] });
+      stubFetch(async () => ({ ok: true, status: 200, body: null, text: async () => reply }) as unknown as Response);
+      await expect(askReviewer(config, messages)).resolves.toMatchObject({ reason: "Fits the \u00e9 run" });
+      const bytes = encoder.encode(reply);
+      const cut = bytes.indexOf(0xc3) + 1;
+      stubFetch(async () => new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(bytes.slice(0, cut));
+          controller.enqueue(bytes.slice(cut));
+          controller.close();
+        },
+      })));
+      await expect(askReviewer(config, messages)).resolves.toMatchObject({ reason: "Fits the \u00e9 run" });
+    });
+
+    it("reports a body that stalls past 60 seconds as too slow", async () => {
+      vi.useFakeTimers();
+      stubFetch(async (_url, init) => new Response(streamOf(init, controller => controller.enqueue(encoder.encode('{"choices":')))));
+      const pending = askReviewer(config, messages);
+      const settled = expect(pending).rejects.toThrow("took too long");
+      await vi.advanceTimersByTimeAsync(60_000);
+      await settled;
+    });
+
+    it("relays the caller's abort while the body is still arriving", async () => {
+      stubFetch(async (_url, init) => new Response(streamOf(init, controller => controller.enqueue(encoder.encode("{")))));
+      const controller = new AbortController();
+      const pending = askReviewer(config, messages, controller.signal);
+      const settled = expect(pending).rejects.toMatchObject({ name: "AbortError" });
+      await new Promise(resolve => setTimeout(resolve, 5));
+      controller.abort();
+      await settled;
+    });
   });
 });

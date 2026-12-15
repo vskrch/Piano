@@ -35,6 +35,8 @@ export interface ListenApp {
   startAudio: () => unknown;
   hearNotes: (midis: number[], together?: boolean, velocity?: number, gap?: number) => void;
   playCoachNote: (midi: number) => CoachSnapshot;
+  /** The pitches the app sounds for a key under Settings Transpose and part octaves. */
+  soundingNotes: (midi: number) => number[];
   showCoach: (wasCompleted: boolean, snap: CoachSnapshot) => void;
   setCoachSnap: (snap: CoachSnapshot) => void;
   judged: (j: Judgement) => void;
@@ -170,6 +172,7 @@ export function createListenController(app: () => ListenApp): ListenController {
     const session = createListenSession({
       ctx,
       tuning,
+      sounding: (note) => app().soundingNotes(note),
       getExpected: () => {
         if (routeNow() !== "wait") return null;
         const snap = app().coachRef.current.snapshot();

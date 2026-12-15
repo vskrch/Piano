@@ -205,6 +205,17 @@ describe("listen session", () => {
     ]);
   });
 
+  it("marks every pitch the speakers sound for a key, once each", async () => {
+    const h = harness({ sounding: (note) => [note + 2, note - 10, note + 2] });
+    await h.session.start();
+    h.session.mark([60, 64], 2);
+    h.session.mark([], 3);
+    expect(h.detectors[0]!.marks).toEqual([
+      { notes: [62, 50, 66, 54], time: 2 },
+      { notes: [], time: 3 },
+    ]);
+  });
+
   it("judges a heard note against the expected step", async () => {
     const h = harness();
     await h.session.start();

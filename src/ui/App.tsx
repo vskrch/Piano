@@ -54,6 +54,7 @@ import type { ListenApp, ListenController } from "./listenController";
 const LearnPanel = lazy(() => import("./LearnPanel"));
 const SongLabPanel = lazy(() => import("./SongLabPanel"));
 const FirstRun = lazy(() => import("./FirstRun"));
+const LISTEN_LOAD_ERROR = "Couldn't load Play on my piano. Check the connection and tap again.";
 
 type ViewMode = "overview" | "1" | "2" | "3" | "dual";
 type LabelStyle = "off" | "scientific" | "flats" | "sharps" | "solfege" | "sargam";
@@ -223,6 +224,8 @@ export function App() {
   const [judgement, setJudgement] = useState<string | null>(null);
   // "Play on my piano" loads its controller (and the microphone listener) on the first toggle only.
   const listenLoad = useRef<Promise<ListenController> | null>(null);
+  // True from the first tap until the controller chunk settles; taps in between are ignored, never queued.
+  const listenLoading = useRef(false);
   const listenApp = useRef<ListenApp | null>(null);
   const [listenCtl, setListenCtl] = useState<ListenController | null>(null);
   const [, setListenTick] = useState(0);
@@ -1240,6 +1243,7 @@ export function App() {
 
   listenApp.current = {
     listenRef, coachRef, practiceRef, sessionRef, studioModeRef, originalAudio, startAudio, hearNotes, playCoachNote, showCoach, setCoachSnap,
+    soundingNotes: (midi) => engineRef.current.soundingNotes(midi),
     locked: status === "Locked",
     judged: (j) => setJudgement(JUDGEMENT_TEXT[j]),
     rerender: () => setListenTick((n) => n + 1),
@@ -1247,17 +1251,23 @@ export function App() {
   const listenView = listenCtl?.view({ coachSnap, practiceMode, running: running != null, review });
   // Runs in the click: iOS needs the gesture to unlock audio. The mic never starts without the toggle.
   const toggleListen = () => {
+    if (listenLoading.current) return;
     const ctx = audioMissing || listenView?.on ? null : engineRef.current.unlockFromGesture();
     listenLoad.current ??= import("./listenController").then((m) => m.createListenController(() => listenApp.current!));
+    listenLoading.current = true;
     listenLoad.current.then(
       (ctl) => {
+        listenLoading.current = false;
+        // A retry that worked clears the failure banner, and only that banner.
+        setError((current) => (current === LISTEN_LOAD_ERROR ? null : current));
         setListenCtl(ctl);
         ctl.toggle(ctx);
       },
       () => {
         // Offline before the chunk was cached: say so; the next tap tries again.
+        listenLoading.current = false;
         listenLoad.current = null;
-        setError("Couldn't load Play on my piano. Check the connection and tap again.");
+        setError(LISTEN_LOAD_ERROR);
       },
     );
   };
