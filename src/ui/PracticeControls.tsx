@@ -19,8 +19,8 @@ interface PracticeControlsProps {
   onRestart: () => void;
   onListen: () => void;
   onStartTiming: () => void;
-  /** "Play on my piano": the toggle shows when given; the panel only while it is on. */
-  listen?: ListenControls;
+  /** "Play on my piano": the toggle shows when given; the panel while it is on, or to say why it stopped. */
+  listen?: { on: boolean; onToggle: () => void; panel: ListenControls | null };
 }
 
 const MODES: Array<{ id: PracticeMode; label: string; hint: string }> = [
@@ -99,7 +99,7 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
         </div>
       ) : null}
     </div>
-    {listen && (listen.on || listen.state === "ended" || listen.state === "failed") ? <ListenPanel {...listen} /> : null}
+    {listen?.panel ? <ListenPanel {...listen.panel} /> : null}
     </>
   );
 });

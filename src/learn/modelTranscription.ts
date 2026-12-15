@@ -9,6 +9,7 @@ import { MODEL_SAMPLE_RATE, type AnalysisStage } from "./songAnalysis";
 import { leadFromPcm, mixedRecordingLead } from "./leadTrack";
 import { melodyFromPitch } from "./melody";
 import { createSeparator, separateVocals, type Separator } from "./separate";
+import { estimateSa, estimateSaFromAudio } from "./sa";
 import { makePracticeMap, type DetectedTone, type TranscriptionResult } from "./transcribe";
 import { createPitchModel, trackPitch, type PitchModel } from "./vocalPitch";
 import { fetchWeights } from "./weights";
@@ -138,6 +139,39 @@ const MIN_SUNG_NOTES = 8;
 /** Inside the sung notes the separated voice carries real energy (above -13 dB of the mix), not bleed. */
 const MIN_VOICE_ENERGY = 0.05;
 
+/** Recover only sparse, independently corroborated melodies inside a bounded vocal break. */
+export function recoverInstrumentHooks(
+  voice: readonly DetectedTone[], instruments: readonly DetectedTone[], pcm: Float32Array, sampleRate: number,
+  track: typeof leadFromPcm = leadFromPcm,
+): DetectedTone[] {
+  const sorted = [...instruments].sort((a, b) => a.startMs - b.startMs);
+  const result: DetectedTone[] = [];
+  let cursor = 0;
+  for (let i = 0; i < voice.length; i++) {
+    const note = voice[i]!;
+    result.push(note);
+    const next = voice[i + 1];
+    if (!next) break;
+    while (cursor < sorted.length && sorted[cursor]!.startMs < note.endMs) cursor++;
+    const gap: DetectedTone[] = [];
+    while (cursor < sorted.length && sorted[cursor]!.startMs < next.startMs) {
+      const n = sorted[cursor++]!;
+      if (n.midi >= 55 && n.midi <= 79 && n.confidence >= 0.5) gap.push(n);
+    }
+    if (next.startMs - note.endMs < 1000 || next.startMs - note.endMs > 10000 || gap.length < 3 || gap.length > 64 ||
+        new Set(gap.map(n => n.midi)).size < 2 || gap.some((n, k) => n.durationMs < 120 || n.durationMs > 1200 ||
+          n.endMs > next.startMs || (k > 0 && (n.startMs < gap[k - 1]!.endMs || n.startMs - gap[k - 1]!.endMs > 500)))) continue;
+    const start = Math.max(0, Math.round(note.endMs * sampleRate / 1000));
+    const end = Math.min(pcm.length, Math.round(next.startMs * sampleRate / 1000));
+    const tracked = track(pcm.subarray(start, end), sampleRate);
+    if (gap.every(n => tracked.some(t => t.midi === n.midi && Math.abs(t.startMs + note.endMs - n.startMs) <= 150 &&
+      Math.min(t.endMs + note.endMs, n.endMs) - Math.max(t.startMs + note.endMs, n.startMs) >= n.durationMs * 0.5))) {
+      result.push(...gap.map(n => ({ ...n, inferredLead: true as const })));
+    }
+  }
+  return result;
+}
+
 /** Fill bounded gaps only when the instrument track repeatedly doubles the detected vocal line. */
 export function recoverVoiceGaps(voice: readonly DetectedTone[], instruments: readonly DetectedTone[]): DetectedTone[] {
   const sorted = instruments.every((n, i) => i === 0 || instruments[i - 1]!.startMs <= n.startMs)
@@ -253,11 +287,11 @@ export function transcribeWithModel(
     onProgress(a + (b - a) * value, stage);
   };
   const durationSec = pcm.length / MODEL_SAMPLE_RATE;
-  let sung: { notes: DetectedTone[]; tuningCents: number } | null = null;
+  let sung: { notes: DetectedTone[]; expressiveNotes?: DetectedTone[]; tuningCents: number } | null = null;
   let accompaniment = pcm;
   if (models.separator && models.pitch) {
     const vocals = separateVocals(models.separator, pcm, report("voice"));
-    const melody = melodyFromPitch(trackPitch(models.pitch, vocals, MODEL_SAMPLE_RATE, report("melody")));
+    const melody = melodyFromPitch(trackPitch(models.pitch, vocals, MODEL_SAMPLE_RATE, report("melody")), true);
     if (isSungLine(melody.notes, vocals, pcm, MODEL_SAMPLE_RATE)) {
       sung = melody;
       accompaniment = new Float32Array(pcm.length);
@@ -267,8 +301,20 @@ export function transcribeWithModel(
   const instruments = instrumentNotes(accompaniment, models.notes, report("notes"));
   if (sung) {
     const lead = recoverVoiceOnsets(sung.notes, instruments);
+    const saPitchClass = estimateSa(instruments, lead) ?? estimateSaFromAudio(pcm, MODEL_SAMPLE_RATE, lead, sung.tuningCents);
     const result = makePracticeMap([...lead, ...instruments], { durationSec, title, source: "audio" });
-    return { ...result, lead: recoverVoiceGaps(lead, instruments), summary: { ...result.summary, melodySource: "voice", tuningCents: sung.tuningCents } };
+    const filled = recoverVoiceGaps(lead, instruments);
+    const cached = new Map<string, DetectedTone[]>();
+    const track = (slice: Float32Array, rate: number) => {
+      const key = `${slice.byteOffset}:${slice.length}`;
+      let notes = cached.get(key);
+      if (!notes) { notes = leadFromPcm(slice, rate); cached.set(key, notes); }
+      return notes;
+    };
+    const expressive = recoverVoiceGaps(recoverVoiceOnsets(sung.expressiveNotes ?? sung.notes, instruments), instruments);
+    return { ...result, lead: recoverInstrumentHooks(filled, instruments, pcm, MODEL_SAMPLE_RATE, track),
+      expressiveLead: recoverInstrumentHooks(expressive, instruments, pcm, MODEL_SAMPLE_RATE, track),
+      summary: { ...result.summary, melodySource: "voice", tuningCents: sung.tuningCents, ...(saPitchClass !== undefined ? { saPitchClass } : {}) } };
   }
   const result = makePracticeMap(instruments, { durationSec, title, source: "audio" });
   const missing = !vocal && models.vocalError !== null ? { vocalModelError: models.vocalError } : {};

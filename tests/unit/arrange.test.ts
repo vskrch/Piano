@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrangeSong, bassLine, comfortShift, extractMelody, findSections } from "../../src/learn/arrange";
+import { arrangeSong, bassLine, comfortShift, extractMelody, findSections, reviseStep } from "../../src/learn/arrange";
 import { fingeringProblems } from "../../src/learn/course";
 import { makePracticeMap, recognizeChord, type DetectedTone } from "../../src/learn/transcribe";
 import { cleanTones } from "../../src/learn/modelTranscription";
@@ -8,6 +8,19 @@ import { noteName } from "../../src/music/pitch";
 
 const tone = (midi: number, startMs: number, durationMs: number, confidence = 0.8): DetectedTone => ({
   midi, note: noteName(midi), hz: 0, startMs, endMs: startMs + durationMs, durationMs, velocity: 90, confidence,
+});
+
+it("keeps original octaves and exact strikes in original and expressive melodies", () => {
+  const lead = [{ ...tone(28, 100, 3000), source: "voice" as const }];
+  const base = makePracticeMap(lead, { durationSec: 4, bpm: 120, title: "Original", source: "audio" }).program;
+  for (const level of ["original", "expressive"] as const) {
+    const program = arrangeSong(base, lead, level, lead);
+    expect(program.octaveShift).toBe(0);
+    expect(program.steps[0]!.strikes?.[0]).toMatchObject({ midi: 28, startMs: 100, durationMs: 3000 });
+    expect(program.steps[0]!.notes).toEqual([40]);
+    expect(program.steps[0]!.cues[0]!.hand).toBe("RH");
+    expect(reviseStep(program, 0, [40]).steps[0]!.cues[0]!.hand).toBe("RH");
+  }
 });
 
 /** Four bars at 120 BPM: a tune on top, a held chord each bar, an off-beat chord under a held tune note. */

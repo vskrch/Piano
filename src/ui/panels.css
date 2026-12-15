@@ -87,6 +87,12 @@
 .dropzone.over { border-color: var(--target); background: color-mix(in srgb, var(--target) 14%, var(--card)); }
 .sr-only-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .muted-inline { font-size: 12px; color: var(--muted); }
+.cloud-settings { font-size: 12px; color: var(--muted); }
+.cloud-settings > summary { cursor: pointer; font-weight: 600; }
+.cloud-settings-body { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.cloud-settings-body input[type="url"], .cloud-settings-body input[type="password"] { flex: 1 1 220px; }
+.cloud-toggle, .cloud-consent { display: flex; align-items: center; gap: 6px; }
+.cloud-consent { flex: 1 1 100%; }
 .yt-form { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 340px; align-items: center; }
 .yt-form input { flex: 1 1 200px; }
 .original-track { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; max-width: 100%; }

@@ -2,6 +2,7 @@ import { afterAll, expect, it } from "vitest";
 import { arrangeSong } from "../../src/learn/arrange";
 import { disposeSongModels, MODEL_SAMPLE_RATE, transcribeWithModel, type SongModels } from "../../src/learn/modelTranscription";
 import { loadModels } from "../songModels";
+import { onsetF1 } from "./score";
 
 interface Note { midi: number; start: number; duration: number }
 
@@ -53,16 +54,6 @@ function render(keys: number[], drone: number[], chord: number[], stress = false
   return { pcm, truth };
 }
 
-function score(found: Array<{ midi: number; startMs: number }>, truth: Note[]): number {
-  const used = new Set<number>();
-  let hits = 0;
-  for (const note of truth) {
-    const index = found.findIndex((f, i) => !used.has(i) && f.midi === note.midi && Math.abs(f.startMs - note.start * 1000) <= 50);
-    if (index >= 0) { used.add(index); hits++; }
-  }
-  return 2 * hits / (found.length + truth.length);
-}
-
 let models: SongModels | undefined;
 afterAll(() => { if (models) disposeSongModels(models); });
 
@@ -74,7 +65,7 @@ it("reports exact-key onset accuracy on synthetic ornamented arrangements", asyn
     const result = transcribeWithModel(pcm, scenario.name, models, () => undefined);
     const map = arrangeSong(result.program, result.tones, "melody", result.lead);
     const found = map.steps.map((step) => ({ midi: step.notes[0]! - map.octaveShift, startMs: step.startMs }));
-    const f1 = score(found, truth);
+    const f1 = onsetF1(found, truth.map(n => ({ midi: n.midi, startMs: n.start * 1000 })));
     console.log(`${scenario.name}: exact-key onset F1 ${(f1 * 100).toFixed(1)}% (${f1 > 0.95 ? "above" : "below"} aspirational >95% target); ${found.length} found / ${truth.length} expected; source: ${result.summary.melodySource}`);
     expect(Number.isFinite(f1)).toBe(true);
     expect(f1).toBeGreaterThanOrEqual(0);

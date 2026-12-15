@@ -96,6 +96,27 @@ test("listening to a synthetic piano-like tone advances Wait for me", async ({ p
   await expect(progress).not.toHaveAttribute("aria-valuenow", before ?? "0", { timeout: 20_000 });
 });
 
+test.describe("when Play on my piano cannot load", () => {
+  // The service worker would serve the cached chunk; this is a first visit that went offline.
+  test.use({ serviceWorkers: "block" });
+
+  test("says so and tries again on the next tap", async ({ page }) => {
+    let offline = true;
+    await page.route("**/listenController-*.js", (route) => (offline ? route.abort() : route.continue()));
+    await openLearnSteps(page);
+    const toggle = page.getByRole("button", { name: "Play on my piano" });
+    await toggle.click();
+    await expect(page.getByText("Couldn't load Play on my piano. Check the connection and tap again.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Play on my piano" })).toHaveCount(0);
+
+    offline = false;
+    const retried = page.waitForRequest("**/listenController-*.js");
+    await toggle.click();
+    await retried;
+    await expect(page.getByRole("region", { name: "Play on my piano" })).toBeVisible();
+  });
+});
+
 test("turning listening off removes the panel and the key flashes", async ({ page }) => {
   await openLearnSteps(page);
   await page.getByRole("button", { name: "Play on my piano" }).click();

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { disposeSongModels, loadVocalModels, MODEL_SAMPLE_RATE, recoverVoiceGaps, recoverVoiceOnsets, transcribeWithModel, type SongModels } from "../../src/learn/modelTranscription";
+import { disposeSongModels, loadVocalModels, MODEL_SAMPLE_RATE, recoverInstrumentHooks, recoverVoiceGaps, recoverVoiceOnsets, transcribeWithModel, type SongModels } from "../../src/learn/modelTranscription";
 import { makePracticeMap, synthesizeDemoMelodyPcm } from "../../src/learn/transcribe";
 import type { DetectedTone } from "../../src/learn/transcribe";
 import type { PitchTrack } from "../../src/learn/vocalPitch";
@@ -43,6 +43,22 @@ vi.mock("../../src/learn/vocalPitch", async (original) => ({
 const { pcm } = synthesizeDemoMelodyPcm(MODEL_SAMPLE_RATE);
 const frames = Math.floor(pcm.length / MODEL_SAMPLE_RATE / 0.01);
 const TUNE = [67, 69, 71, 72, 71, 69, 67, 65, 64, 62];
+
+it("recovers only corroborated, sparse melodic hooks between sung passages", () => {
+  const tone = (midi: number, startMs: number, endMs: number): DetectedTone =>
+    ({ midi, startMs, endMs, durationMs: endMs - startMs, confidence: 0.8, note: "", hz: 0, velocity: 90 });
+  const voice = [tone(60, 0, 300), tone(64, 2300, 2600)];
+  const instruments = [tone(62, 600, 1000), tone(65, 1100, 1500), tone(62, 1600, 2000)];
+  const tracker = () => [tone(62, 310, 710), tone(65, 810, 1210), tone(62, 1310, 1710)];
+  const pcm = new Float32Array(3000);
+  const result = recoverInstrumentHooks(voice, instruments, pcm, 1000, tracker);
+  expect(result.map(n => n.midi)).toEqual([60, 62, 65, 62, 64]);
+  expect(result.slice(1, 4).every(n => n.inferredLead)).toBe(true);
+  expect(recoverInstrumentHooks(voice, instruments, pcm, 1000, () => [])).toEqual(voice);
+  expect(recoverInstrumentHooks(voice, [tone(62, 600, 2000)], pcm, 1000, tracker)).toEqual(voice);
+  expect(recoverInstrumentHooks(voice, [...instruments, tone(67, 700, 1200)], pcm, 1000, tracker)).toEqual(voice);
+  expect(recoverInstrumentHooks([voice[1]!], instruments, pcm, 1000, tracker)).toEqual([voice[1]]);
+});
 
 it("recovers bounded gaps only on a track with repeated vocal-instrument agreement", () => {
   const tone = (midi: number, startMs: number, endMs: number): DetectedTone =>

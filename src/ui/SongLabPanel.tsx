@@ -4,8 +4,9 @@ import type { CoachSnapshot } from "../learn/coach";
 import type { PracticeProgram, PracticeStep } from "../learn/lessons";
 import type { TranscriptionResult } from "../learn/transcribe";
 import { SONG_LIMIT_MB, SONG_LIMIT_SECONDS } from "../learn/songAnalysis";
-import { MIDI_MIN, MIDI_MAX } from "../music/pitch";
+import { MIDI_MIN, MIDI_MAX, noteName } from "../music/pitch";
 import { extractYouTubeId } from "../learn/youtube";
+import { cloudConfig, loadCloudSettings, saveCloudSettings, type CloudSettings } from "./cloudSettings";
 import { NoteReview } from "./NoteReview";
 import { PracticeControls } from "./PracticeControls";
 import "./panels.css";
@@ -16,6 +17,7 @@ const MELODY_SOURCE: Record<NonNullable<TranscriptionResult["summary"]["melodySo
   voice: "Melody from the vocals",
   mix: "Melody from the lead line",
   notes: "Melody from the top notes",
+  cloud: "Melody from the cloud service",
 };
 
 interface SongLabPanelProps {
@@ -29,6 +31,7 @@ interface SongLabPanelProps {
   result: TranscriptionResult | null;
   program: PracticeProgram | null;
   arrangement: Arrangement;
+  originalAvailable: boolean;
   analyzing: boolean;
   analyzeMessage: string | null;
   /** Percent done while the models run; null while loading or idle. */
@@ -58,6 +61,7 @@ export const SongLabPanel = memo(function SongLabPanel({
   result,
   program,
   arrangement,
+  originalAvailable,
   analyzing,
   analyzeMessage,
   analyzeProgress,
@@ -74,8 +78,17 @@ export const SongLabPanel = memo(function SongLabPanel({
   onJumpStep,
   onExportMidi,
 }: SongLabPanelProps) {
+  const outOfRange = useMemo(() => program?.steps.some(step => step.strikes?.some(t => t.midi < MIDI_MIN || t.midi > MIDI_MAX)) ?? false, [program]);
   const [revision, setRevision] = useState(0);
   const [undo, setUndo] = useState<{ previous: PracticeProgram; next: PracticeProgram; index: number } | null>(null);
+  const [cloud, setCloud] = useState<CloudSettings>(() => loadCloudSettings());
+  const updateCloud = (patch: Partial<CloudSettings>) => {
+    setCloud((current) => {
+      const next = { ...current, ...patch };
+      saveCloudSettings(next);
+      return next;
+    });
+  };
   const [ytUrl, setYtUrl] = useState("");
   const [videoId, setVideoId] = useState<string | null>(null);
   const [showVideo, setShowVideo] = useState(false);
@@ -140,6 +153,51 @@ export const SongLabPanel = memo(function SongLabPanel({
           </button>
           <span className="muted-inline">MP3, M4A, WAV or a video file · up to {SONG_LIMIT_MB} MB · up to {SONG_LIMIT_SECONDS / 60} min</span>
         </div>
+
+        <details className="cloud-settings">
+          <summary>Cloud transcription (optional)</summary>
+          <div className="cloud-settings-body">
+            <label className="cloud-toggle">
+              <input
+                type="checkbox"
+                checked={cloud.enabled}
+                disabled={analyzing}
+                onChange={(e) => updateCloud({ enabled: e.target.checked })}
+              />
+              Use a cloud transcription service
+            </label>
+            <input
+              type="url"
+              value={cloud.endpoint}
+              disabled={analyzing || !cloud.enabled}
+              placeholder="https://your-transcriber.example/api"
+              aria-label="Cloud transcription endpoint"
+              onChange={(e) => updateCloud({ endpoint: e.target.value })}
+            />
+            <input
+              type="password"
+              value={cloud.token}
+              disabled={analyzing || !cloud.enabled}
+              placeholder="Access token (optional)"
+              aria-label="Cloud transcription access token"
+              autoComplete="off"
+              onChange={(e) => updateCloud({ token: e.target.value })}
+            />
+            <label className="cloud-consent">
+              <input
+                type="checkbox"
+                checked={cloud.consent}
+                disabled={analyzing || !cloud.enabled}
+                onChange={(e) => updateCloud({ consent: e.target.checked })}
+              />
+              I have the right to upload this recording. Audio leaves this device for the service above; if it fails,
+              the on-device AI transcribes the song instead.
+            </label>
+            {cloud.enabled && !cloudConfig(cloud) ? (
+              <span className="lab-error" role="alert">Enter an https endpoint (http is allowed on localhost) and confirm the upload to use the cloud service.</span>
+            ) : null}
+          </div>
+        </details>
 
         <form
           className="yt-form"
@@ -224,11 +282,12 @@ export const SongLabPanel = memo(function SongLabPanel({
                 </label>
               ) : null}
               <span className="pill accent">Key: {program.keySignature}</span>
+              <span className="pill">{result.summary.saPitchClass == null ? "Sa uncertain · labels use key" : `Estimated Sa: ${noteName(60 + result.summary.saPitchClass).replace(/\d+$/, "")}`}</span>
               <span className="pill">Est. {result.summary.bpm} BPM</span>
               {result.summary.melodySource ? <span className="pill">{MELODY_SOURCE[result.summary.melodySource]}</span> : null}
               {Math.abs(result.summary.tuningCents ?? 0) >= 10 ? (
-                <span className="pill" title="Notes are rounded to the nearest piano key after this offset">
-                  Recording {Math.abs(result.summary.tuningCents!)}¢ {result.summary.tuningCents! > 0 ? "sharp" : "flat"}
+                <span className="pill" title="Song playback and live keys use the estimated recording tuning">
+                  Song tuned {Math.abs(result.summary.tuningCents!)}¢ {result.summary.tuningCents! > 0 ? "sharp" : "flat"}
                 </span>
               ) : null}
               <span className="pill">{result.summary.noteCount} tones</span>
@@ -259,14 +318,14 @@ export const SongLabPanel = memo(function SongLabPanel({
             </p>
             <div className="tone-meta">
               <div className="segmented" role="radiogroup" aria-label="Arrangement">
-                {(Object.keys(ARRANGEMENT_LABELS) as Arrangement[]).map((level) => (
+                {(Object.keys(ARRANGEMENT_LABELS) as Arrangement[]).filter(level => (level !== "expressive" || result.expressiveLead?.length) && (level !== "original" || originalAvailable)).map((level) => (
                   <button key={level} type="button" role="radio" aria-checked={arrangement === level} className={arrangement === level ? "on" : ""} disabled={analyzing} onClick={() => onArrangement(level)}>
                     {ARRANGEMENT_LABELS[level]}
                   </button>
                 ))}
               </div>
               <span className="muted-inline">{program.steps.length} steps</span>
-              {arrangement === "full" && result.tones.some(t => t.midi < MIDI_MIN || t.midi > MIDI_MAX) ? (
+              {(arrangement === "full" || arrangement === "expressive" || arrangement === "original") && outOfRange ? (
                 <span>Playback keeps original octaves. Out-of-range cues move by octaves to fit the keys.</span>
               ) : null}
               <button type="button" className="quiet" onClick={onExportMidi}>Export practice MIDI</button>

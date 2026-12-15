@@ -33,6 +33,20 @@ describe("analysisMethodText", () => {
     );
   });
 
+  it("names the cloud service when it transcribed the map", () => {
+    expect(analysisMethodText("cloud", summary())).toBe(
+      "Transcribed with a cloud service. Its confidence is not calibrated here, so check every phrase by ear.",
+    );
+  });
+
+  it("says the recording stayed on this device when the cloud could not be used", () => {
+    expect(analysisMethodText("ai", summary(), undefined, "Cloud transcription: the service answered 500.")).toBe(
+      "Transcribed with on-device AI. Cloud transcription was not used (Cloud transcription: the service answered 500), so this device transcribed the recording.",
+    );
+    const long = analysisMethodText("ai", summary(), undefined, "x".repeat(300));
+    expect(long).toContain(`(${"x".repeat(99)}…)`);
+  });
+
   it("says the sample fell back instead of showing nothing", () => {
     expect(analysisMethodText("sample", summary(), "boom")).toBe(
       "The on-device AI could not run, so the sample used basic note detection; uploaded songs would be much less accurate. Reload the page (or reopen the installed app) and try again. (boom)",

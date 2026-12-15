@@ -19,7 +19,6 @@ export interface ListenControls {
   tuning: Tuning;
   /** The level meter; the app sets its `--level` (0..1) every frame without re-rendering. */
   meterRef: RefObject<HTMLSpanElement | null>;
-  onToggle: () => void;
   /** Resumes interrupted audio; runs in the tap. */
   onResume: () => void;
   onHear: () => void;
