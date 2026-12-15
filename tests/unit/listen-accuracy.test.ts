@@ -6,6 +6,8 @@ import { judge } from "../../src/listen/judge";
 import { addReverb, attackZones, keyZone, noise, poll, rng, scene, SR } from "./listenAudio";
 
 const pct = (n: number, d: number): number => (100 * n) / d;
+/** Real-sample scenarios run many strikes; a slow CI runner with coverage instrumentation needs the headroom. */
+const HEAVY = 60_000;
 
 function strike(zoneNotes: { midi: number; layer: number; at: number; gainDb?: number }[], seed: number, seconds = 1.0): { events: HeardEvent[]; onsets: number[] } {
   const r = rng(seed);
@@ -18,7 +20,7 @@ function strike(zoneNotes: { midi: number; layer: number; at: number; gainDb?: n
   return { events, onsets: sc.onsets };
 }
 
-describe("single notes on every recorded attack zone", () => {
+describe("single notes on every recorded attack zone", { timeout: HEAVY }, () => {
   it("hears each strike once and names it", () => {
     let n = 0;
     let one = 0;
@@ -57,7 +59,7 @@ describe("single notes on every recorded attack zone", () => {
   });
 });
 
-describe("all 61 keys", () => {
+describe("all 61 keys", { timeout: HEAVY }, () => {
   it("passes on the softest and loudest layers", () => {
     let n = 0;
     let pass = 0;
@@ -72,10 +74,10 @@ describe("all 61 keys", () => {
     }
     console.log(`61 keys, softest+loudest (${n} strikes): pass ${pct(pass, n).toFixed(1)}% misses ${misses.join(",")}`);
     expect(pct(pass, n)).toBeGreaterThanOrEqual(97);
-  }, 60_000);
+  });
 });
 
-describe("chords", () => {
+describe("chords", { timeout: HEAVY }, () => {
   const polyphonic: Record<string, number[]> = {
     "C4-E4-G4": [60, 64, 67],
     "A3-C4-E4": [57, 60, 64],
@@ -134,7 +136,7 @@ describe("chords", () => {
   });
 });
 
-describe("noise and a room", () => {
+describe("noise and a room", { timeout: HEAVY }, () => {
   it("keeps naming notes through 20 dB SNR white noise and a 0.5 s reverb", () => {
     let n = 0;
     let pass = 0;
@@ -163,10 +165,10 @@ describe("noise and a room", () => {
     console.log(`noise + reverb (${n} strikes): pass ${pct(pass, n).toFixed(1)}%, root+-1 wrong ${pct(wrong, wrongTrials).toFixed(1)}%`);
     expect(pct(pass, n)).toBeGreaterThanOrEqual(95);
     expect(pct(wrong, wrongTrials)).toBeGreaterThanOrEqual(93);
-  }, 60_000);
+  });
 });
 
-describe("latency", () => {
+describe("latency", { timeout: HEAVY }, () => {
   it("completes every analysis within 250 ms of the true onset", () => {
     const latencies: number[] = [];
     for (const z of attackZones()) {
