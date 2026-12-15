@@ -37,8 +37,10 @@ If your keyboard has transpose pressed, or is tuned away from standard pitch, it
 
 ## Good to know
 
-- Talking, counting aloud or singing near the iPad can be heard as notes, and sometimes counts as a wrong note.
+- Talking, counting aloud or singing near the iPad can be heard as notes. A voice slides in pitch, so it is usually shown as heard but not counted wrong; a steady hum can still count as a wrong note.
 - The mic ignores the app's own sound. In Wait for me, a note you play at the same moment as the app (the other hand, Hear it, Show me) is not judged. In Play in time with one hand, a note you play together with the app's other-hand note may not be heard and can count as missed. The same goes for notes right on a count-in or metronome click. While Song Lab's **Original** plays, nothing is judged.
+- The app's own sound follows its **Transpose** and part octaves: with Transpose at +2, an app note on C4 is heard as D4 and is still ignored. Check my keyboard is separate: it only describes your keyboard.
+- The **Watch here** video in Song Lab is not marked as the app's own sound, so pause the video, or turn off Play on my piano, while it plays.
 - The plain-HTTP `npm run ipad` preview can't use the microphone on a real iPad. Use the published site.
 
 ## Tips and limits

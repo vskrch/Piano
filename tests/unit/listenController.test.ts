@@ -91,6 +91,7 @@ function harness(over: Partial<ListenApp> = {}) {
     setCoachSnap: vi.fn((s: CoachSnapshot) => {
       snap = s;
     }),
+    soundingNotes: (midi) => [midi],
     judged: vi.fn<(j: Judgement) => void>(),
     rerender: vi.fn(),
     sessionDeps: {
@@ -286,6 +287,42 @@ describe("Play on my piano controller", () => {
     panel.onRecheck();
     expect(h.app.setCoachSnap).toHaveBeenCalled();
     panel.onResume();
+  });
+
+  it("marks the pitches the app sounds, so a transposed app note is not heard back as a wrong key", async () => {
+    const h = harness({ soundingNotes: (midi) => [midi + 2] });
+    h.ctl.toggle(ctx);
+    await settle();
+    h.app.listenRef.current!.mark([60], 5);
+    h.app.listenRef.current!.mark([], 6);
+    expect(h.detectors[0]!.marks).toEqual([[62], []]);
+  });
+
+  it("skips a step the learner missed three times, and the coach moves on", async () => {
+    const h = harness();
+    h.ctl.toggle(ctx);
+    await settle();
+    const before = h.coach.snapshot().stepIndex;
+    expect(h.coach.snapshot().canSkip).toBe(false);
+    for (let i = 0; i < 3; i++) h.frame(heard([62]));
+    expect(h.coach.snapshot().canSkip).toBe(true);
+    h.view().panel!.onSkip();
+    expect(h.coach.snapshot().stepIndex).toBe(before + 1);
+    expect(h.coach.snapshot().canSkip).toBe(false);
+    expect(h.app.showCoach).toHaveBeenLastCalledWith(false, expect.objectContaining({ stepIndex: before + 1 }));
+  });
+
+  it("starts a recheck of the tricky steps once the run is finished", async () => {
+    const h = harness();
+    h.ctl.toggle(ctx);
+    await settle();
+    h.frame(heard([62]));
+    for (let i = 0; i < 200 && !h.coach.completed; i++) h.frame(heard(h.coach.snapshot().targetNotes));
+    expect(h.coach.completed).toBe(true);
+    expect(h.coach.trickySteps()).toEqual([0]);
+    h.view().panel!.onRecheck();
+    expect(h.app.setCoachSnap).toHaveBeenLastCalledWith(expect.objectContaining({ completed: false, recheck: { position: 0, total: 1, fixed: 0, done: false } }));
+    expect(h.coach.snapshot().recheck).toEqual({ position: 0, total: 1, fixed: 0, done: false });
   });
 
   it("checks the keyboard's tuning from one strike and uses it", async () => {

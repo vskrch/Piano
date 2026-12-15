@@ -122,6 +122,23 @@ test.describe("when Play on my piano cannot load", () => {
     await toggle.click();
     await retried;
     await expect(page.getByRole("region", { name: "Play on my piano" })).toBeVisible();
+    await expect(page.getByText("Couldn't load Play on my piano. Check the connection and tap again.")).toHaveCount(0);
+  });
+});
+
+test.describe("when Play on my piano is slow to load", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("a second tap before it loads does not turn it straight off again", async ({ page }) => {
+    await page.route("**/listenController-*.js", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      await route.continue();
+    });
+    await openLearnSteps(page);
+    const toggle = page.getByRole("button", { name: "Play on my piano" });
+    await toggle.dblclick();
+    await expect(page.getByRole("region", { name: "Play on my piano" })).toBeVisible({ timeout: 30_000 });
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
   });
 });
 

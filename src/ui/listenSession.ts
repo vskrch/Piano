@@ -38,6 +38,8 @@ export interface ListenDeps {
   makeDetector?: (opts: DetectorOptions) => NoteDetector;
   schedule?: Scheduler;
   tuning?: Tuning;
+  /** The pitches the app's speakers sound for a key (after Transpose and part octaves); default: the key itself. */
+  sounding?: (note: number) => number[];
   /** The step to judge against; null means only report what was heard. */
   getExpected: () => ExpectedStep | null;
   onVerdict?: (v: Verdict, e: HeardEvent) => void;
@@ -53,7 +55,10 @@ export interface ListenSession {
   stop(): void;
   /** Resumes an interrupted audio clock; call it from a tap. */
   resume(): void;
-  /** Tells the detector the app itself sounds these notes at `when` (audio-clock seconds; default now). */
+  /**
+   * Tells the detector the app itself sounds the keys `notes` at `when` (audio-clock seconds; default now). They are
+   * mapped to the pitches heard, which is what the detector compares: it matches the room, not a calibrated keyboard.
+   */
   mark(notes: number[], when?: number): void;
   setTuning(t: Tuning): void;
   /** The next heard event goes to `cb` instead of being judged; null cancels a pending capture. */
@@ -158,7 +163,8 @@ export function createListenSession(deps: ListenDeps): ListenSession {
     },
     mark(notes, when) {
       if (!detector || !handle) return;
-      detector.markAppSound(notes, when ?? handle.time());
+      const pitches = deps.sounding ? [...new Set(notes.flatMap(deps.sounding))] : notes;
+      detector.markAppSound(pitches, when ?? handle.time());
     },
     setTuning(t) {
       tuning = { transpose: t.transpose, cents: t.cents };

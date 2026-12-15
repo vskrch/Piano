@@ -60,6 +60,8 @@ const ECHO_AFTER = 0.4;
 const STALE_AFTER = 0.1;
 /** A pitch this far (cents) between the tuned keys is a voice or other sliding sound, not a key. */
 const OFF_GRID_CENTS = 30;
+/** Upper partials this wide (bins) are smeared by a sliding pitch: a piano partial holds its pitch and reads about 2.3 to 3.5. */
+const SMEARED_BINS = 4;
 const DB_FLOOR = -120;
 /** The 61-key range the app teaches. */
 const KEYBOARD_LO = 36;
@@ -127,6 +129,10 @@ export class NoteDetector {
     this.tuning = { transpose: t.transpose, cents: t.cents };
   }
 
+  /**
+   * The app sounds `notes` at `time`: pitches as heard in the room (after the app's Transpose), not keys. They are
+   * compared with detected notes plus the calibration transpose, so the two transposes never mix.
+   */
   markAppSound(notes: number[], time: number): void {
     this.appSounds = this.appSounds.filter((a) => a.time > time - 5);
     this.appSounds.push({ notes: [...notes], time });
@@ -296,28 +302,34 @@ export class NoteDetector {
       for (const k of masked) this.pitch.restore(k, this.now, this.diff);
       heard = this.pick();
     }
-    const { salience, cents } = heard;
+    const { salience, cents, width } = heard;
     // App notes that began inside this window (the learner played just ahead of them) are not the learner's.
     const notes = heard.notes.filter((n) => !this.appSounds.some((a) => a.time > onsetTime && a.time <= time && a.notes.includes(n + this.tuning.transpose)));
     for (const n of heard.notes) {
       if (notes.includes(n)) continue;
       salience.delete(n);
       cents.delete(n);
+      width.delete(n);
     }
     if (notes.length === 0) return null;
     if (this.isLateEcho(onsetTime, notes)) return null;
-    // A pitch far between the keys is a voice or a sliding sound: report it, but never as a mistake.
-    const unsure = notes.filter((n) => Math.abs(cents.get(n)! - this.tuning.cents) > OFF_GRID_CENTS);
+    // A pitch far between the keys, or one that slides across the window (smeared partials), is a voice or a
+    // whistle: report it, but never as a mistake. When the strongest note is such a sound, the other notes are its
+    // overtones read as keys, so none of them is a mistake either.
+    const sliding = notes.filter((n) => Math.abs(cents.get(n)! - this.tuning.cents) > OFF_GRID_CENTS || width.get(n)! > SMEARED_BINS);
+    const strongest = notes.reduce((a, n) => (salience.get(n)! > salience.get(a)! ? n : a));
+    const unsure = sliding.includes(strongest) ? notes : sliding;
     this.last = { onsetTime, keys: notes.map((n) => n + this.tuning.transpose) };
     return { onsetTime, analysisTime: time, notes, salience, levelDb: peakDb, cents, transpose: this.tuning.transpose, ...(unsure.length > 0 ? { unsure } : {}) };
   }
 
   /** Notes in the evidence spectrum, on the key grid, with the tuning applied. */
-  private pick(): { notes: number[]; salience: Map<number, number>; cents: Map<number, number> } {
+  private pick(): { notes: number[]; salience: Map<number, number>; cents: Map<number, number>; width: Map<number, number> } {
     const picks = this.pitch.analyze(this.diff, this.now, this.tuning.cents, this.range());
     const notes: number[] = [];
     const salience = new Map<number, number>();
     const cents = new Map<number, number>();
+    const width = new Map<number, number>();
     for (const pk of picks) {
       const note = pk.key - this.tuning.transpose;
       const bar = notes.length === 0 ? MIN_SALIENCE_FIRST : MIN_SALIENCE;
@@ -325,9 +337,10 @@ export class NoteDetector {
       notes.push(note);
       salience.set(note, pk.salience);
       cents.set(note, this.tuning.cents + pk.cents);
+      width.set(note, pk.width);
     }
     notes.sort((a, b) => a - b);
-    return { notes, salience, cents };
+    return { notes, salience, cents, width };
   }
 
   /**
