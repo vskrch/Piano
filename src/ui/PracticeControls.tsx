@@ -52,6 +52,11 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
   return (
     <>
     <div className="practice-controls">
+      {listen ? (
+        <button type="button" aria-pressed={listen.on} className={`listen-toggle${listen.on ? " on" : ""}`} onClick={listen.onToggle}>
+          <span aria-hidden="true">🎹 </span>Play on my piano{listen.on ? <span aria-hidden="true"> · On</span> : null}
+        </button>
+      ) : null}
       <div className="segmented" role="radiogroup" aria-label="Practice step">
         {MODES.map((m) => (
           <button key={m.id} type="button" role="radio" aria-checked={p.mode === m.id} title={m.hint} className={p.mode === m.id ? "on" : ""} onClick={() => p.onMode(m.id)}>
@@ -84,11 +89,6 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
           {p.loop ? "Loop: On" : "Loop"}
         </button>
         <button type="button" onClick={p.onRestart}>Restart</button>
-        {listen ? (
-          <button type="button" aria-pressed={listen.on} className={listen.on ? "on" : ""} onClick={listen.onToggle}>
-            <span aria-hidden="true">🎹 </span>Play on my piano{listen.on ? <span aria-hidden="true"> · On</span> : null}
-          </button>
-        ) : null}
       </div>
       {p.result ? (
         <div className="result-card" role="status">

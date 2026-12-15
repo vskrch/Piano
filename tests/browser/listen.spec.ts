@@ -82,6 +82,14 @@ test("Play on my piano is off by default and adds only its toggle", async ({ pag
   await expect(page.getByRole("region", { name: "Play on my piano" })).toHaveCount(0);
 });
 
+test("the toggle is in view on an iPad without scrolling the practice row", async ({ page }) => {
+  for (const size of [{ width: 1024, height: 768 }, { width: 768, height: 1024 }]) {
+    await page.setViewportSize(size);
+    await openLearnSteps(page);
+    await expect(page.getByRole("button", { name: "Play on my piano" })).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test("listening to a synthetic piano-like tone advances Wait for me", async ({ page }) => {
   await openLearnSteps(page);
   const progress = page.getByRole("progressbar", { name: "Lesson progress" });
