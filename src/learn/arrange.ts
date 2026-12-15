@@ -1,4 +1,5 @@
 import { clampTo61, MIDI_MAX, MIDI_MIN, noteName } from "../music/pitch";
+import { resolveFlags } from "./flagResolve";
 import type { FingerCue, PracticeAct, PracticeProgram, PracticeStep } from "./lessons";
 import { assignFingering, recognizeChord, type DetectedTone } from "./transcribe";
 
@@ -356,7 +357,7 @@ export function arrangeSong(
   // repeated chord tone pull the displayed key away from the transcription's actual key.
   const keySignature = base.keySignature;
   const note = octaveShift > 0 ? " · melody moved up an octave for easy playing" : octaveShift < 0 ? " · melody moved down an octave" : "";
-  return {
+  const arranged = {
     ...base,
     id: `${base.id}-${level}`,
     keySignature,
@@ -366,6 +367,8 @@ export function arrangeSong(
     arrangement: level,
     octaveShift,
   };
+  // A second pass: doubtful tune notes are checked against the song's own repeats ("full" keeps every note as heard).
+  return level === "full" ? arranged : resolveFlags(arranged, reviseStep).program;
 }
 
 function checkReach(step: PracticeStep): void {

@@ -149,4 +149,7 @@ button.quiet { margin-left: auto; }
 .song-review button, .note-review select { min-height: 44px; }
 .note-review label { display: flex; gap: 6px; align-items: center; }
 .note-review small { flex-basis: 100%; color: var(--muted); }
+.note-review .ai-settings { flex-basis: 100%; }
+.ai-settings label { display: flex; flex-direction: column; gap: 2px; flex: 1 1 200px; }
+.ai-result:empty { display: none; }
 .review-mark { color: var(--held); }
