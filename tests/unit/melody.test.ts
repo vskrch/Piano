@@ -25,6 +25,10 @@ const keys = (notes: readonly DetectedTone[]) => notes.map((n) => `${n.midi}@${n
 const vibrato = (centre: number, depth: number) => (t: number) => centre + depth * Math.sin(2 * Math.PI * 5.5 * t * 0.01);
 
 describe("sung melody", () => {
+  it("preserves expressive steps and rests with a 90 ms minimum", () => {
+    const result = melodyFromPitch(track([[60, 20], [61, 9], [62, 20], [Number.NaN, 15], [64, 8], [Number.NaN, 10], [65, 12]]), true);
+    expect(keys(result.expressiveNotes!)).toEqual(["60@0-200", "61@200-290", "62@290-490", "65@820-940"]);
+  });
   it("keeps a wide vibrato on one key and reads the tuning from its centre", () => {
     const sung = track([[vibrato(64, 0.6), 100]]);
     expect(Math.abs(tuningOffset(sung))).toBeLessThan(5);
@@ -121,6 +125,36 @@ describe("sung melody", () => {
     const { notes } = melodyFromPitch(track([[60, 30, 0.2], [62, 30, 0.9, -40], [64, 30, 0.9, -30 + 1e-3], [65, 30, 0.6, -15]]));
     expect(notes.map((n) => [n.midi, n.velocity, n.confidence])).toEqual([[64, 45, 0.9], [65, 78, 0.6]]);
   });
+
+  it("starts a phrase's first note at its quiet attack ramp", () => {
+    const { notes } = melodyFromPitch(track([
+      [Number.NaN, 10, 0.0, -50],
+      [61.6, 1, 0.9, -35], [61.4, 1, 0.9, -34], [61.1, 1, 0.9, -33], [60.6, 1, 0.9, -32], [60.2, 1, 0.9, -31],
+      [60, 30, 0.9, -6],
+    ]));
+    expect(notes.map((n) => n.midi)).toEqual([60]);
+    expect(notes[0]!.startMs).toBe(100);
+  });
+
+  it("keeps a stationary attack at its level crossing", () => {
+    const { notes } = melodyFromPitch(track([
+      [Number.NaN, 10, 0.0, -50],
+      [60.0, 2, 0.9, -35], [60.0, 2, 0.9, -33], [60.0, 2, 0.9, -31],
+      [60, 30, 0.9, -6],
+    ]));
+    expect(notes.map((n) => n.midi)).toEqual([60]);
+    expect(notes[0]!.startMs).toBe(160);
+  });
+
+  it("does not reach a note's start back past a rest", () => {
+    const { notes } = melodyFromPitch(track([
+      [60, 30], [Number.NaN, 10], [61.6, 2], [60.2, 2], [60, 30],
+    ]));
+    expect(notes.map((n) => n.midi)).toEqual([60, 60]);
+    expect(notes[1]!.startMs).toBe(400);
+  });
+
+
 });
 
 const played = (midi: number, startMs: number, durationMs: number, confidence = 0.9): DetectedTone => ({

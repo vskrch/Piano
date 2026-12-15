@@ -46,8 +46,10 @@ import {
   type TimingResult,
 } from "../learn/session";
 import { recognizeChord, type TranscriptionResult } from "../learn/transcribe";
-import { analysisMethodText, analyzeSong, type AnalysisStep } from "../learn/songAnalysis";
+import type { AnalysisStep } from "../learn/songAnalysis";
 import { NoteHighway } from "./NoteHighway";
+import type { ListenSession } from "./listenSession";
+import type { ListenApp, ListenController } from "./listenController";
 
 const LearnPanel = lazy(() => import("./LearnPanel"));
 const SongLabPanel = lazy(() => import("./SongLabPanel"));
@@ -68,6 +70,7 @@ const ANALYSIS_STEP_TEXT: Record<AnalysisStep, string> = {
   voice: "Separating the vocals",
   melody: "Following the sung melody",
   notes: "Finding notes, chords and bass",
+  cloud: "Sending the recording to the cloud service",
 };
 const LEGACY_DONE_KEY = "piano61.completedLessons";
 const WELCOME_KEY = "piano61.welcome.v1";
@@ -187,8 +190,14 @@ export function App() {
   const sessionRequest = useRef(0);
   const sessionRef = useRef<Session | null>(null);
   const pauseRef = useRef<() => void>(() => undefined);
+  const songTuningRef = useRef<number | undefined>(undefined);
+  // The microphone listener while "Play on my piano" is on; every app note is marked so the mic ignores it.
+  const listenRef = useRef<ListenSession | null>(null);
   const playerRef = useRef(new LookaheadPlayer({
-    noteOn: (token, velocity, when) => engineRef.current.noteOn(token, velocity, when),
+    noteOn: (token, velocity, when) => {
+      engineRef.current.noteOn(token, velocity, when, songTuningRef.current);
+      listenRef.current?.mark([token.note], when);
+    },
     noteOff: (token, when) => engineRef.current.noteOff(token, when),
     cancelNote: (token, when) => engineRef.current.cancelNote(token, when),
   }));
@@ -212,12 +221,18 @@ export function App() {
   const [sessionPaused, setSessionPaused] = useState(false);
   const [timingResult, setTimingResult] = useState<TimingResult | null>(null);
   const [judgement, setJudgement] = useState<string | null>(null);
+  // "Play on my piano" loads its controller (and the microphone listener) on the first toggle only.
+  const listenLoad = useRef<Promise<ListenController> | null>(null);
+  const listenApp = useRef<ListenApp | null>(null);
+  const [listenCtl, setListenCtl] = useState<ListenController | null>(null);
+  const [, setListenTick] = useState(0);
 
   const [originalFile, setOriginalFile] = useState<File | null>(null);
   const originalAudio = useRef<HTMLAudioElement>(null);
   const [review, setReview] = useState(false);
   const [songResult, setSongResult] = useState<TranscriptionResult | null>(null);
   const [songPrograms, setSongPrograms] = useState<Record<Arrangement, PracticeProgram> | null>(null);
+  const [originalAvailable, setOriginalAvailable] = useState(false);
   const [arrangement, setArrangement] = useState<Arrangement>("melody");
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeMessage, setAnalyzeMessage] = useState<string | null>(null);
@@ -307,7 +322,8 @@ export function App() {
   const songProgram = songPrograms?.[arrangement] ?? null;
   const activeProgram: PracticeProgram | null =
     studioMode === "learn" ? activeLesson : studioMode === "songlab" ? songProgram : null;
-  const tonic = tonicPitchClass(activeProgram?.keySignature ?? "C");
+  songTuningRef.current = studioMode === "songlab" ? songResult?.summary.tuningCents : undefined;
+  const tonic = (studioMode === "songlab" ? songResult?.summary.saPitchClass : undefined) ?? tonicPitchClass(activeProgram?.keySignature ?? "C");
 
   const span = spanFor(view, size.w);
   const endMidi = view === "overview" ? MIDI_MAX : Math.min(MIDI_MAX, startMidi + span.octaves * 12);
@@ -430,7 +446,8 @@ export function App() {
     const notes = planNotes(coachRef.current.program, { start: index, end: index + 1 }, { hand, speed, include: "accompaniment" });
     for (const n of notes) {
       const token: AttackToken = { id: `acc-${n.id}-${now}`, origin: "playback", sourceId: "lesson", note: n.midi };
-      engine.noteOn(token, n.velocity, now + n.on);
+      engine.noteOn(token, n.velocity, now + n.on, songTuningRef.current);
+      listenRef.current?.mark([n.midi], now + n.on);
       engine.noteOff(token, now + n.off);
     }
   };
@@ -446,16 +463,26 @@ export function App() {
       return;
     }
     if (session || practiceRef.current.review || practiceRef.current.mode !== "wait") return;
-    queueMicrotask(() => {
-      const coach = coachRef.current;
-      const step = coach.currentStep();
-      const res = coach.onNotePlayed(midi);
-      setCoachSnap(res.snapshot);
-      if (res.advanced && step && practiceRef.current.hand !== "both") playAccompaniment(step.index);
-      if (res.advanced && res.snapshot.completed && res.snapshot.activeActIndex === null) {
-        updateProgress(res.snapshot.programId, "wait", waitStars(res.snapshot.accuracy), res.snapshot.accuracy / 100);
-      }
-    });
+    queueMicrotask(() => playCoachNote(midi));
+  };
+
+  /** Shows a coach transition; stars count only when a whole-lesson run (not an act, not a recheck) has just finished. */
+  const showCoach = (wasCompleted: boolean, snap: CoachSnapshot) => {
+    setCoachSnap(snap);
+    if (!wasCompleted && snap.completed && snap.activeActIndex === null && snap.recheck === null) {
+      updateProgress(snap.programId, "wait", waitStars(snap.accuracy), snap.accuracy / 100);
+    }
+  };
+
+  /** One note played in Wait for me, from a screen key, a computer key, MIDI or the microphone. */
+  const playCoachNote = (midi: number) => {
+    const coach = coachRef.current;
+    const step = coach.currentStep();
+    const wasCompleted = coach.completed;
+    const res = coach.onNotePlayed(midi);
+    if (res.advanced && step && practiceRef.current.hand !== "both") playAccompaniment(step.index);
+    showCoach(wasCompleted, res.snapshot);
+    return res.snapshot;
   };
 
   // Steps that belong only to the other hand play on their own, then the lesson moves on.
@@ -467,7 +494,8 @@ export function App() {
     playAccompaniment(step.index);
     autoTimer.current = window.setTimeout(() => {
       autoTimer.current = null;
-      setCoachSnap(coachRef.current.advanceAuto());
+      const wasCompleted = coachRef.current.completed;
+      showCoach(wasCompleted, coachRef.current.advanceAuto());
     }, Math.max(150, step.durationMs / practiceSpeed));
     return () => {
       if (autoTimer.current != null) window.clearTimeout(autoTimer.current);
@@ -536,7 +564,9 @@ export function App() {
       const countIn = kind === "timing" ? 4 * beatSec : 0;
       const origin = ctx.currentTime + 0.15 + countIn;
       for (let i = 0; kind === "timing" && i < 4; i++) {
-        engine.click(i === 0, origin - countIn + i * beatSec, 0.35, "count");
+        const at = origin - countIn + i * beatSec;
+        engine.click(i === 0, at, 0.35, "count");
+        listenRef.current?.mark([], at);
       }
       const notes = planNotes(program, scope, { hand: playing, include: kind === "listen" ? "all" : "accompaniment", speed });
       playerRef.current.start(notes, origin);
@@ -613,24 +643,37 @@ export function App() {
     setAnalyzeError(null);
     setAnalyzeMessage(file ? "Finding notes in your recording…" : "Finding notes in the sample…");
     try {
-      const { result, method, reason } = await analyzeSong(file, request.signal, (progress, stage) => {
+      // Song analysis loads with the first song, like the arranger below, to keep it out of the main bundle.
+      const [{ analyzeSong, analysisMethodText }, { cloudConfig, loadCloudSettings }] = await Promise.all([
+        import("../learn/songAnalysis"),
+        import("./cloudSettings"),
+      ]);
+      const { result, method, reason, cloudFailure } = await analyzeSong(file, request.signal, (progress, stage) => {
         if (request.signal.aborted) return;
         setAnalyzeMessage(ANALYSIS_STEP_TEXT[stage ?? "notes"]);
         setAnalyzeProgress(stage === "load" ? null : progress);
-      });
+      }, { cloud: cloudConfig(loadCloudSettings()) });
       const { arrangeSong } = await import("../learn/arrange");
       if (request.signal.aborted) return;
+      const melody = arrangeSong(result.program, result.tones, "melody", result.lead);
       const programs: Record<Arrangement, PracticeProgram> = {
-        melody: arrangeSong(result.program, result.tones, "melody", result.lead),
+        melody,
         "melody-bass": arrangeSong(result.program, result.tones, "melody-bass", result.lead),
         full: arrangeSong(result.program, result.tones, "full", result.lead),
+        original: arrangeSong(result.program, result.tones, "original", result.lead),
+        expressive: result.expressiveLead?.length ? arrangeSong(result.program, result.tones, "expressive", result.expressiveLead) : melody,
       };
+      const originalUseful = programs.original.steps.some((step, i) =>
+        step.strikes?.[0]?.midi !== (programs.melody.steps[i]?.strikes?.[0]?.midi ?? programs.melody.steps[i]?.notes[0]));
+      const nextArrangement = (arrangement === "expressive" && !result.expressiveLead?.length) || (arrangement === "original" && !originalUseful) ? "melody" : arrangement;
       setOriginalFile(file);
       setReview(false);
       setSongResult(result);
+      setOriginalAvailable(originalUseful);
       setSongPrograms(programs);
-      bindProgram(programs[arrangement], null);
-      setAnalyzeMessage(analysisMethodText(method, result.summary, reason));
+      setArrangement(nextArrangement);
+      bindProgram(programs[nextArrangement], null);
+      setAnalyzeMessage(analysisMethodText(method, result.summary, reason, cloudFailure));
     } catch (error) {
       if (request.signal.aborted) return;
       setAnalyzeError(error instanceof Error ? error.message : "Could not analyze the recording.");
@@ -794,7 +837,8 @@ export function App() {
             return;
           }
           const token: AttackToken = { id: tokenId, origin: "pointer", sourceId: tokenId, note: midi };
-          engineRef.current.noteOn(token, velocity);
+          engineRef.current.noteOn(token, velocity, undefined, songTuningRef.current);
+          listenRef.current?.mark([midi]);
           logEvent({ t: performance.now(), kind: "on", tokenId, note: midi, velocity });
           notifyCoach(midi);
         },
@@ -1000,7 +1044,7 @@ export function App() {
   };
 
   /** Plays a short guided preview from the welcome tour, unlocking audio on the gesture if needed. */
-  const hearNotes = (midis: number[], together = false) => {
+  const hearNotes = (midis: number[], together = false, velocity = 84, gap = 0.34) => {
     const play = () => {
       const engine = engineRef.current;
       const ctx = engine.context;
@@ -1013,8 +1057,9 @@ export function App() {
           sourceId: "first-run",
           note: midi,
         };
-        const at = base + (together ? 0 : index * 0.34);
-        engine.noteOn(token, 84, at);
+        const at = base + (together ? 0 : index * gap);
+        engine.noteOn(token, velocity, at, songTuningRef.current);
+        listenRef.current?.mark([midi], at);
         engine.noteOff(token, at + 0.32);
       });
     };
@@ -1076,7 +1121,8 @@ export function App() {
         return;
       }
       const token: AttackToken = { id: `k-${ev.code}`, origin: "keyboard", sourceId: ev.code, note: midi };
-      engineRef.current.noteOn(token, manualVel);
+      engineRef.current.noteOn(token, manualVel, undefined, songTuningRef.current);
+      listenRef.current?.mark([midi]);
       logEvent({ t: performance.now(), kind: "on", tokenId: token.id, note: midi, velocity: manualVel });
       notifyCoach(midi);
       keyboardMidi.current.set(ev.code, midi);
@@ -1129,7 +1175,10 @@ export function App() {
     const id = window.setInterval(() => {
       const now = ctx.currentTime;
       const clicks = schedulerRef.current.replenish(metroCfg(), origin, now, gen);
-      for (const c of clicks) engineRef.current.click(c.accent, c.time, metroLevelRef.current);
+      for (const c of clicks) {
+        engineRef.current.click(c.accent, c.time, metroLevelRef.current);
+        listenRef.current?.mark([], c.time);
+      }
       const last = clicks[clicks.length - 1];
       if (last) setBeat(last.beat);
     }, 25);
@@ -1158,6 +1207,7 @@ export function App() {
             { id: `play-${ev.tokenId ?? ev.serial}`, origin: "playback", sourceId: "playback", note: ev.note },
             ev.velocity ?? 96,
           );
+          listenRef.current?.mark([ev.note]);
         } else if (ev.kind === "off") {
           engineRef.current.noteOff({
             id: `play-${ev.tokenId ?? ev.serial}`,
@@ -1187,6 +1237,35 @@ export function App() {
     }, 16);
     return () => window.clearInterval(id);
   }, [playState]);
+
+  listenApp.current = {
+    listenRef, coachRef, practiceRef, sessionRef, studioModeRef, originalAudio, startAudio, hearNotes, playCoachNote, showCoach, setCoachSnap,
+    locked: status === "Locked",
+    judged: (j) => setJudgement(JUDGEMENT_TEXT[j]),
+    rerender: () => setListenTick((n) => n + 1),
+  };
+  const listenView = listenCtl?.view({ coachSnap, practiceMode, running: running != null, review });
+  // Runs in the click: iOS needs the gesture to unlock audio. The mic never starts without the toggle.
+  const toggleListen = () => {
+    const ctx = audioMissing || listenView?.on ? null : engineRef.current.unlockFromGesture();
+    listenLoad.current ??= import("./listenController").then((m) => m.createListenController(() => listenApp.current!));
+    listenLoad.current.then(
+      (ctl) => {
+        setListenCtl(ctl);
+        ctl.toggle(ctx);
+      },
+      () => {
+        // Offline before the chunk was cached: say so; the next tap tries again.
+        listenLoad.current = null;
+        setError("Couldn't load Play on my piano. Check the connection and tap again.");
+      },
+    );
+  };
+  // Free play, and leaving the app, turn listening off.
+  useEffect(() => {
+    if (studioMode === "play") void listenLoad.current?.then((ctl) => ctl.stop(), () => undefined);
+  }, [studioMode]);
+  useEffect(() => () => void listenLoad.current?.then((ctl) => ctl.stop(), () => undefined), []);
 
   const msgs = caps ? missingApiMessages(caps) : [];
 
@@ -1296,6 +1375,7 @@ export function App() {
     },
     onListen: () => (running ? finishSession(true) : startSession("listen")),
     onStartTiming: () => (running ? finishSession(true) : startSession("timing")),
+    listen: { on: listenView?.on ?? false, onToggle: toggleListen, panel: listenView?.panel ?? null },
   };
 
   const selectAct = (actIdx: number | null) => {
@@ -1812,7 +1892,8 @@ export function App() {
                   noteOn: (note, velocity, channel, portId) => {
                     if (note < 36 || note > 96 || engineRef.current.state !== "ready") return;
                     const id = midiFifo.current.attack(portId, channel, note);
-                    engineRef.current.noteOn({ id, origin: "midi", sourceId: portId, note }, velocity);
+                    engineRef.current.noteOn({ id, origin: "midi", sourceId: portId, note }, velocity, undefined, songTuningRef.current);
+                    listenRef.current?.mark([note]);
                     midiHeld.current.set(id, note);
                     scheduleHeld();
                     logEvent({ t: performance.now(), kind: "on", tokenId: id, note, velocity });
@@ -2108,6 +2189,7 @@ export function App() {
             result={songResult}
             program={songProgram}
             arrangement={arrangement}
+            originalAvailable={originalAvailable}
             analyzing={analyzing}
             analyzeMessage={analyzeMessage}
             analyzeProgress={analyzeProgress}
@@ -2298,7 +2380,7 @@ export function App() {
               <button
                 type="button"
                 key={`${k.midi}-${k.rect.y}`}
-                className={`key white ${k.midi === 60 ? "middle-c" : ""} ${held.has(k.midi) ? "held" : ""} ${cue ? (isMatched ? "matched" : "target") : ""} ${cue?.hand === "LH" ? "lh" : ""}`}
+                className={`key white ${k.midi === 60 ? "middle-c" : ""} ${held.has(k.midi) ? "held" : ""} ${cue ? (isMatched ? "matched" : "target") : ""} ${cue?.hand === "LH" ? "lh" : ""}${listenView?.keyClass(k.midi) ?? ""}`}
                 style={{ left: k.rect.x, top: k.rect.y, width: k.rect.w, height: k.rect.h }}
                 data-midi={k.midi}
                 aria-label={noteName(k.midi)}
@@ -2320,7 +2402,7 @@ export function App() {
               <button
                 type="button"
                 key={`${k.midi}-${k.rect.y}`}
-                className={`key black ${held.has(k.midi) ? "held" : ""} ${cue ? (isMatched ? "matched" : "target") : ""} ${cue?.hand === "LH" ? "lh" : ""}`}
+                className={`key black ${held.has(k.midi) ? "held" : ""} ${cue ? (isMatched ? "matched" : "target") : ""} ${cue?.hand === "LH" ? "lh" : ""}${listenView?.keyClass(k.midi) ?? ""}`}
                 style={{ left: k.rect.x, top: k.rect.y, width: k.rect.w, height: k.rect.h }}
                 data-midi={k.midi}
                 aria-label={noteName(k.midi)}

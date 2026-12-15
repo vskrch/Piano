@@ -1,6 +1,6 @@
 # Piano61
 
-[**Play Piano61**](https://vskrch.github.io/Piano/) · [User guide](docs/user-guide.md) · [Quality contract](CONSTRAINTS.md)
+[**Play Piano61**](https://vskrch.github.io/Piano/) · [Your first song with Song Lab](#your-first-song-with-song-lab) · [User guide](docs/user-guide.md) · [Quality contract](CONSTRAINTS.md)
 
 [![ci](https://github.com/vskrch/Piano/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/vskrch/Piano/actions/workflows/ci.yml)
 [![pages](https://github.com/vskrch/Piano/actions/workflows/pages.yml/badge.svg?branch=pages)](https://github.com/vskrch/Piano/actions/workflows/pages.yml)
@@ -19,24 +19,193 @@ No account, no app backend, and no app store. Audio, takes, and progress stay in
 - **Capture** — record takes, play them back, and export MIDI or WAV. Takes and practice state survive reloads.
 - **Install** — a real PWA: manifest, maskable icons, offline shell, and a service worker scoped to the deployment path. The app is usable immediately at [vskrch.github.io/Piano](https://vskrch.github.io/Piano/).
 
-## Play and install
+## First-time quick start
 
-Open [**vskrch.github.io/Piano**](https://vskrch.github.io/Piano/) and press **Start** once to unlock audio. Browsers require that first gesture.
+1. **Open the app:** visit [**vskrch.github.io/Piano**](https://vskrch.github.io/Piano/) (or `http://127.0.0.1:5173` when running locally).
+2. **Walk through the 4-step tour (optional):** on your first visit, a welcome tour introduces **Middle C (C4)**, **finger numbers 1–5**, and the **Listen → Wait → Play in time** loop.
+   - Click **Show me the basics** → **Next** to step through, and use **Hear Middle C** / **Hear C–D–E–F–G** / **Hear the five-finger scale** to test sound.
+   - Click **Start Step 1: Meet Middle C** to jump straight into Lesson 1, or **Skip to free play** (or **Close** / `Esc`) to open the full keyboard. You can reopen the tour anytime from **Help** in the top bar.
+3. **Unlock audio:** browsers block sound until your first gesture. Click **Start** in the header (or **Turn on sound** in the banner, or tap any piano key).
+4. **Wait for `Ready`:** the status indicator moves from `Locked` → `Preparing X%` → `Ready`. Attack samples load first so you can start playing quickly while release tails finish loading in the background. Do not play while it says `Preparing`.
 
-- **iPhone / iPad (Safari):** Share → **Add to Home Screen**.
+---
+
+## Your first song with Song Lab
+
+Everything below assumes one thing: **a piano or keyboard within arm's reach.** Song Lab does not replace your instrument — it turns a recording into a lesson you play *on* it.
+
+```text
+Pick an audio file → Song Lab analyses it on-device → you get keys, tempo, chords & acts → practise at your piano → fix flagged notes → export MIDI
+```
+
+### What to have ready (2-minute checklist)
+
+| Have this ready | Why |
+|---|---|
+| **A piano or keyboard** next to your computer, tablet or phone | You will press real keys while the app waits for you. 61 keys is ideal; any keyboard with 2–3 octaves works, and an acoustic piano is fine. |
+| **An audio file on this device** — `MP3`, `M4A`, `WAV`, `AAC`, `OGG`, `FLAC`, or a video (`MP4`, `MOV`) — up to **100 MB** and **10 minutes** | This is the song Song Lab turns into keys. Use a recording you have the right to practise with. A clear solo-vocal or simple arrangement transcribes best. |
+| **Headphones** (optional) | If you practise on an acoustic piano, headphones keep the app's demos from doubling with your instrument. |
+| **Internet, first visit only** | The first analysis downloads ~22 MB of on-device AI models once. After that, Song Lab works offline. |
+
+No file at hand? **Try Sample Song** runs the entire pipeline on a built-in demo melody — a good way to learn the flow before using your own music.
+
+### Part A · Set up the app (about 5 minutes)
+
+1. **Open** [vskrch.github.io/Piano](https://vskrch.github.io/Piano/). The first visit starts a 4-step tour.
+2. **Take the tour** — click **Show me the basics**, then **Next**. It teaches the three things every lesson assumes:
+   - **Find Middle C (C4)** — the white key just left of the two black keys near the middle of your instrument. Find it on *your* keyboard now; every song starts from here.
+   - **Finger numbers 1–5** — thumb is 1, little finger is 5. The app labels every note with the finger to use.
+   - The practice loop: **1 Listen → 2 Wait for me → 3 Play in time**. Use **Hear Middle C** / **Hear C–D–E–F–G** to confirm sound works. Reopen the tour anytime from **Help**.
+
+   ![Piano61 first-run tour: the Find Middle C step highlights C4 on a mini keyboard, with Hear Middle C and Hear C–D–E–F–G buttons and Back / Next controls](docs/media/piano61-first-run.png)
+3. **Close the tour** (**Skip to free play**, or **Close** / `Esc`), then click **Start** in the header (or **Turn on sound** / any key) and wait for **`Ready`** in the status bar before playing.
+
+### Part B · Turn your MP3 or WAV into playable keys
+
+**Step 1 — Open Song Lab.** Click the **Song Lab** tab in the header. You land on the upload panel:
+
+![Piano61 Song Lab upload panel: an Upload MP3 / Audio dropzone, the three-step primer Add a song / Read the map / Practise, a YouTube watch-along field and a Try Sample Song button](docs/media/piano61-songlab-empty.png)
+
+**Step 2 — Give it your file.** Drag your MP3/WAV onto the dropzone, or click **Upload MP3 / Audio** and pick the file from disk. The filename appears (here: `practice-melody`).
+
+- *(Optional)* **YouTube link (to watch along):** paste a URL and click **Add video reference** to keep the video beside your practice map. YouTube does not let a browser extract its audio, so it is a reference only — the keys come from a file you upload.
+
+**Step 3 — Let the AI work.** Piano61 analyses on your device — nothing is uploaded. First time only, it downloads ~**22 MB** of models once (Spleeter separates the vocals, CREPE follows the sung melody, Basic Pitch finds the instruments' notes), then progress steps through `load` → `voice` → `melody` → `notes` with a green **Transcribed with on-device AI.** banner when done. Click **Cancel analysis** to abort. If the vocal models cannot load, Song Lab tells you and transcribes the instruments instead — check your connection and analyse again for the sung melody.
+
+**Step 4 — Read your song map.** The summary pills tell you what the AI found:
+
+![Piano61 Song Lab results: Transcribed with on-device AI banner, Original audio player, summary pills (Key: C Major, Est. BPM, melody source, tones, acts, chords, notes), Coach's plan, Easy / Medium / Full arrangement selector, Export practice MIDI, and the practice bar with Wait-for-me controls above the note highway and highlighted keys with a RH 1 finger badge](docs/media/piano61-songlab-map.png)
+
+| Pill | What it tells you |
+|---|---|
+| `Key: C Major` | The song's key — where the melody sits on your keyboard |
+| `Estimated Sa: F` *(when shown)* | For Sargam practice: the note the **Sa Re Ga** key labels will use |
+| `Est. 143 BPM` | The tempo, which sets the Coach's plan |
+| `Melody from the vocals` / `lead line` / `top notes` | Which layer the melody came from: the separated singing voice, the lead instrument, or the highest notes |
+| `Song tuned 12¢ flat` *(when shown)* | The recording is not at A440; Song Lab keys match the song's tuning while you practise |
+| `7 tones`, `1 Acts`, `Chords:`, `Notes:` | Notes detected, practice phrases built, the chords used, and the most common melody notes |
+| `Coach's plan` | Where to start: e.g. *"Start at 50%, loop one act, then join the full song."* |
+
+**Step 5 — Pick an arrangement** from the segmented control:
+
+| Arrangement | Pick it when… |
+|---|---|
+| **Easy · Melody** | You want just the tune, one hand — always the right first choice |
+| **Medium · Melody + Bass** | You are ready to add left-hand bass notes on the chord changes |
+| **Full · All notes** | You want every detected note (original octaves kept; out-of-range cues shift octaves to stay playable) |
+| **Original octave** *(appears when offered)* | The singer's register differs from Easy and you want the true octave |
+| **Expressive melody** *(appears when offered)* | You want the singer's finer pitch detail — richer, but faster playing |
+
+**Step 6 — Practise it at your piano.** This is where your instrument comes in:
+
+1. **Sit at the keyboard with the app in front of you.** Match the on-screen keys to your instrument once: if your keyboard is smaller or the highlighted notes sit out of reach, click **Prev** / **Next** or drag the minimap strip to shift the visible octave.
+2. **Click `1 Listen`.** Watch the falling bars in the note highway and the highlighted keys — that is the phrase you are about to learn.
+3. **Click `2 Wait for me`.** The song stops at every note. Press the highlighted key **on your own keyboard** — the app waits for your fingers, and the strip above shows the note name and finger to use (`C4 · RH 1`). A wrong note gets an up/down direction cue; for a chord, press the highlighted keys together until the step advances.
+4. **Choose your hand:** **Right** — you play the melody yourself while Piano61 plays the left hand for you; **Left** — the reverse; **Both** — you play everything yourself.
+5. **Slow down:** pick **50%** first (then 75%, then 100%). Follow the **Coach's plan** for where to start.
+6. **Slice the song:** click an **Act** chip (e.g. `Act 1 · Part A · Moderate`) and turn on **Loop** until you can play that phrase three times cleanly, then move to the next act.
+7. **Play in time** (`3 Play in time`) is the test: after 4 count-in clicks, play along on the beat to earn an accuracy score and **1–3 stars** (saved on this device).
+8. **Check your work by ear:** **Play Keys** plays Piano61's arrangement while you follow; **Original** plays your recording. Starting one pauses the other.
+
+**Step 7 — Fix the flagged notes.** The strip shows `Estimated notes · N flagged for review`; steps badged **Check** have lower pitch confidence (fast ornaments, breathy singing, detector disagreement, wide leaps). Unflagged notes can still be wrong, so spot-check by ear:
+
+1. Click **Review notes** (or **Next flagged step** to jump straight to a flagged note).
+2. Click **Hear original here** to audition that exact moment in your recording, then **Hear piano** to hear what Song Lab thinks it is.
+3. If they disagree, change the note's pitch dropdown (`A0–C8`) or choose **Remove**, then click **Confirm notes** (or **Remove step** if you removed everything). **Undo last edit** reverts the previous change.
+
+**Step 8 — Export.** Click **Export practice MIDI** to download a `.mid` file of the current arrangement, including your fixes. Edits live in memory for the current song, so export before reloading the page or changing the song.
+
+### After your first song
+
+- **Learn Steps** has 18 guided lessons that teach the technique your songs now demand — start at **Step 1 · Meet Middle C** if the tour felt fast.
+- **Install** Piano61 from the browser (see below) so it opens full-screen like an app and works offline, including Song Lab after the first analysis.
+
+---
+
+## How to use every feature
+
+### 1. Play mode (free play, MIDI, effects & recording)
+
+Switch to the **Play** tab in the header to play freely across 61 keys (**C2–C7**).
+
+- **Touch & mouse:** tap or click keys; multi-touch and drag-across glissandos work out of the box. By default (**Settings → Sound & Touch → Loudness from where you tap**), tapping closer to the bottom edge of a key plays louder. Switch to **Fixed loudness** (`Fixed velocity` 1–127) or adjust the touch curve (**Soft / Medium / Hard / Fixed**) if you prefer uniform volume.
+- **Computer keyboard (QWERTY):**
+  - **White keys (`C`–`C`):** `A` `S` `D` `F` `G` `H` `J` `K`
+  - **Black keys (`C#` `D#` `F#` `G#` `A#`):** `W` `E` `T` `Y` `U`
+  - **Shift visible octave:** `Z` (down) / `X` (up), or use **Prev** / **Next** or drag the minimap strip above the keys.
+  - **Sustain pedal:** hold `Space`.
+  - **Panic (stop all sound):** press `Esc` or click **Panic** in the header.
+- **Hardware MIDI keyboard:** open **Settings → MIDI, Storage & Diagnostics** and click the MIDI button (`MIDI`) to grant browser MIDI access. Notes (`C2–C7`, MIDI `36–96`) and sustain pedal (`CC 64`) route straight to the piano engine.
+- **Play rail controls (below the header):**
+  - **Sustain:** momentary sustain pedal (enable **Sustain latch** in **Settings** to toggle on/off with a tap).
+  - **Metro:** audio-clock metronome. Configure **BPM** (`11–280`), **Tap** tempo, **Meter**, **Sub**divisions, **Count**-in bars (`0–4`), and **Metro level** in **Settings → Metronome & Export**.
+  - **Record / Stop rec → Play / Pause / Stop:** record your playing directly to browser storage (IndexedDB). Open **Settings → Metronome & Export** to select saved takes, **Export MIDI** (`.mid`), **Export WAV** (`.wav`), **Backup** all takes to JSON, **Restore** a backup, or **Delete take**.
+  - **Perform** & **Fullscreen:** **Perform** hides panels and settings for distraction-free playing (keeping **Exit perform**, **Sustain**, and **Panic**).
+- **Sound, Effects & Keyboard layout (`Settings`):**
+  - **Sound & Touch:** search/choose presets, mark **Fav**, adjust **Transpose** (`±12` semitones) and **A4** tuning (`427.0–453.0 Hz` in `0.2 Hz` steps), or click **Grand piano reset** to return to `Development sound • Salamander Grand` (`Transpose 0`, `A4 440`).
+  - **Room & Effects:** choose **Reverb** (`Off`, `Room`, `Concert Hall`, `Plate` + depth), **Chorus** (`Off`, `Chorus 1`, `Chorus 2` + depth), **EQ** (`Concert Piano`, `Flat`, `Bright`, `Warm`, `Bass`), or toggle **Dry (no effects)**.
+  - **Keyboard & Labels:** pick **Key view** (`Overview (61 keys)`, `1` / `2` / `3` octaves, or `Dual row`), **Key height**, **Theme** (`Studio Dark`, `Ivory Light`, `System`), **Key labels** (`C4`, `Sharps`, `Flats`, `Do Re Mi`, `Sa Re Ga`, `Off`), plus **Dual** (layered voice) and **Split** (left/right split point with per-part volume and octave).
+
+### 2. Learn Steps (18 guided lessons)
+
+1. Click **Learn Steps** in the header. On smaller screens, tap **Lessons** to open the lesson drawer.
+2. Pick any lesson from **Step 1 · Meet Middle C** through **Step 18 · Sa Re Ga Ma** (organized into progressive units).
+3. Follow the **3-step practice loop**:
+   - **1 Listen:** click **Listen** to hear the phrase and watch the **Note Highway** falling bars and highlighted keys.
+   - **2 Wait for me:** the highway pauses at each note or chord and shows the key and finger number (`RH 1–5` / `LH 1–5`). Press the highlighted key(s) to advance; a wrong note shows a direction cue.
+   - **3 Play in time:** click **Count in & play** for 4 metronome clicks, then play along on the beat to get an accuracy percentage and **1–3 stars** (saved locally).
+4. **Customize your drill:**
+   - Choose **Right**, **Left**, or **Both** hands — when practising one hand, Piano61 automatically plays the other hand.
+   - Set speed to **50%**, **75%**, or **100%**.
+   - Click any **Act** chip to isolate a phrase and enable **Loop**, or click any numbered step pill in the timeline to jump directly to that bar/note.
+   - For Indian classical or Sargam practice, set **Settings → Key labels → Labels: Sa Re Ga (Sa = key note)** so labels align with the lesson key.
+5. Complete all acts in a lesson and click **Next lesson** to advance.
+
+### 3. Song Lab (turn any song into a piano practice map)
+
+> New to Song Lab? Follow [Your first song with Song Lab](#your-first-song-with-song-lab) for a guided walkthrough with screenshots.
+
+Click **Song Lab** in the header to turn a local recording (or the built-in demo) into a playable, fingered arrangement.
+
+1. **Choose a song source:**
+   - **Upload a local file:** drag and drop a file onto the dropzone or click **Upload MP3 / Audio** (`MP3`, `M4A`, `WAV`, `AAC`, `OGG`, `FLAC`, `MP4`, `MOV`; up to **100 MB** and **10 minutes**).
+   - **Try the built-in demo:** click **Try Sample Song** to run a 12-step melody through the full AI pipeline with no file upload needed.
+   - *(Optional)* **Watch-along YouTube reference:** paste a YouTube URL into **YouTube link (to watch along)** → **Add video reference** → **Watch here**. YouTube audio cannot be downloaded or extracted by the browser; upload a local audio copy you have the right to use to generate keys.
+2. **Wait for analysis:**
+   - On the first song, Piano61 downloads and caches ~**22 MB** of on-device TF.js WASM models (**Spleeter** vocal separation, **CREPE** vocal pitch, **Basic Pitch** instrument notes). Subsequent runs work offline.
+   - Progress steps through `load` → `voice` → `melody` → `notes` (click **Cancel analysis** anytime to abort).
+   - *Fallbacks:* if vocal models cannot load (for example, while offline before first download), Song Lab transcribes the instruments via Basic Pitch and notifies you. If WebAssembly AI fails, it falls back to basic DSP detection and prompts you to reload for full accuracy.
+3. **Read the song map & listen to the original:**
+   - Review the summary pills: **Key**, **Estimated Sa** (shown when drone and vocal evidence agree), **Est. BPM**, **Melody source** (`Melody from the vocals`, `lead line`, `top notes`, or `cloud service`), **Chords**, top detected **Notes**, **Acts**, and the **Coach's plan**.
+   - If the recording is tuned `≥ 10 cents` away from A440, a **Song tuned X¢ sharp/flat** pill appears and live Song Lab keys automatically match that tuning while you practise.
+   - Use the **Original** audio player to hear your recording; starting **Play Keys** / coach playback automatically pauses it. Click **Hide source** / **Change song** to collapse or reopen the upload area.
+4. **Pick an arrangement:**
+   - **Easy · Melody** — simplified right-hand melody.
+   - **Medium · Melody + Bass** — melody plus left-hand bass notes on chord changes.
+   - **Full · All notes** — every detected note (keeps original octaves in playback and MIDI export; out-of-range cues shift octaves so they remain playable on 61 keys).
+   - **Original octave** *(appears when the detected vocal octave differs from Easy)* and **Expressive melody** *(appears when finer vocal pitch detail is available)*.
+5. **Practise & review flagged notes:**
+   - Practise using the same **1 Listen / 2 Wait for me / 3 Play in time**, **Right / Left / Both**, **50% / 75% / 100%**, **Act** filters, and **Loop** controls as Learn Steps.
+   - Steps badged **Check** have lower pitch confidence (rapid ornaments, breathy singing, detector disagreement, or wide leaps); unflagged notes can still be wrong, so trust your ear.
+   - Click **Next flagged step** or **Review notes** to inspect and fix notes (Wait mode pauses while reviewing):
+     1. Click **Hear original here** to audition that exact timestamp in your recording.
+     2. Adjust any note's pitch dropdown (`A0–C8`) or choose **Remove**, then click **Hear piano** to check the chord/note.
+     3. Click **Confirm notes** (or **Remove step** if all notes were removed). Click **Undo last edit** to revert the previous change.
+6. **Export your practice map:**
+   - Note edits apply to the current arrangement in memory until you reload or replace the song. Click **Export practice MIDI** to download a `.mid` file with your edits.
+7. **Optional cloud transcription:**
+   - Song Lab runs on-device by default. To use your own backend, expand **Cloud transcription (optional)**, tick **Use a cloud transcription service**, enter an `https` endpoint (`http` is allowed on `localhost`) plus an optional bearer token, and confirm the upload consent checkbox.
+   - Piano61 sends a mono 16-bit `22.05 kHz` WAV (`POST`, `content-type: audio/wav`, `x-piano61-schema: 1`) matching the [JSON contract](docs/user-guide.md#optional-cloud-transcription), then builds chords, acts, fingering, and review flags locally. If the service fails, times out (`120 s`), or returns invalid data, Piano61 automatically falls back to the on-device AI models.
+
+## Install & offline use
+
+Open [**vskrch.github.io/Piano**](https://vskrch.github.io/Piano/) over HTTPS to install Piano61 as a standalone app:
+
+- **iPhone / iPad (Safari):** Share → **Add to Home Screen** (turn off the Ring/Silent switch if you hear no sound).
 - **Android (Chrome):** menu → **Install app** or **Add to Home screen**.
-- **Desktop (Chrome / Edge):** install icon in the address bar, or the browser menu → **Install Piano61**.
+- **Desktop (Chrome / Edge):** install icon in the address bar, or browser menu → **Install Piano61**.
 
-After the first load and the grand finishes preparing, the keyboard reloads offline from the local cache. A successful Song Lab import also caches the AI models (about 22 MB, downloaded on the first song). Browsers may evict site data; keep free storage if you rely on offline use.
-
-## Song Lab
-
-1. Open **Song Lab** and upload a local MP3, M4A, WAV, or video file — or choose **Try Sample Song**.
-2. Wait while the models separate the vocals, follow the sung melody, and find the notes and chords. You get the key, tempo, chord symbols, detected notes, where the melody came from, and a practice plan. A song without singing keeps its top line as the melody.
-3. Choose **Easy · Melody**, **Medium · Melody + Bass**, or **Full · All notes**, then follow the coach plan: slow to 50%, loop one act, use **Wait for me** for one hand, then **Play in time** for stars.
-4. **Export practice MIDI** to keep working in another tool.
-
-A YouTube link is a **watch-along reference** only. Piano61 does not download or isolate YouTube audio; upload a local audio copy you have the right to use. Song Lab processes the full recording up to 10 minutes and 100 MB.
+Once the service worker installs and the piano pack finishes loading (`Ready`), the keyboard reloads offline from Cache Storage. Analyzing one song in Song Lab also caches the AI models (~22 MB) for offline transcription. Browsers may evict site data when storage is low; check **Settings → MIDI, Storage & Diagnostics** for cached pack size and **Update** status.
 
 ## Run locally
 
@@ -93,10 +262,71 @@ Latest verified on 2026-12-13: **192/192** unit tests, **28/28** scorecard check
 
 ## Architecture
 
+```mermaid
+flowchart TB
+  subgraph UI["UI & Input (React shell · src/ui/, src/input/, src/clock/)"]
+    Shell["App.tsx · FirstRun · LearnPanel · NoteHighway · SongLabPanel"]
+    Inputs["Pointers / Touch · QWERTY · Web MIDI (src/input/)"]
+    Clock["Transport · AudioScheduler · Metronome (src/clock/)"]
+  end
+
+  subgraph Engine["Real-Time Audio & Packs (no React · src/engine/, src/packs/, contracts/)"]
+    Contract["EngineEvent / AttackToken (contracts/engine.ts, src/music/pitch.ts)"]
+    AudioEngine["PianoEngine: Web Audio voices, polyphony, DSP (src/engine/)"]
+    PackLoader["Pack Loader & Zone Index (src/packs/)"]
+  end
+
+  subgraph Learn["Practice & Song Lab (no React · src/learn/)"]
+    Coach["Course, Coach, Session & Arrangements"]
+    Analyze["analyzeSong() (songAnalysis.ts)"]
+    Cloud["Optional Cloud HTTPS Endpoint (cloudTranscribe.ts)"]
+    Worker["Web Worker + TF.js WASM: Spleeter, CREPE, Basic Pitch"]
+    BasicDSP["Basic DSP Fallback (transcribe.ts)"]
+  end
+
+  subgraph Persist["Takes, Export & Offline Storage (src/takes/, src/offline/, public/)"]
+    Takes["TakeJournal · ReplayEngine · SMF MIDI & Offline WAV Export (src/takes/)"]
+    Offline["IndexedDB Prefs / Takes & Storage Quota (src/offline/)"]
+    SW["Service Worker & Cache Storage (public/sw.js)"]
+    Assets["public/packs/ (practice-grand) & public/models/ (TF.js weights)"]
+  end
+
+  Inputs --> Shell
+  Clock --> Shell
+  Shell -->|"AttackToken / NoteOn & NoteOff"| Contract
+  Contract --> AudioEngine
+  Shell --> PackLoader
+  PackLoader --> AudioEngine
+  Shell --> Coach
+  Shell --> Analyze
+  Shell --> Takes
+  Shell --> Offline
+
+  Analyze -->|"if opted in"| Cloud
+  Cloud -->|"timeout / error / invalid"| Worker
+  Analyze -->|"default / local"| Worker
+  Worker -->|"WASM or models unavailable"| BasicDSP
+  Cloud --> Coach
+  Worker --> Coach
+  BasicDSP --> Coach
+
+  Takes -->|"offline WAV render"| AudioEngine
+  Takes --> Offline
+  PackLoader -->|"fetch & cache-first"| SW
+  Worker -->|"fetch & cache-first"| SW
+  SW --> Assets
+```
+
 ```text
+contracts/      engine event & state contracts shared across UI and engine
 src/engine/     Web Audio engine, PCM voices, DSP, offline render; no React
 src/learn/      on-device transcription, course, arrangement, session logic; no React
 src/packs/      manifest validation, sample loading, preset catalogue
+src/input/      pointer/touch velocity, QWERTY keyboard, Web MIDI input
+src/clock/      transport, audio lookahead scheduler, metronome
+src/takes/      take journal, replay, SMF MIDI export, offline WAV render
+src/offline/    IndexedDB prefs/takes, Cache Storage pack install, quota
+src/music/      MIDI, pitch, tuning, and Sargam helpers
 src/ui/         React shell, keyboard, note highway, first-run tour, Song Lab
 public/packs/   attributed Salamander-derived practice grand + pipeline fixture
 public/models/  Basic Pitch, Spleeter vocal and CREPE pitch models, with licences

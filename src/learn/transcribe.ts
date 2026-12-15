@@ -14,10 +14,13 @@ export interface ToneMapSummary {
   dominantChords: string[];
   pitchHistogram: Array<{ note: string; midi: number; count: number }>;
   averageConfidence: number;
-  /** Where the Easy melody came from: the separated voice, a lead-register line of the mix, or the note skyline. */
-  melodySource?: "voice" | "mix" | "notes";
+  /** Where the Easy melody came from: the separated voice, a lead-register line of the mix, the note
+   * skyline, or an optional cloud transcription service. */
+  melodySource?: "voice" | "mix" | "notes" | "cloud";
   /** The recording's distance from A4 = 440 Hz in cents, measured on the sung line. */
   tuningCents?: number;
+  /** Estimated Sa pitch class, only when supported by a sustained drone and the sung line. */
+  saPitchClass?: number;
   /** Why the vocal models were not used (failed to load); the melody then comes from the instruments. */
   vocalModelError?: string;
 }
@@ -28,6 +31,7 @@ export interface TranscriptionResult {
   summary: ToneMapSummary;
   /** The tune for melody arrangements: the sung line, or a lead-register line when the note skyline leaps off it. */
   lead?: DetectedTone[];
+  expressiveLead?: DetectedTone[];
 }
 
 const NOTE_NAMES_SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
