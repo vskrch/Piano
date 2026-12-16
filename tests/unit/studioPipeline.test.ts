@@ -190,7 +190,7 @@ describe("studioVocals", () => {
     const separate = vi.fn(async () => new Float32Array(2 * pcm.length));
     await studioVocals({ left, right }, pcm.length, () => undefined, { load: loadOf(runtimeReturning(0.2)), separate });
     expect(separate).toHaveBeenCalledWith(expect.anything(), left, right, expect.any(Function));
-  });
+  }, 20_000); // runs CREPE on the clip: under 5 s idle, more on a loaded CI runner
 
   it("tracks the pitch with CREPE full on the same runtime, after the separation, and releases it", async () => {
     const track = sungTrack();
