@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-14T01:58:43.397Z",
+  "generated": "2026-12-15T05:29:02.701Z",
   "score": 1,
   "checks": [
     {
@@ -75,7 +75,7 @@
     {
       "id": "S8",
       "label": "analysis seconds per audio second (Node, 1 thread)",
-      "value": 0.32738418387435436,
+      "value": 0.3193132553953632,
       "limit": "<= 0.5",
       "pass": true
     }

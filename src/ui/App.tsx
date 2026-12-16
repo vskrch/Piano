@@ -71,7 +71,7 @@ const ANALYSIS_STEP_TEXT: Record<AnalysisStep, string> = {
   voice: "Separating the vocals",
   melody: "Following the sung melody",
   notes: "Finding notes, chords and bass",
-  cloud: "Sending the recording to the cloud service",
+  cloud: "Sending the song to the cloud service",
 };
 const LEGACY_DONE_KEY = "piano61.completedLessons";
 const WELCOME_KEY = "piano61.welcome.v1";
@@ -638,6 +638,33 @@ export function App() {
     setAnalyzeProgress(null);
   };
 
+  // One landing path for every transcription source: file uploads, the sample and YouTube links all
+  // arrange the same result into Easy/Medium/Full programs and bind the coach to the chosen one.
+  // Returns false when a cancel beat the arrangement, so the caller skips the success banner.
+  const applyAnalysis = async (result: TranscriptionResult, file: File | null, signal: AbortSignal): Promise<boolean> => {
+    const { arrangeSong } = await import("../learn/arrange");
+    if (signal.aborted) return false;
+    const melody = arrangeSong(result.program, result.tones, "melody", result.lead);
+    const programs: Record<Arrangement, PracticeProgram> = {
+      melody,
+      "melody-bass": arrangeSong(result.program, result.tones, "melody-bass", result.lead),
+      full: arrangeSong(result.program, result.tones, "full", result.lead),
+      original: arrangeSong(result.program, result.tones, "original", result.lead),
+      expressive: result.expressiveLead?.length ? arrangeSong(result.program, result.tones, "expressive", result.expressiveLead) : melody,
+    };
+    const originalUseful = programs.original.steps.some((step, i) =>
+      step.strikes?.[0]?.midi !== (programs.melody.steps[i]?.strikes?.[0]?.midi ?? programs.melody.steps[i]?.notes[0]));
+    const nextArrangement = (arrangement === "expressive" && !result.expressiveLead?.length) || (arrangement === "original" && !originalUseful) ? "melody" : arrangement;
+    setOriginalFile(file);
+    setReview(false);
+    setSongResult(result);
+    setOriginalAvailable(originalUseful);
+    setSongPrograms(programs);
+    setArrangement(nextArrangement);
+    bindProgram(programs[nextArrangement], null);
+    return true;
+  };
+
   const runAnalysis = async (file: File | null) => {
     if (analysisRequest.current) return;
     const request = new AbortController();
@@ -656,30 +683,49 @@ export function App() {
         setAnalyzeMessage(ANALYSIS_STEP_TEXT[stage ?? "notes"]);
         setAnalyzeProgress(stage === "load" ? null : progress);
       }, { cloud: cloudConfig(loadCloudSettings()) });
-      const { arrangeSong } = await import("../learn/arrange");
-      if (request.signal.aborted) return;
-      const melody = arrangeSong(result.program, result.tones, "melody", result.lead);
-      const programs: Record<Arrangement, PracticeProgram> = {
-        melody,
-        "melody-bass": arrangeSong(result.program, result.tones, "melody-bass", result.lead),
-        full: arrangeSong(result.program, result.tones, "full", result.lead),
-        original: arrangeSong(result.program, result.tones, "original", result.lead),
-        expressive: result.expressiveLead?.length ? arrangeSong(result.program, result.tones, "expressive", result.expressiveLead) : melody,
-      };
-      const originalUseful = programs.original.steps.some((step, i) =>
-        step.strikes?.[0]?.midi !== (programs.melody.steps[i]?.strikes?.[0]?.midi ?? programs.melody.steps[i]?.notes[0]));
-      const nextArrangement = (arrangement === "expressive" && !result.expressiveLead?.length) || (arrangement === "original" && !originalUseful) ? "melody" : arrangement;
-      setOriginalFile(file);
-      setReview(false);
-      setSongResult(result);
-      setOriginalAvailable(originalUseful);
-      setSongPrograms(programs);
-      setArrangement(nextArrangement);
-      bindProgram(programs[nextArrangement], null);
-      setAnalyzeMessage(analysisMethodText(method, result.summary, reason, cloudFailure));
+      await applyAnalysis(result, file, request.signal);
+      if (!request.signal.aborted) setAnalyzeMessage(analysisMethodText(method, result.summary, reason, cloudFailure));
     } catch (error) {
       if (request.signal.aborted) return;
       setAnalyzeError(error instanceof Error ? error.message : "Could not analyze the recording.");
+      setAnalyzeMessage(null);
+    } finally {
+      if (analysisRequest.current === request) {
+        analysisRequest.current = null;
+        setAnalyzing(false);
+        setAnalyzeProgress(null);
+      }
+    }
+  };
+
+  // A pasted link can only be transcribed by the configured cloud service: the browser itself cannot
+  // take audio from YouTube, and analyzeYouTube says so when no service is set up.
+  const runYouTubeAnalysis = async (url: string) => {
+    if (analysisRequest.current) return;
+    const request = new AbortController();
+    analysisRequest.current = request;
+    setAnalyzing(true);
+    setAnalyzeError(null);
+    setAnalyzeMessage("Transcribing the YouTube video with your cloud service…");
+    try {
+      const [{ extractYouTubeId }, { analyzeYouTube, analysisMethodText }, { cloudConfig, loadCloudSettings }] = await Promise.all([
+        import("../learn/youtube"),
+        import("../learn/songAnalysis"),
+        import("./cloudSettings"),
+      ]);
+      const videoId = extractYouTubeId(url);
+      if (!videoId) throw new Error("Enter a valid YouTube link.");
+      const { result } = await analyzeYouTube(videoId, `YouTube video ${videoId}`, request.signal, (progress, stage) => {
+        if (request.signal.aborted) return;
+        setAnalyzeMessage(ANALYSIS_STEP_TEXT[stage ?? "notes"]);
+        setAnalyzeProgress(stage === "load" ? null : progress);
+      }, { cloud: cloudConfig(loadCloudSettings()) });
+      if (await applyAnalysis(result, null, request.signal) && !request.signal.aborted) {
+        setAnalyzeMessage(analysisMethodText("cloud", result.summary));
+      }
+    } catch (error) {
+      if (request.signal.aborted) return;
+      setAnalyzeError(error instanceof Error ? error.message : "Could not transcribe the YouTube video.");
       setAnalyzeMessage(null);
     } finally {
       if (analysisRequest.current === request) {
@@ -2214,6 +2260,7 @@ export function App() {
               if (program) bindProgram(program, null);
             }}
             onUploadFile={(file) => void runAnalysis(file)}
+            onTranscribeLink={(url) => void runYouTubeAnalysis(url)}
             onCancelAnalysis={cancelAnalysis}
             onRunSample={() => void runAnalysis(null)}
             onSelectAct={selectAct}
