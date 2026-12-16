@@ -154,3 +154,62 @@ test("turning listening off removes the panel and the key flashes", async ({ pag
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator(".key.wrong, .key.heard")).toHaveCount(0);
 });
+
+/** A stand-in for the YouTube embed: answers the page's first "listening" hello as YouTube does, then reports a player state on request. */
+const PLAYER_STUB = `<!doctype html><title>stub player</title><script>
+  window.hello = 0;
+  addEventListener("message", (e) => {
+    if (JSON.parse(e.data).event !== "listening") return;
+    window.hello += 1;
+    if (window.hello === 1) parent.postMessage(JSON.stringify({ event: "initialDelivery", info: { playerState: -1 } }), "*");
+  });
+  window.report = (playerState) =>
+    parent.postMessage(JSON.stringify({ event: "infoDelivery", info: { playerState } }), "*");
+</script>`;
+
+test("Play on my piano only shows what it hears while the Watch here video plays", async ({ page }) => {
+  await page.route("https://www.youtube-nocookie.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: PLAYER_STUB }));
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Song Lab" }).click();
+  await page.getByRole("button", { name: "Try Sample Song" }).click();
+  await expect(page.getByRole("button", { name: "Play on my piano" })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Change song" }).click();
+  await page.getByLabel("YouTube URL").fill("https://youtu.be/dQw4w9WgXcQ");
+  await page.getByRole("button", { name: "Add video reference" }).click();
+  await page.getByRole("button", { name: "Watch here" }).click();
+
+  const player = page.getByTitle("YouTube reference video");
+  await expect(player).toHaveAttribute("src", /[?&]enablejsapi=1(&|$)/);
+  await expect(player).toHaveAttribute("src", /[?&]origin=http%3A%2F%2F127\.0\.0\.1%3A4177(&|$)/);
+  const embed = () => page.frames().find((f) => f.url().startsWith("https://www.youtube-nocookie.com/embed/"));
+  // The page says hello once the player has loaded; the player answers, so the page stops saying it.
+  const hellos = () => embed()?.evaluate(() => (window as unknown as { hello: number }).hello);
+  await expect.poll(hellos).toBe(1);
+  await page.waitForTimeout(1_000);
+  expect(await hellos()).toBe(1);
+  const report = (state: number) => embed()!.evaluate((s) => (window as unknown as { report(n: number): void }).report(s), state);
+
+  await page.getByRole("button", { name: "Play on my piano" }).click();
+  const panel = page.getByRole("region", { name: "Play on my piano" });
+  await expect(panel.getByText("Listening", { exact: true })).toBeVisible({ timeout: 30_000 });
+
+  // Paused: a wrong strike reaches the coach and the key turns red.
+  await report(2);
+  await expect(panel.getByText(/^Heard: /)).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".key.wrong")).not.toHaveCount(0, { timeout: 20_000 });
+  await panel.getByRole("button", { name: "Skip for now" }).click();
+  await expect(page.locator(".key.wrong")).toHaveCount(0);
+
+  // Playing: strikes are heard (the key lights blue) but never reach the coach.
+  const struck = page.locator(".key.heard");
+  await report(1);
+  for (let strike = 0; strike < 2; strike++) {
+    await expect(struck).not.toHaveCount(0, { timeout: 10_000 });
+    await expect(page.locator(".key.wrong")).toHaveCount(0);
+    await expect(struck).toHaveCount(0, { timeout: 10_000 });
+  }
+
+  // Paused again: judging returns.
+  await report(2);
+  await expect(page.locator(".key.wrong")).not.toHaveCount(0, { timeout: 20_000 });
+});

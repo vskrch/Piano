@@ -103,6 +103,6 @@ test("Song Lab switches arrangement levels and embeds the reference video on req
   await page.getByRole("button", { name: "Watch here" }).click();
   await expect(page.getByTitle("YouTube reference video")).toHaveAttribute(
     "src",
-    "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0",
+    "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&enablejsapi=1&origin=http%3A%2F%2F127.0.0.1%3A4177",
   );
 });

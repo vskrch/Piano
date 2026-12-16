@@ -14,6 +14,7 @@ import {
   type ListenSession,
   type ListenState,
 } from "./listenSession";
+import { isVideoSounding } from "./videoAudio";
 
 interface Box<T> {
   current: T;
@@ -140,7 +141,7 @@ export function createListenController(app: () => ListenApp): ListenController {
       mode: a.practiceRef.current.mode,
       review: a.practiceRef.current.review,
       session: session ? { timing: session.judge != null } : null,
-      appAudioPlaying: original != null && !original.paused,
+      appAudioPlaying: (original != null && !original.paused) || isVideoSounding(),
     });
   };
 

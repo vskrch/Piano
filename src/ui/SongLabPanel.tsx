@@ -10,6 +10,7 @@ import { extractYouTubeId } from "../learn/youtube";
 import { cloudConfig, loadCloudSettings, saveCloudSettings, type CloudSettings } from "./cloudSettings";
 import { NoteReview } from "./NoteReview";
 import { PracticeControls } from "./PracticeControls";
+import { attachVideo, videoEmbedSrc } from "./videoAudio";
 import "./panels.css";
 
 type ControlsProps = Parameters<typeof PracticeControls>[0];
@@ -249,7 +250,8 @@ export const SongLabPanel = memo(function SongLabPanel({
             <iframe
               className="yt-embed"
               title="YouTube reference video"
-              src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0`}
+              src={videoEmbedSrc(videoId, window.location.origin)}
+              ref={attachVideo}
               allow="encrypted-media; picture-in-picture"
               referrerPolicy="strict-origin-when-cross-origin"
               loading="lazy"

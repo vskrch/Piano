@@ -5,6 +5,7 @@ import type { Judgement } from "../../src/learn/session";
 import { NoteDetector, type HeardEvent } from "../../src/listen/detector";
 import type { MicHandle, MicLoss, Scheduler } from "../../src/listen/mic";
 import { createListenController, type ListenApp, type ListenView } from "../../src/ui/listenController";
+import { attachVideo } from "../../src/ui/videoAudio";
 
 /** A real detector whose analysis is replaced by a script of heard events. */
 class ScriptedDetector extends NoteDetector {
@@ -215,6 +216,35 @@ describe("Play on my piano controller", () => {
     h.frame(heard([60]));
     expect(h.view().panel?.verdict).toBeNull();
     expect(h.view().panel?.heard).toEqual([60]);
+  });
+
+  it("sends a strike to the readout only while the Watch here video sounds", async () => {
+    const frame = Object.assign(new EventTarget(), { contentWindow: { postMessage: vi.fn() } });
+    const detach = attachVideo(frame as unknown as HTMLIFrameElement);
+    const say = (playerState: number) =>
+      win.dispatchEvent(
+        Object.assign(new Event("message"), {
+          data: JSON.stringify({ event: "infoDelivery", info: { playerState } }),
+          origin: "https://www.youtube-nocookie.com",
+          source: frame.contentWindow,
+        }),
+      );
+    try {
+      const h = harness();
+      h.ctl.toggle(ctx);
+      await settle();
+      say(1);
+      h.frame(heard([h.snap.targetNotes[0]!]));
+      expect(h.view().panel?.heard).toEqual([h.snap.targetNotes[0]]);
+      expect(h.snap.matchedNotes).toEqual([]);
+      expect(h.view().panel?.verdict).toBeNull();
+
+      say(2);
+      h.frame(heard([h.snap.targetNotes[0]!]));
+      expect(h.view().panel?.verdict).not.toBeNull();
+    } finally {
+      detach();
+    }
   });
 
   it("keeps the panel to say why when the microphone ends, until stopped", async () => {
