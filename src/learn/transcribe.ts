@@ -23,6 +23,12 @@ export interface ToneMapSummary {
   saPitchClass?: number;
   /** Why the vocal models were not used (failed to load); the melody then comes from the instruments. */
   vocalModelError?: string;
+  /** Song Lab, when the Studio pack was on: which separator made the voice (`standard` when the pack did not run). */
+  separation?: "studio-webgpu" | "standard";
+  /** Song Lab, when the Studio pack ran: the pitch tracker that followed the separated voice. */
+  pitchModel?: "crepe-full" | "crepe-tiny";
+  /** Why Studio separation was skipped or did not use the fastest engine; shown as one muted line. */
+  studioNote?: string;
 }
 
 export interface TranscriptionResult {
