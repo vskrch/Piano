@@ -1,0 +1,61 @@
+{
+ "format": "onnx",
+ "formatVersion": 1,
+ "name": "CREPE full pitch tracker (ONNX, dynamic batch)",
+ "source": "https://github.com/maxrmorrison/torchcrepe (torchcrepe/assets/full.pth, converted from https://github.com/marl/crepe)",
+ "checkpoint": {
+  "file": "full.pth",
+  "package": "torchcrepe 0.0.24",
+  "sha256": "133225604dedd2e4005f8bbd1bd0a2ec073ba8b7a6cd31ff6d5edbbfa3539986"
+ },
+ "license": "MIT",
+ "opset": 17,
+ "weightsDtype": "float16",
+ "computeDtype": "float32",
+ "sampleRate": 16000,
+ "frameSamples": 1024,
+ "hopSamples": 160,
+ "bins": 360,
+ "inputs": [
+  {
+   "name": "frames",
+   "shape": [
+    "N",
+    1024
+   ],
+   "note": "N is a dynamic batch axis. Each row is a 16 kHz frame already mean-removed and scaled to unit std (vocalPitch.ts normalizedFrame); the graph does not normalise"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "activations",
+   "shape": [
+    "N",
+    360
+   ],
+   "note": "sigmoid activations per CREPE pitch bin: what pitchActivations returns for tiny, input to decodePitchPath"
+  }
+ ],
+ "parts": [
+  {
+   "name": "model.onnx",
+   "bytes": 44486359,
+   "sha256": "2895a407301660197573c05a947c96869237c9797831e95c48593e1c65bde1fc"
+  }
+ ],
+ "bytes": 44486359,
+ "sha256": "2895a407301660197573c05a947c96869237c9797831e95c48593e1c65bde1fc",
+ "ops": {
+  "Cast": 26,
+  "Add": 7,
+  "Conv": 6,
+  "MaxPool": 6,
+  "Mul": 6,
+  "Pad": 6,
+  "Relu": 6,
+  "Reshape": 2,
+  "MatMul": 1,
+  "Sigmoid": 1,
+  "Transpose": 1
+ }
+}
