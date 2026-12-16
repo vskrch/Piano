@@ -40,7 +40,7 @@ describe("trackPitchWith", () => {
     } finally {
       model.dispose();
     }
-  });
+  }, 20_000); // runs the CREPE model at several batch sizes: about 5 s idle, more on a loaded CI runner
 
   it("asks the network only for the voiced frames, and reports done", async () => {
     let asked = 0;
