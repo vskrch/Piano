@@ -39,6 +39,7 @@
     "@spotify/basic-pitch": "1.0.1",
     "@tensorflow/tfjs": "3.21.0",
     "@tensorflow/tfjs-backend-wasm": "3.21.0",
+    "onnxruntime-web": "1.31.1",
     "react": "19.2.0",
     "react-dom": "19.2.0"
   },
@@ -53,9 +54,10 @@
     "@vitest/coverage-v8": "^4.1.12",
     "dependency-cruiser": "^18.9.1",
     "jsdom": "27.0.1",
+    "onnxruntime-node": "1.31.1",
     "size-limit": "^14.3.0",
     "typescript": "5.9.3",
-    "vite": "^7.3.7",
+    "vite": "^7.3.8",
     "vitest": "^4.1.12"
   }
 }

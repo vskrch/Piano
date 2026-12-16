@@ -24,6 +24,8 @@ const ATTACK_MIN_RISE_DB = 0.05;
 /** A glide into the note moves its pitch this many semitones nearer the key across the ramp; a stationary
  * attack already sits on the key, and the level crossing is its onset. */
 const ATTACK_APPROACH = 0.3;
+/** A voiced frame this far (semitones) from its note's key counts toward the note's `offFraction`. */
+const OFF_KEY_SEMITONES = 0.5;
 
 export interface Melody {
   notes: DetectedTone[];
@@ -283,12 +285,17 @@ export function melodyFromPitch(track: PitchTrack, expressive = false): Melody {
       level /= end - start;
       const startMs = Math.round(start * PITCH_HOP_SEC * 1000);
       const endMs = Math.round(end * PITCH_HOP_SEC * 1000);
+      // How well the tracked pitch sits on the key: the frames are tuned and vibrato-smoothed, as the key was chosen.
+      const voiced = pitch.slice(start, end).filter((p) => !Number.isNaN(p)).sort();
+      const offFrames = voiced.filter((p) => Math.abs(p - key) > OFF_KEY_SEMITONES).length;
       return {
         midi: key, note: noteName(key), hz: frequencyHz(key, 440), startMs, endMs, durationMs: endMs - startMs,
         // Louder singing plays louder: -30 dB maps to a soft 45, the loudest phrases to 110.
         velocity: Math.round(Math.max(45, Math.min(110, 110 + (level * 65) / 30))),
         confidence: Number(conf.toFixed(3)),
         source: "voice",
+        pitchOffset: Number(Math.abs(voiced[Math.floor(voiced.length / 2)]! - key).toFixed(3)),
+        offFraction: Number((offFrames / voiced.length).toFixed(3)),
       };
     });
     return notes;

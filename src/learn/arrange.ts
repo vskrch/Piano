@@ -19,6 +19,15 @@ const CLUSTER_MS = 60;
 const VOICE_REVIEW_CONFIDENCE = 0.65;
 const VOICE_SHORT_NOTE_MS = 150;
 const VOICE_SHORT_NOTE_CONFIDENCE = 0.8;
+/** Studio-separated vocals are flagged by how far the tracked pitch sits from the key, not by network confidence.
+ * End to end on 50 MUSDB18 excerpts, scored against clean-vocal truth, the Studio path flags 19.6% of scored notes, catches
+ * 47.4% of the wrong ones and leaves 9.1% of scored notes wrong and unflagged; the standard path flags 18.2% of scored notes, catches
+ * 28.9% and leaves 22.3% (docs/evidence/studio-separation.md). A threshold sweep only traded flags against caught errors. */
+const STUDIO_PITCH_OFFSET = 0.35;
+const STUDIO_OFF_FRACTION = 0.5;
+const studioVoiceUnclear = (t: DetectedTone) => (t.pitchOffset! > STUDIO_PITCH_OFFSET || t.offFraction! > STUDIO_OFF_FRACTION);
+/** A studio note whose features are missing or not finite falls back to the confidence rule. */
+const hasStudioEvidence = (t: DetectedTone) => Number.isFinite(t.pitchOffset) && Number.isFinite(t.offFraction);
 
 function clusters(tones: readonly DetectedTone[]): DetectedTone[][] {
   const sorted = [...tones].sort((a, b) => a.startMs - b.startMs || a.midi - b.midi);
@@ -317,7 +326,7 @@ export function arrangeSong(
         r.step.startMs = t.startMs;
         r.step.durationMs = t.durationMs;
         if (t.inferredLead) r.step.reviewReason = "Melody inferred from accompaniment";
-        else if (t.source === "voice" && (t.confidence < VOICE_REVIEW_CONFIDENCE || (t.durationMs < VOICE_SHORT_NOTE_MS && t.confidence < VOICE_SHORT_NOTE_CONFIDENCE))) r.step.reviewReason = "Sung pitch is unclear here";
+        else if (t.source === "voice" && (t.separation === "studio" && hasStudioEvidence(t) ? studioVoiceUnclear(t) : t.confidence < VOICE_REVIEW_CONFIDENCE || (t.durationMs < VOICE_SHORT_NOTE_MS && t.confidence < VOICE_SHORT_NOTE_CONFIDENCE))) r.step.reviewReason = "Sung pitch is unclear here";
       }
       if (!t.inferredLead && lead?.length && !t.source && !byPitch.get(t.midi)?.some(n => n.startMs < t.endMs && t.startMs < n.endMs)) {
         r.step.reviewReason = "Lead and note detectors disagree";

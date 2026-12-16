@@ -205,3 +205,81 @@ describe("arranging a sung tune", () => {
     expect(lh.every((midi) => midi < 60)).toBe(true);
   });
 });
+
+describe("sung note pitch evidence", () => {
+  it("reads zero offset and zero off-fraction for a note sung exactly on its key", () => {
+    const [note] = melodyFromPitch(track([[64, 50]])).notes;
+    expect(note).toMatchObject({ midi: 64, pitchOffset: 0, offFraction: 0 });
+  });
+
+  it("reads a note sung 0.4 semitone sharp as an offset of about 0.4, within half a semitone", () => {
+    // The tuning offset follows a steady recording, so a single sharp note among in-tune ones stands out.
+    const { notes } = melodyFromPitch(track([[60, 150], [Number.NaN, 10], [64.4, 40], [Number.NaN, 10], [60, 150], [Number.NaN, 10], [62, 150]]));
+    const sharp = notes.find((n) => n.midi === 64)!;
+    expect(sharp.pitchOffset).toBeCloseTo(0.4, 1);
+    expect(sharp.offFraction).toBe(0);
+  });
+
+  it("reads a note whose frames alternate between on-key and over half a semitone off as an off-fraction of about 0.5", () => {
+    const { notes } = melodyFromPitch(track([[60, 150], [Number.NaN, 10], [(t) => (t % 2 ? 64.62 : 64), 50], [Number.NaN, 10], [62, 150]]));
+    const half = notes.find((n) => n.midi === 64)!;
+    expect(half.offFraction).toBeCloseTo(0.5, 1);
+    expect(half.pitchOffset).toBeGreaterThan(0.35);
+  });
+
+  it("adds the evidence to the expressive notes too, without changing which notes come out", () => {
+    const sung = track([[60, 30], [62, 30], [Number.NaN, 20], [64.1, 40]]);
+    const plain = melodyFromPitch(sung, true);
+    expect(keys(plain.expressiveNotes!)).toEqual(["60@0-300", "62@300-600", "64@800-1200"]);
+    for (const n of [...plain.notes, ...plain.expressiveNotes!]) {
+      expect(n.pitchOffset).toBeGreaterThanOrEqual(0);
+      expect(n.offFraction).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
+describe("flagging studio-separated sung notes", () => {
+  const backing: DetectedTone[] = [0, 2000].flatMap((at) => [45, 52, 57].map((midi) => played(midi, at, 1900, 0.7)));
+  const reasons = (line: DetectedTone[]) => {
+    const base = makePracticeMap([...backing, ...line], { durationSec: 4, bpm: 120, title: "Sung", source: "audio" }).program;
+    return arrangeSong(base, [...backing, ...line], "melody", line).steps.map((s) => s.reviewReason ?? "");
+  };
+  const studio = (midi: number, start: number, extra: Partial<DetectedTone>): DetectedTone => ({ ...sungNote(midi, start, 600, 0.3), separation: "studio", ...extra });
+
+  it("flags a studio note only when its pitch offset passes 0.35 or more than half its frames are off", () => {
+    const line = [
+      studio(69, 0, { pitchOffset: 0.35, offFraction: 0.5 }),
+      studio(71, 1000, { pitchOffset: 0.36, offFraction: 0 }),
+      studio(72, 2000, { pitchOffset: 0.1, offFraction: 0.51 }),
+      studio(74, 3000, { pitchOffset: 0, offFraction: 0 }),
+    ];
+    expect(reasons(line)).toEqual(["", "Sung pitch is unclear here", "Sung pitch is unclear here", ""]);
+  });
+
+  it("uses the confidence rule for a studio note whose features are missing or not finite", () => {
+    const line = [
+      studio(69, 0, {}),
+      studio(71, 1000, { pitchOffset: Number.NaN, offFraction: 0 }),
+      studio(72, 2000, { pitchOffset: 0, offFraction: Number.POSITIVE_INFINITY }),
+      { ...studio(74, 3000, { pitchOffset: Number.NaN, offFraction: Number.NaN }), confidence: 0.9 },
+    ];
+    expect(reasons(line)).toEqual(["Sung pitch is unclear here", "Sung pitch is unclear here", "Sung pitch is unclear here", ""]);
+  });
+
+  it("applies the confidence rule when only one of the two features is unusable", () => {
+    // Confidence 0.3 is below the old rule's bar, so the old rule flags it; the feature that is present says "fine".
+    const line = [
+      studio(69, 0, { pitchOffset: 0, offFraction: Number.NaN }),
+      studio(71, 1000, { pitchOffset: Number.NaN, offFraction: 0 }),
+    ];
+    expect(reasons(line)).toEqual(["Sung pitch is unclear here", "Sung pitch is unclear here"]);
+  });
+
+  it("keeps the confidence rule for notes that are not studio-separated, whatever their offsets", () => {
+    const line = [
+      { ...sungNote(69, 0, 600, 0.6), pitchOffset: 0, offFraction: 0 },
+      { ...sungNote(71, 1000, 600, 0.9), pitchOffset: 0.9, offFraction: 0.9 },
+    ];
+    expect(reasons(line)).toEqual(["Sung pitch is unclear here", ""]);
+  });
+});

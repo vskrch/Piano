@@ -27,7 +27,7 @@ The default sound is **Development sound • Salamander Grand**, sampled from a 
 2. Read the key, tempo, chords and detected notes. Pick **Easy · Melody**, **Medium · Melody + Bass**, or **Full · All notes**, then follow the coach plan: slow to 50%, loop one act, use Wait mode for one hand, then Play in time for stars.
 3. For uploaded recordings, open **Review notes** or **Next flagged step**. Flags can mean an unclear sung pitch (breathy, very fast or ornamented singing), weak pitch evidence, disagreement between detectors or a wide reach. Unflagged notes can also be wrong. Compare **Hear original here** with **Hear piano**. Wait mode pauses so you can try the keys freely.
 4. Choose a pitch or **Remove** for each note, then confirm. Removing every note deletes the step. **Undo last edit** restores the last change while the panel stays open. Corrections apply only to this arrangement. Use **Export practice MIDI** before reloading or replacing the song. Close review to resume Wait mode.
-5. A YouTube link is a watch-along reference. The app does not download or isolate YouTube audio. Upload a local audio copy you have permission to use.
+5. A YouTube link is a watch-along reference, and the app never downloads or isolates YouTube audio itself. To get keys, upload a local audio copy you have permission to use.
 6. **Watch here** embeds the reference. **Export practice MIDI** saves the current practice map.
 
 ### Following a singer
@@ -40,11 +40,11 @@ Flagged notes can get a second opinion from an automatic repeat check and, optio
 
 ### Optional cloud transcription
 
-Song Lab is on-device by default. A cloud service is opt-in and only runs when you open **Cloud transcription (optional)**, enter an endpoint, tick **Use a cloud transcription service** and confirm you have the right to upload the recording. The endpoint and an optional access token stay in this browser; clearing site data removes them.
+Song Lab is on-device by default. A cloud service is opt-in and only runs when you open **Cloud transcription (optional)**, enter an endpoint, tick **Use a cloud transcription service** and confirm you have the right to use the song with it (an uploaded recording or a pasted YouTube link). The endpoint and an optional access token stay in this browser; clearing site data removes them.
 
 - The endpoint must be https (http is allowed only on localhost). A small proxy you host should hold any provider API key, so it never ships in the app.
-- The request is `POST` with `content-type: audio/wav`, `x-piano61-schema: 1` and, when set, `authorization: Bearer <token>`. The body is a mono 16-bit WAV at 22.05 kHz (about 1.3 MB per minute).
-- The response is JSON: `{"notes": [{"midi": 60, "startMs": 300, "durationMs": 500, "velocity": 90, "confidence": 0.9}], "bpm": 120}`. Only `midi` (21–108), `startMs` and `durationMs` are required; `velocity` (1–127), `confidence` (0–1) and `bpm` (40–300) are optional.
+- For an uploaded recording the request is `POST` with `content-type: audio/wav`, `x-piano61-schema: 1` and, when set, `authorization: Bearer <token>`. The body is a mono 16-bit WAV at 22.05 kHz (about 1.3 MB per minute).
+- The response is JSON: `{"notes": [{"midi": 60, "startMs": 300, "durationMs": 500, "velocity": 90, "confidence": 0.9}], "bpm": 120}`. Only `midi` (21–108), `startMs` and `durationMs` are required; `velocity` (1–127), `confidence` (0–1), `bpm` (40–300) and `durationSec` are optional.
 - Piano61 still builds the key map, chords, acts, fingering and review locally. A failed request, timeout, invalid payload or cancel message falls back to the on-device models and says why.
 - Audio leaves the device only for the endpoint you configure. Upload only recordings you may share, and keep private material off third-party services.
 
