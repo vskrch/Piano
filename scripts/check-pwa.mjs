@@ -83,6 +83,17 @@ if (!failures.length) {
     const listed = shellMatch[1].split(",").map((entry) => entry.trim()).filter(Boolean);
     if (!listed.some((entry) => /^"assets\/modelTranscription-[^"]*\.js"$/.test(entry))) fail("sw.js shell must precache the modelTranscription chunk");
     if (!listed.some((entry) => /\.wasm"$/.test(entry))) fail("sw.js shell must precache the tfjs .wasm files");
+    // The opt-in Studio pack (Demucs and CREPE full models, ONNX Runtime Web) is downloaded only by people who turn it on.
+    for (const entry of listed.map((raw) => JSON.parse(raw))) {
+      if (/onnx|(^|\/)ort[.-]|(^|\/)models\/|demucs|crepe/i.test(entry)) fail(`sw.js shell must not precache the opt-in Studio pack: ${entry}`);
+    }
+    const ortVersion = JSON.parse(readFileSync(resolve("node_modules/onnxruntime-web/package.json"), "utf8")).version;
+    for (const file of ["ort.min.mjs", "ort-wasm-simd-threaded.jsep.mjs", "ort-wasm-simd-threaded.jsep.wasm", "manifest.json", "LICENSE"]) {
+      if (!exists(`models/demucs-vocals-1/runtime-${ortVersion}/${file}`)) fail(`dist is missing the Studio runtime file ${file}`);
+    }
+    for (const file of ["models/demucs-vocals-1/manifest.json", "models/crepe-full-1/manifest.json", "models/crepe-full-1/model.onnx"]) {
+      if (!exists(file)) fail(`dist is missing the Studio pack file ${file}`);
+    }
     // The lazy chunks of Play on my piano and Song Lab must work offline on a first visit, too.
     for (const chunk of ["listenController", "songAnalysis", "cloudSettings", "cloudTranscribe", "arrange"]) {
       if (!listed.some((entry) => new RegExp(`^"assets/${chunk}-[^"]*\\.js"$`).test(entry))) fail(`sw.js shell must precache the ${chunk} chunk`);

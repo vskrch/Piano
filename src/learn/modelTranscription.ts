@@ -11,7 +11,10 @@ import { melodyFromPitch } from "./melody";
 import { createSeparator, separateVocals, type Separator } from "./separate";
 import { estimateSa, estimateSaFromAudio } from "./sa";
 import { makePracticeMap, type DetectedTone, type TranscriptionResult } from "./transcribe";
-import { createPitchModel, trackPitch, type PitchModel } from "./vocalPitch";
+import { resample } from "./resample";
+import { loadStudioRuntime } from "./studioPack";
+import { crepeFullActivations, reasonOf, separateVocalsStudio, StudioNeedsWebGpu, STUDIO_SAMPLE_RATE } from "./studioSeparate";
+import { createPitchModel, trackPitch, trackPitchWith, type PitchModel, type PitchTrack } from "./vocalPitch";
 import { fetchWeights } from "./weights";
 
 export { MODEL_SAMPLE_RATE };
@@ -269,6 +272,87 @@ export function isSungLine(notes: readonly DetectedTone[], vocals: Float32Array,
 const STAGE_WEIGHTS: Record<AnalysisStage, [number, number]> = { voice: [0, 0.12], melody: [0.12, 0.6], notes: [0.6, 1] };
 /** Without the vocal stages the instrument notes are the whole job. */
 const NOTES_ONLY_WEIGHTS: [number, number] = [0, 1];
+/** With Studio vocals the separation is most of the job (about 0.4 s of GPU time per ~6 s of song), and runs before this file's stages. */
+export const STUDIO_STAGE_WEIGHTS: Record<AnalysisStage, [number, number]> = { voice: [0, 0.6], melody: [0.6, 0.8], notes: [0.8, 1] };
+/** Frames per CREPE full batch on the GPU. */
+export const STUDIO_PITCH_BATCH = 256;
+
+/** Vocals separated by the Studio pack (WebGPU), at the 22.05 kHz of the rest of the analysis. */
+export interface StudioVocals {
+  vocals: Float32Array;
+  engine: "webgpu";
+  /** The sung pitch tracked with CREPE full on the GPU; absent when the standard tracker must do it. */
+  track?: PitchTrack;
+}
+
+/** The one line shown when Studio could not run, and the standard separator took the whole song. */
+const stopNote = (error: unknown) =>
+  error instanceof StudioNeedsWebGpu
+    ? `Studio needs WebGPU${error.message ? ` (${error.message})` : ""}; used the standard separator.`
+    : `Studio stopped (${reasonOf(error)}); used the standard separator.`;
+
+/**
+ * The wide stereo channels `studioVocals` takes. It empties the holder once the separation is done: a paused async
+ * function keeps its parameters reachable, so handing the arrays over directly would hold both channels (the
+ * biggest buffers of the job) through the whole CREPE pass.
+ */
+export interface StudioAudio {
+  left?: Float32Array | undefined;
+  right?: Float32Array | undefined;
+}
+
+/** The 44.1 kHz vocals at the 22.05 kHz of the analysis, fitted to `length` samples. */
+function fitVocals(wide: Float32Array, length: number): Float32Array {
+  const vocals = new Float32Array(length);
+  vocals.set(resample(wide, STUDIO_SAMPLE_RATE, MODEL_SAMPLE_RATE).subarray(0, length));
+  return vocals;
+}
+
+/**
+ * Studio separation of 44.1 kHz stereo audio (a mono file passes the same array twice), then the sung pitch with
+ * CREPE full on the same GPU, never throwing. Any failure of the separation (download, integrity, no WebGPU, a lost
+ * device, memory, bad output) comes back as `studio: null` and a one-line note, and the standard separator takes the
+ * whole song. A CREPE full failure keeps the Studio vocals and falls back to the standard pitch tracker. `length` is
+ * the 22.05 kHz clip's length, which the vocals are fitted to. Only the 22.05 kHz vocals outlive the separation:
+ * `audio` is emptied, and the 44.1 kHz vocals are never held in a local.
+ */
+export async function studioVocals(
+  audio: StudioAudio,
+  length: number,
+  report: (fraction: number, stage: "load" | "voice" | "melody") => void,
+  options: { load?: typeof loadStudioRuntime; separate?: typeof separateVocalsStudio; pitch?: typeof crepeFullActivations } = {},
+): Promise<{ studio: StudioVocals | null; note?: string }> {
+  let runtime: Awaited<ReturnType<typeof loadStudioRuntime>>;
+  let vocals: Float32Array;
+  try {
+    runtime = await (options.load ?? loadStudioRuntime)((value) => report(value, "load"));
+    if (!audio.left || !audio.right) throw new Error("there is no audio to separate");
+    vocals = fitVocals(await (options.separate ?? separateVocalsStudio)(runtime, audio.left, audio.right, (value) => report(value, "voice")), length);
+  } catch (error) {
+    return { studio: null, note: stopNote(error) };
+  } finally {
+    audio.left = audio.right = undefined;
+  }
+  const notes = [...runtime.status.notes];
+  let track: PitchTrack | undefined;
+  if (runtime.pitchModel) {
+    // The Demucs session is released by now: the two models never share the GPU.
+    try {
+      const crepe = await (options.pitch ?? crepeFullActivations)(runtime);
+      try {
+        track = await trackPitchWith(crepe.activations, vocals, MODEL_SAMPLE_RATE, (value) => report(value, "melody"), STUDIO_PITCH_BATCH);
+      } finally {
+        await crepe.release();
+      }
+    } catch (error) {
+      notes.push(`CREPE full stopped (${reasonOf(error)}), so the standard pitch tracker was used`);
+    }
+  }
+  return { studio: { vocals, engine: "webgpu", ...(track ? { track } : {}) }, ...(notes.length ? { note: notes.join("; ") } : {}) };
+}
+
+const separationOf = (studio?: StudioVocals) =>
+  studio ? { separation: `studio-${studio.engine}` as const, pitchModel: studio.track ? ("crepe-full" as const) : ("crepe-tiny" as const) } : {};
 
 /**
  * Song analysis on 22.05 kHz mono PCM. With the vocal models, the tune comes from the separated voice and the
@@ -280,20 +364,27 @@ export function transcribeWithModel(
   title: string,
   models: SongModels,
   onProgress: (fraction: number, stage: AnalysisStage) => void,
+  studio?: StudioVocals,
 ): TranscriptionResult {
-  const vocal = !!(models.separator && models.pitch);
+  const vocal = !!(models.pitch && (studio || models.separator));
+  // Studio vocals count only where the pitch tracker is there to use them.
+  const used = vocal ? studio : undefined;
   const report = (stage: AnalysisStage) => (value: number) => {
-    const [a, b] = vocal ? STAGE_WEIGHTS[stage] : NOTES_ONLY_WEIGHTS;
+    const [a, b] = vocal ? (studio ? STUDIO_STAGE_WEIGHTS : STAGE_WEIGHTS)[stage] : NOTES_ONLY_WEIGHTS;
     onProgress(a + (b - a) * value, stage);
   };
   const durationSec = pcm.length / MODEL_SAMPLE_RATE;
   let sung: { notes: DetectedTone[]; expressiveNotes?: DetectedTone[]; tuningCents: number } | null = null;
   let accompaniment = pcm;
-  if (models.separator && models.pitch) {
-    const vocals = separateVocals(models.separator, pcm, report("voice"));
-    const melody = melodyFromPitch(trackPitch(models.pitch, vocals, MODEL_SAMPLE_RATE, report("melody")), true);
+  if (vocal && models.pitch) {
+    const vocals = studio ? studio.vocals : separateVocals(models.separator!, pcm, report("voice"));
+    const melody = melodyFromPitch(studio?.track ?? trackPitch(models.pitch, vocals, MODEL_SAMPLE_RATE, report("melody")), true);
     if (isSungLine(melody.notes, vocals, pcm, MODEL_SAMPLE_RATE)) {
-      sung = melody;
+      // The Studio pack's pitch evidence flags notes by pitchOffset and offFraction (see arrange.ts), so its notes say so.
+      const tagStudio = (n: DetectedTone): DetectedTone => (n.source === "voice" ? { ...n, separation: "studio" } : n);
+      sung = studio
+        ? { ...melody, notes: melody.notes.map(tagStudio), ...(melody.expressiveNotes ? { expressiveNotes: melody.expressiveNotes.map(tagStudio) } : {}) }
+        : melody;
       accompaniment = new Float32Array(pcm.length);
       for (let i = 0; i < pcm.length; i++) accompaniment[i] = pcm[i]! - vocals[i]!;
     }
@@ -314,15 +405,15 @@ export function transcribeWithModel(
     const expressive = recoverVoiceGaps(recoverVoiceOnsets(sung.expressiveNotes ?? sung.notes, instruments), instruments);
     return { ...result, lead: recoverInstrumentHooks(filled, instruments, pcm, MODEL_SAMPLE_RATE, track),
       expressiveLead: recoverInstrumentHooks(expressive, instruments, pcm, MODEL_SAMPLE_RATE, track),
-      summary: { ...result.summary, melodySource: "voice", tuningCents: sung.tuningCents, ...(saPitchClass !== undefined ? { saPitchClass } : {}) } };
+      summary: { ...result.summary, ...separationOf(used), melodySource: "voice", tuningCents: sung.tuningCents, ...(saPitchClass !== undefined ? { saPitchClass } : {}) } };
   }
   const result = makePracticeMap(instruments, { durationSec, title, source: "audio" });
   const missing = !vocal && models.vocalError !== null ? { vocalModelError: models.vocalError } : {};
   // No separated voice: a lead-register pitch line stands in only when the note skyline leaps off the tune.
   const lead = leadFromPcm(pcm, MODEL_SAMPLE_RATE);
   return mixedRecordingLead(instruments, lead)
-    ? { ...result, lead, summary: { ...result.summary, ...missing, melodySource: "mix" } }
-    : { ...result, summary: { ...result.summary, ...missing, melodySource: "notes" } };
+    ? { ...result, lead, summary: { ...result.summary, ...separationOf(used), ...missing, melodySource: "mix" } }
+    : { ...result, summary: { ...result.summary, ...separationOf(used), ...missing, melodySource: "notes" } };
 }
 
 /** Onsets this close together are one strike (a chord), whatever model frame each note landed in. */

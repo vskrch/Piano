@@ -1,7 +1,8 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 /** GitHub project Pages live under /<repo>/. Set PAGES_BASE for that build; local builds stay at /. */
 const rawBase = process.env.PAGES_BASE?.trim();
@@ -12,10 +13,57 @@ const siteUrl = (() => {
   return base === "/Piano/" ? "https://vskrch.github.io/Piano/" : "";
 })();
 
+/**
+ * ONNX Runtime Web for the Studio separation pack. It stays out of the app bundle and the offline-shell precache
+ * (only people who turn the pack on download it) and out of git: the files are served from node_modules in dev and
+ * copied into dist/models/demucs-vocals-1/runtime-<version>/ after the build, with a manifest of their SHA-256 that the
+ * loader checks like the model parts. The service worker's rule for models/ caches them on first use.
+ */
+const ortDist = "node_modules/onnxruntime-web/dist";
+const ortVersion = (JSON.parse(readFileSync("node_modules/onnxruntime-web/package.json", "utf8")) as { version: string }).version;
+const STUDIO_RUNTIME_DIR = `models/demucs-vocals-1/runtime-${ortVersion}`;
+const STUDIO_RUNTIME_FILES: Record<string, string> = {
+  "ort.min.mjs": "text/javascript",
+  "ort-wasm-simd-threaded.jsep.mjs": "text/javascript",
+  "ort-wasm-simd-threaded.jsep.wasm": "application/wasm",
+};
+let runtimeManifest: string | undefined;
+const studioRuntimeManifest = () =>
+  (runtimeManifest ??= JSON.stringify({
+    version: ortVersion,
+    files: Object.keys(STUDIO_RUNTIME_FILES).map((name) => {
+      const bytes = readFileSync(join(ortDist, name));
+      return { name, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+    }),
+  }));
+
 export default defineConfig({
   base,
   plugins: [
     react(),
+    {
+      name: "piano61-studio-runtime",
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          const url = (req.url ?? "").split("?")[0]!;
+          const name = url.slice(url.lastIndexOf("/") + 1);
+          if (!url.includes(`/${STUDIO_RUNTIME_DIR}/`)) return next();
+          if (name === "manifest.json") {
+            res.setHeader("Content-Type", "application/json");
+            return void res.end(studioRuntimeManifest());
+          }
+          if (!Object.hasOwn(STUDIO_RUNTIME_FILES, name)) return next();
+          res.setHeader("Content-Type", STUDIO_RUNTIME_FILES[name]!);
+          res.end(readFileSync(join(ortDist, name)));
+        });
+      },
+      writeBundle(options) {
+        const target = join(options.dir ?? "dist", STUDIO_RUNTIME_DIR);
+        mkdirSync(target, { recursive: true });
+        for (const name of Object.keys(STUDIO_RUNTIME_FILES)) copyFileSync(join(ortDist, name), join(target, name));
+        writeFileSync(join(target, "manifest.json"), studioRuntimeManifest());
+      },
+    },
     {
       name: "piano61-site-url",
       transformIndexHtml(html) {

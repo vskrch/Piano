@@ -84,7 +84,7 @@ export function pitchActivations(model: PitchModel, frames: Float32Array, n: num
 }
 
 /** Fills `dest` with frame `index` (centred on index * HOP), mean-removed and scaled to unit deviation. */
-function normalizedFrame(audio: Float32Array, index: number, dest: Float32Array): void {
+export function normalizedFrame(audio: Float32Array, index: number, dest: Float32Array): void {
   const start = index * HOP - FRAME / 2;
   let sum = 0;
   for (let i = 0; i < FRAME; i++) {
@@ -185,19 +185,28 @@ export function decodePitchPath(acts: Float32Array, n: number): Int16Array {
   return path;
 }
 
-/** Pitch track of a separated vocal at 22.05 kHz (or any rate). */
-export function trackPitch(
-  model: PitchModel,
+/** A batch of normalised frames the network must turn into activations: `size` rows of 1024 samples. */
+interface ActivationRequest {
+  frames: Float32Array;
+  size: number;
+}
+
+/**
+ * The tracking itself as a coroutine, so the network behind it can be synchronous (tfjs) or not (ONNX Runtime):
+ * it yields a batch of frames, is sent that batch's activations (size x 360), and returns the track.
+ */
+function* trackSteps(
   vocals: Float32Array,
   sampleRate: number,
-  onProgress: (fraction: number) => void = () => undefined,
-): PitchTrack {
+  onProgress: (fraction: number) => void,
+  batchSize: number,
+): Generator<ActivationRequest, PitchTrack, Float32Array> {
   const audio = resample(vocals, sampleRate, PITCH_RATE);
   const frames = 1 + Math.floor(audio.length / HOP);
   const levelDb = frameLevels(audio, frames);
   const midi = new Float32Array(frames).fill(Number.NaN);
   const confidence = new Float32Array(frames);
-  const batch = new Float32Array(BATCH * FRAME);
+  const batch = new Float32Array(batchSize * FRAME);
   for (let start = 0; start < frames;) {
     if (levelDb[start]! < GATE_DB) {
       start++;
@@ -208,10 +217,10 @@ export function trackPitch(
     // One gated region: activations, then its own Viterbi path, so memory follows the longest phrase.
     const n = end - start;
     const acts = new Float32Array(n * BINS);
-    for (let b = 0; b < n; b += BATCH) {
-      const size = Math.min(BATCH, n - b);
+    for (let b = 0; b < n; b += batchSize) {
+      const size = Math.min(batchSize, n - b);
       for (let k = 0; k < size; k++) normalizedFrame(audio, start + b + k, batch.subarray(k * FRAME, (k + 1) * FRAME));
-      acts.set(pitchActivations(model, batch, size), b * BINS);
+      acts.set(yield { frames: batch, size }, b * BINS);
     }
     const path = decodePitchPath(acts, n);
     for (let k = 0; k < n; k++) {
@@ -233,4 +242,35 @@ export function trackPitch(
   }
   onProgress(1);
   return { midi, confidence, levelDb };
+}
+
+/** Pitch track of a separated vocal at 22.05 kHz (or any rate). */
+export function trackPitch(
+  model: PitchModel,
+  vocals: Float32Array,
+  sampleRate: number,
+  onProgress: (fraction: number) => void = () => undefined,
+): PitchTrack {
+  const steps = trackSteps(vocals, sampleRate, onProgress, BATCH);
+  let step = steps.next();
+  while (!step.done) step = steps.next(pitchActivations(model, step.value.frames, step.value.size));
+  return step.value;
+}
+
+/**
+ * The same track, with the activations from `activations(frames, n)` (n x 360 for n normalised 1024-sample frames):
+ * a network that runs asynchronously, such as CREPE full on ONNX Runtime. Gating, region splitting and the Viterbi
+ * decode are the code `trackPitch` runs.
+ */
+export async function trackPitchWith(
+  activations: (frames: Float32Array, n: number) => Promise<Float32Array>,
+  vocals: Float32Array,
+  sampleRate: number,
+  onProgress: (fraction: number) => void = () => undefined,
+  batchSize = BATCH,
+): Promise<PitchTrack> {
+  const steps = trackSteps(vocals, sampleRate, onProgress, batchSize);
+  let step = steps.next();
+  while (!step.done) step = steps.next(await activations(step.value.frames, step.value.size));
+  return step.value;
 }

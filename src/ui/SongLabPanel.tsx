@@ -7,6 +7,7 @@ import type { TranscriptionResult } from "../learn/transcribe";
 import { SONG_LIMIT_MB, SONG_LIMIT_SECONDS } from "../learn/songAnalysis";
 import { MIDI_MIN, MIDI_MAX, noteName } from "../music/pitch";
 import { extractYouTubeId } from "../learn/youtube";
+import { loadStudioSettings, saveStudioSettings } from "../learn/studioSettings";
 import { cloudConfig, loadCloudSettings, saveCloudSettings, type CloudSettings } from "./cloudSettings";
 import { NoteReview } from "./NoteReview";
 import { PracticeControls } from "./PracticeControls";
@@ -91,6 +92,11 @@ export const SongLabPanel = memo(function SongLabPanel({
       return next;
     });
   };
+  const [studio, setStudio] = useState(() => loadStudioSettings().enabled);
+  // An analysis can turn Studio off (after a crash on this device); the switch shows what is saved when it ends.
+  useEffect(() => {
+    if (!analyzing) setStudio(loadStudioSettings().enabled);
+  }, [analyzing, result]);
   const [ytUrl, setYtUrl] = useState("");
   const [videoId, setVideoId] = useState<string | null>(null);
   const [showVideo, setShowVideo] = useState(false);
@@ -156,6 +162,23 @@ export const SongLabPanel = memo(function SongLabPanel({
             Upload MP3 / Audio
           </button>
           <span className="muted-inline">MP3, M4A, WAV or a video file · up to {SONG_LIMIT_MB} MB · up to {SONG_LIMIT_SECONDS / 60} min</span>
+        </div>
+
+        <div className="cloud-settings">
+          <label className="cloud-toggle">
+            <input
+              type="checkbox"
+              checked={studio}
+              disabled={analyzing}
+              aria-describedby="studio-help"
+              onChange={(e) => {
+                setStudio(e.target.checked);
+                saveStudioSettings({ enabled: e.target.checked });
+              }}
+            />
+            Studio separation (most accurate)
+          </label>
+          <span id="studio-help" className="muted-inline">Downloads about 165 MB once, then works offline. Needs WebGPU (recent Safari, Chrome or Edge); without it the standard separator is used. Takes a few minutes per song.</span>
         </div>
 
         <details className="cloud-settings">
@@ -274,7 +297,7 @@ export const SongLabPanel = memo(function SongLabPanel({
 
       {result && program && coach ? (
         <>
-          <div className="tone-summary">
+          <div className="tone-summary" data-separation={result.summary.separation} data-pitch-model={result.summary.pitchModel}>
             <div className="tone-meta">
               <button type="button" className="song-inputs-toggle" aria-expanded={inputsOpen} onClick={() => setInputsOpen((open) => !open)}>
                 {inputsOpen ? "Hide source" : "Change song"}
@@ -314,6 +337,7 @@ export const SongLabPanel = memo(function SongLabPanel({
                 </span>
               ) : null}
             </div>
+            {result.summary.studioNote ? <p className="muted-inline">{result.summary.studioNote}</p> : null}
             <p className="practice-plan">
               <b>Coach&apos;s plan</b>{" "}
               {result.summary.bpm > 100
