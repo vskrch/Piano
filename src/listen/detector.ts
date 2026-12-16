@@ -1,5 +1,6 @@
 import { PitchAnalyzer } from "./pitch";
 import { SpectrumAnalyzer } from "./spectrum";
+import { partialHz, PartialTracker } from "./voice";
 
 export interface HeardEvent {
   /** Stream time (s) of the estimated onset. */
@@ -62,6 +63,24 @@ const STALE_AFTER = 0.1;
 const OFF_GRID_CENTS = 30;
 /** Upper partials this wide (bins) are smeared by a sliding pitch: a piano partial holds its pitch and reads about 2.3 to 3.5. */
 const SMEARED_BINS = 4;
+/**
+ * A held voice, as opposed to a struck string, shows in the low partials of its note: its pitch wavers (a string's phase
+ * runs straight), and its level climbs after the onset and then holds (a string is loudest when struck, then decays).
+ * Voices lie between about 110 Hz and 1 kHz; outside it the tests are not used (a low piano string's fundamental swells like a hum).
+ */
+const VOICE_LO = 45;
+/** Under this a struck string's fundamental swells like a hum, so there a climb must also show in the attack of a sound that grew from silence. */
+const SWELLING_BASS = 48;
+const VOICE_HI = 84;
+const WOBBLE_RAD = 0.4;
+const CLIMB_DB = 4.3;
+const HOLD_DB = -1;
+/** A hum that rises from nothing has no hammer thump: the onset's sharpest 128-sample step is small. */
+const THUMP_DB = 13;
+const SOFT_CLIMB_DB = 5;
+const SOFT_HOLD_DB = -0.6;
+/** Partials of every other sounding note that blur a note's own partials. */
+const BLUR_PARTIALS = 16;
 const DB_FLOOR = -120;
 /** The 61-key range the app teaches. */
 const KEYBOARD_LO = 36;
@@ -87,6 +106,10 @@ export class NoteDetector {
   private readonly spectrum: SpectrumAnalyzer;
   private readonly framer = new SpectrumAnalyzer(ENERGY_N);
   private readonly pitch: PitchAnalyzer;
+  /** Follows a partial's pitch and level over the sound after the strike has settled. */
+  private readonly tracker: PartialTracker;
+  /** Follows its level from the onset itself, for a hum that is already well into its rise when it is first heard. */
+  private readonly attackTracker: PartialTracker;
   private readonly mags = new Float32Array(ENERGY_N / 2 + 1);
   private lastL = new Float32Array(ENERGY_N / 2 + 1);
   private nextL = new Float32Array(ENERGY_N / 2 + 1);
@@ -101,7 +124,7 @@ export class NoteDetector {
   private floorDb = DB_FLOOR;
   private fluxAvg = 10;
   private readonly recent = [DB_FLOOR, DB_FLOOR, DB_FLOOR];
-  private pending: { onsetTime: number; analyzeAt: number; peakDb: number } | null = null;
+  private pending: { onsetTime: number; analyzeAt: number; peakDb: number; thump: number } | null = null;
   private holdUntil = -Infinity;
   private appSounds: AppSound[] = [];
   /** Heard-grid keys already sounding just before the pending onset. */
@@ -115,6 +138,8 @@ export class NoteDetector {
     this.tuning = opts.tuning ?? { transpose: 0, cents: 0 };
     this.spectrum = new SpectrumAnalyzer(this.fftSize);
     this.pitch = new PitchAnalyzer(this.sampleRate, this.fftSize);
+    this.tracker = new PartialTracker(this.sampleRate, 1536, 0.02);
+    this.attackTracker = new PartialTracker(this.sampleRate, 1024, 0);
     this.snaps = Array.from({ length: SNAPSHOTS }, () => new Float32Array(this.fftSize));
     this.now = new Float32Array(this.fftSize / 2 + 1);
     this.pre = new Float32Array(this.fftSize / 2 + 1);
@@ -185,18 +210,18 @@ export class NoteDetector {
       this.pending = null;
       // After a gap in polling (hidden tab, suspended context) the window no longer holds the strike.
       if (time - p.analyzeAt > STALE_AFTER) return null;
-      return this.analyze(latest, time, p.onsetTime, p.peakDb);
+      return this.analyze(latest, time, p.onsetTime, p.peakDb, p.thump);
     }
     if (!loud || time < this.holdUntil) return null;
 
-    const onsetTime = this.locateOnset(latest, time);
+    const { onsetTime, thump } = this.locateOnset(latest, time);
     const appEnd = this.appSoundEnd(onsetTime);
     if (appEnd !== null) {
       this.holdUntil = appEnd;
       return null;
     }
     this.capturePre(onsetTime);
-    this.pending = { onsetTime, analyzeAt: onsetTime + (ANALYSIS_DELAY * this.fftSize) / this.sampleRate, peakDb: db };
+    this.pending = { onsetTime, analyzeAt: onsetTime + (ANALYSIS_DELAY * this.fftSize) / this.sampleRate, peakDb: db, thump };
     return null;
   }
 
@@ -228,20 +253,24 @@ export class NoteDetector {
     this.snapCount++;
   }
 
-  /** First 128-sample block of the newest samples whose energy jumps well above what came before. */
-  private locateOnset(latest: Float32Array, time: number): number {
+  /** First 128-sample block of the newest samples whose energy jumps well above what came before, and that jump (dB). */
+  private locateOnset(latest: Float32Array, time: number): { onsetTime: number; thump: number } {
     const nb = Math.min(ENERGY_N / BLOCK + 2, Math.floor(latest.length / BLOCK));
     const start = latest.length - nb * BLOCK;
     let acc = 0;
     let at = 0;
+    let thump = 0;
     for (let j = 0; j < nb; j++) {
       let e = 0;
       for (let i = 0; i < BLOCK; i++) e += latest[start + j * BLOCK + i]! ** 2;
-      if (j > 0 && at === 0 && e > 5 * (acc / j) && e > 1e-9 * BLOCK) at = j;
+      if (j > 0 && at === 0 && e > 5 * (acc / j) && e > 1e-9 * BLOCK) {
+        at = j;
+        thump = 10 * Math.log10(e / (acc / j));
+      }
       acc += e;
     }
     if (at === 0) at = nb - 4;
-    return time - ((nb - at) * BLOCK) / this.sampleRate;
+    return { onsetTime: time - ((nb - at) * BLOCK) / this.sampleRate, thump };
   }
 
   /** End of the latest announced window that covers the onset, or null when the onset is not the app's. */
@@ -283,7 +312,7 @@ export class NoteDetector {
     return [KEYBOARD_LO + this.tuning.transpose, KEYBOARD_HI + this.tuning.transpose];
   }
 
-  private analyze(latest: Float32Array, time: number, onsetTime: number, peakDb: number): HeardEvent | null {
+  private analyze(latest: Float32Array, time: number, onsetTime: number, peakDb: number, thump: number): HeardEvent | null {
     const buf = latest.length === this.fftSize ? latest : this.snaps[(this.snapCount - 1) % SNAPSHOTS]!;
     this.spectrum.magnitude(buf, this.now);
     for (let b = 0; b < this.now.length; b++) this.diff[b] = Math.max(0, this.now[b]! - SUBTRACT * this.pre[b]!);
@@ -318,9 +347,51 @@ export class NoteDetector {
     // overtones read as keys, so none of them is a mistake either.
     const sliding = notes.filter((n) => Math.abs(cents.get(n)! - this.tuning.cents) > OFF_GRID_CENTS || width.get(n)! > SMEARED_BINS);
     const strongest = notes.reduce((a, n) => (salience.get(n)! > salience.get(a)! ? n : a));
-    const unsure = sliding.includes(strongest) ? notes : sliding;
+    const voiced = this.voiced(buf, notes, cents, onsetTime, time, thump);
+    // The loudest note speaks for the event: a quiet hum beside a struck key must not take the key down with it.
+    const unsure = sliding.includes(strongest) || voiced.loud ? notes : notes.filter((n) => sliding.includes(n) || voiced.notes.some((v) => this.related(n, v)));
     this.last = { onsetTime, keys: notes.map((n) => n + this.tuning.transpose) };
     return { onsetTime, analysisTime: time, notes, salience, levelDb: peakDb, cents, transpose: this.tuning.transpose, ...(unsure.length > 0 ? { unsure } : {}) };
+  }
+
+  /** True when heard notes a and b are the same pitch, or one is an upper partial of the other. */
+  private related(a: number, b: number): boolean {
+    const t = this.tuning.transpose;
+    return a === b || isPartialOf(a + t, b + t) || isPartialOf(b + t, a + t);
+  }
+
+  /**
+   * Notes whose low partials behave like a voice's, and whether the loudest note is one of them. Only partials that no
+   * other sounding note blurs are used, and a partial whose level sags and recovers (a second strike) is dropped.
+   */
+  private voiced(buf: Float32Array, notes: number[], cents: Map<number, number>, onsetTime: number, time: number, thump: number): { notes: number[]; loud: boolean } {
+    const onset = buf.length - (time - onsetTime) * this.sampleRate;
+    // Nothing ringing and no hammer thump at the onset: the sound grew from silence.
+    const soft = this.ringing.length === 0 && thump < THUMP_DB;
+    const heard = notes.map((n) => {
+      const key = n + this.tuning.transpose;
+      return { n, key, hz: 440 * 2 ** ((key - 69) / 12 + cents.get(n)! / 1200) };
+    });
+    const ringing = this.ringing.map((key) => ({ key, hz: 440 * 2 ** ((key - 69) / 12 + this.tuning.cents / 1200) }));
+    const voice: number[] = [];
+    let loudest = -1;
+    let level = 0;
+    for (const { n, key, hz } of heard) {
+      const others = [...heard.filter((o) => o.n !== n), ...ringing].flatMap((o) => Array.from({ length: BLUR_PARTIALS }, (_, i) => partialHz(o.key, o.hz, i + 1)));
+      const s = this.tracker.measure(buf, onset, key, hz, others);
+      if (!s) continue;
+      if (s.level > level) [loudest, level] = [n, s.level];
+      if (!s.clear || key < VOICE_LO || key > VOICE_HI) continue;
+      const grewFromSilence = soft && this.risesFromSilence(buf, onset, key, hz, others);
+      const climbs = s.rise >= CLIMB_DB && s.hold >= HOLD_DB && (key >= SWELLING_BASS || grewFromSilence);
+      if (s.wobble >= WOBBLE_RAD || climbs || grewFromSilence) voice.push(n);
+    }
+    return { notes: voice, loud: voice.includes(loudest) };
+  }
+
+  private risesFromSilence(buf: Float32Array, onset: number, key: number, hz: number, others: readonly number[]): boolean {
+    const s = this.attackTracker.measure(buf, onset, key, hz, others);
+    return s !== null && s.clear && s.rise >= SOFT_CLIMB_DB && s.hold >= SOFT_HOLD_DB;
   }
 
   /** Notes in the evidence spectrum, on the key grid, with the tuning applied. */

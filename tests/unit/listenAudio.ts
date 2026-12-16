@@ -215,3 +215,70 @@ export function poll(det: NoteDetector, stream: Float32Array, r: () => number): 
   }
   return events;
 }
+
+export type VoiceKind = "mm" | "la" | "ta";
+
+/**
+ * A voiced syllable on `key`, exactly in tune on average, as a seeded synthetic: "mm" is a hum (60-120 ms attack, a strong
+ * fundamental with steeply falling partials), "la" a sung vowel through formants (25-40 ms attack), "ta" a 5-10 ms noise burst
+ * and then the held vowel. All carry 5.5 Hz vibrato of 20-30 cents (times `vibrato`) plus a slow pitch drift, a 0.8 s sustain and a short release.
+ * The result starts at its first sound and has an RMS of `rmsDb` dBFS over its sustain.
+ */
+export function voice(kind: VoiceKind, key: number, r: () => number, rmsDb: number, vibrato = 1): Float32Array {
+  const burst = kind === "ta" ? Math.round((0.005 + 0.005 * r()) * SR) : 0;
+  const attack = Math.round((kind === "mm" ? 0.06 + 0.06 * r() : kind === "la" ? 0.025 + 0.015 * r() : 0.01) * SR);
+  const sustain = Math.round(0.8 * SR);
+  const release = Math.round(0.08 * SR);
+  const n = burst + attack + sustain + release;
+  const out = new Float32Array(n);
+  const f0 = 440 * 2 ** ((key - 69) / 12);
+  const depth = (20 + 10 * r()) * vibrato;
+  const vphase = 2 * Math.PI * r();
+  const driftPhase = 2 * Math.PI * r();
+  const formants = [[700, 110], [1220, 120], [2600, 160]] as const;
+  let phase = 2 * Math.PI * r();
+  for (let i = 0; i < n - burst; i++) {
+    const t = i / SR;
+    const cents = depth * Math.sin(2 * Math.PI * 5.5 * t + vphase) + 4 * Math.sin(2 * Math.PI * 0.9 * t + driftPhase);
+    const f = f0 * 2 ** (cents / 1200);
+    phase += (2 * Math.PI * f) / SR;
+    let v = 0;
+    for (let h = 1; h * f < 5000; h++) {
+      let g = 1;
+      if (kind === "mm") g = h ** -2.5;
+      else for (const [fc, bw] of formants) g += 3 / (1 + ((h * f - fc) / bw) ** 2);
+      v += (kind === "mm" ? g : g / h ** 0.8) * Math.sin(h * phase);
+    }
+    const up = Math.min(1, i / attack);
+    const down = Math.min(1, (n - burst - i) / release);
+    out[burst + i] = v * 0.5 * (1 - Math.cos(Math.PI * up)) * Math.min(1, down);
+  }
+  let energy = 0;
+  const lo = burst + attack;
+  for (let i = lo; i < lo + sustain; i++) energy += out[i]! ** 2;
+  const g = dbToGain(rmsDb) / Math.sqrt(energy / sustain);
+  for (let i = 0; i < n; i++) out[i]! *= g;
+  // The consonant: a bright noise burst as loud as the vowel's peak, fading over its own length.
+  for (let i = 0; i < burst; i++) out[i] = (r() * 2 - 1) * dbToGain(rmsDb + 3) * Math.exp((-3 * i) / burst);
+  return out;
+}
+
+/** A voice alone in the room: -70 dBFS noise, then the syllable 0.5 s in. */
+export function voiceScene(kind: VoiceKind, key: number, r: () => number, rmsDb = -30, vibrato = 1): Scene {
+  const stream = noise(Math.round(2 * SR) + FFT, -70, r);
+  const start = FFT + Math.round(0.5 * SR);
+  addAt(stream, voice(kind, key, r, rmsDb, vibrato), start);
+  return { stream, onsets: [start / SR] };
+}
+
+/** A piano strike on `key` while someone hums "mm" on `humKey`, `humDb` below the strike's own level. */
+export function humAlong(zone: Zone, humKey: number, humDb: number, r: () => number): Scene {
+  const sc = scene([{ zone, at: 0.5 }], 1.8, r);
+  const from = zone.onset;
+  const to = Math.min(zone.pcm.length, zone.onset + Math.round(0.6 * SR));
+  let energy = 0;
+  for (let i = from; i < to; i++) energy += zone.pcm[i]! ** 2;
+  const rmsDb = 10 * Math.log10(energy / (to - from));
+  addAt(sc.stream, voice("mm", humKey, r, rmsDb + humDb), FFT + Math.round(0.5 * SR) + zone.onset);
+  return sc;
+}

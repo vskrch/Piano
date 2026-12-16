@@ -5,7 +5,10 @@ import { NoteDetector } from "../../src/listen/detector";
 import type { HeardEvent } from "../../src/listen/detector";
 import { tuningFromStrike } from "../../src/listen/calibrate";
 import { judge } from "../../src/listen/judge";
-import { attackZones, dbToGain, FFT, keyZone, noise, poll, released, rng, scene, SR } from "./listenAudio";
+import { PartialTracker } from "../../src/listen/voice";
+import { timingHits } from "../../src/ui/listenSession";
+import { attackZones, dbToGain, FFT, humAlong, keyZone, noise, poll, released, rng, scene, SR, voiceScene } from "./listenAudio";
+import type { VoiceKind } from "./listenAudio";
 
 const pct = (n: number, d: number): number => (100 * n) / d;
 /** Real-sample scenarios run many strikes; a slow CI runner with coverage instrumentation needs the headroom. */
@@ -85,6 +88,285 @@ describe("a voice", { timeout: HEAVY }, () => {
     expect(kinds).toHaveLength(42);
     expect(wrong).toBeLessThanOrEqual(10);
   });
+});
+
+describe("a voice held on a key", { timeout: HEAVY }, () => {
+  const keys = [45, 48, 52, 57, 60, 64, 67, 69];
+
+  /** What the judge says about every event of a syllable sung exactly on each key (0 cents) while a different key is expected. */
+  function sung(kind: VoiceKind): { kinds: string[]; trials: number } {
+    const kinds: string[] = [];
+    let trials = 0;
+    for (const key of keys) {
+      for (const seed of [1, 2, 3]) {
+        const r = rng(key * 10 + seed);
+        const sc = voiceScene(kind, key, r);
+        trials++;
+        for (const e of poll(detector(), sc.stream, r)) kinds.push(judge(e, [key + 7]).kind);
+      }
+    }
+    return { kinds, trials };
+  }
+
+  const report = (name: string, kinds: string[]): number => {
+    const wrong = kinds.filter((k) => k === "wrong").length;
+    console.log(`${name}: ${kinds.length} events, ${wrong} judged wrong (${pct(wrong, kinds.length).toFixed(1)}%), ${kinds.filter((k) => k === "unclear").length} unclear`);
+    return pct(wrong, kinds.length);
+  };
+
+  it("is not judged a wrong key when hummed with vibrato (a slow mm)", () => {
+    const { kinds, trials } = sung("mm");
+    expect(kinds.length).toBeGreaterThanOrEqual(trials - 2);
+    expect(report("hummed mm", kinds)).toBeLessThanOrEqual(10);
+  });
+
+  it("is not judged a wrong key when sung as a vowel with vibrato (la)", () => {
+    const { kinds, trials } = sung("la");
+    expect(kinds.length).toBeGreaterThanOrEqual(trials - 2);
+    expect(report("sung la", kinds)).toBeLessThanOrEqual(20);
+  });
+
+  it("still reads a hum with no vibrato as unclear, because it rises slowly; reports the sung syllables without it", () => {
+    for (const kind of ["mm", "la", "ta"] as const) {
+      const kinds: string[] = [];
+      for (const key of keys) {
+        for (const seed of [1, 2, 3]) {
+          const r = rng(key * 10 + seed);
+          for (const e of poll(detector(), voiceScene(kind, key, r, -30, 0).stream, r)) kinds.push(judge(e, [key + 7]).kind);
+        }
+      }
+      const wrong = report(`steady ${kind} (no vibrato)`, kinds);
+      if (kind === "mm") expect(wrong).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it("reports how often a sharp consonant before the vowel (ta) is judged a wrong key", () => {
+    const { kinds, trials } = sung("ta");
+    expect(kinds.length).toBeGreaterThanOrEqual(trials - 2);
+    report("sung ta", kinds);
+  });
+});
+
+describe("the partial tracker", () => {
+  const tracker = new PartialTracker(SR, 1536, 0.02);
+  const ONSET = 100;
+  /** 8192 samples of silence, then a tone at `hz` from ONSET with amplitude `gain(t)` and pitch `cents(t)` away from `hz`. */
+  const tone = (gain: (t: number) => number, cents: (t: number) => number = () => 0, hz = 220): Float32Array => {
+    const x = new Float32Array(FFT);
+    let phase = 0;
+    for (let i = ONSET; i < FFT; i++) {
+      const t = (i - ONSET) / SR;
+      phase += (2 * Math.PI * hz * 2 ** (cents(t) / 1200)) / SR;
+      x[i] = gain(t) * Math.sin(phase);
+    }
+    return x;
+  };
+
+  it("finds a steady tone straight and holding its level", () => {
+    const s = tracker.measure(tone(() => 0.1), ONSET, 57, 220)!;
+    expect(s.wobble).toBeLessThan(0.05);
+    expect(Math.abs(s.rise)).toBeLessThan(0.5);
+    expect(s.hold).toBeGreaterThan(-0.5);
+  });
+
+  it("finds a 25-cent vibrato wavering, more so the higher the pitch", () => {
+    const wavering = (hz: number, key: number): number => tracker.measure(tone(() => 0.1, (t) => 25 * Math.sin(2 * Math.PI * 5.5 * t), hz), ONSET, key, hz)!.wobble;
+    expect(wavering(440, 69)).toBeGreaterThan(0.4);
+    expect(wavering(440, 69)).toBeGreaterThan(wavering(220, 57));
+  });
+
+  it("finds a struck tone, loudest at the start and then dying away", () => {
+    const s = tracker.measure(tone((t) => 0.1 * Math.exp(-t / 0.1)), ONSET, 57, 220)!;
+    expect(s.hold).toBeLessThan(-4);
+    expect(s.rise).toBeLessThan(0.5);
+  });
+
+  it("finds a tone that swells over 100 ms climbing, and then holding", () => {
+    const s = tracker.measure(tone((t) => 0.1 * Math.min(1, t / 0.1)), ONSET, 57, 220)!;
+    expect(s.rise).toBeGreaterThan(5);
+    expect(s.hold).toBeGreaterThan(-0.5);
+  });
+
+  it("is quieter for a pitch that is not there", () => {
+    const x = tone(() => 0.1);
+    expect(tracker.measure(x, ONSET, 64, 330)!.level).toBeLessThan(tracker.measure(x, ONSET, 57, 220)!.level / 20);
+  });
+
+  it("will not judge a sound with too little after its onset, a pitch with no partial in range, or a window it cannot hold", () => {
+    expect(tracker.measure(tone(() => 0.1).subarray(0, 3000), ONSET, 57, 220)).toBeNull();
+    expect(tracker.measure(tone(() => 0.1, () => 0, 6000), ONSET, 100, 6000)).toBeNull();
+    expect(() => new PartialTracker(SR, 2048, 0)).toThrow(RangeError);
+    expect(() => new PartialTracker(SR, 1534, 0)).toThrow(RangeError);
+  });
+
+  it("gives no verdict from partials that another note's partial blurs, though it still reports the level", () => {
+    const x = tone(() => 0.1);
+    const alone = tracker.measure(x, ONSET, 57, 220)!;
+    const beside = tracker.measure(x, ONSET, 57, 220, [260, 520, 780, 1040, 1300, 1560])!;
+    expect(alone.clear).toBe(true);
+    expect(beside.clear).toBe(false);
+    expect(beside.level).toBeCloseTo(alone.level, 6);
+    // A partial 70 Hz from every partial of the other note is clear of it (the Hann main lobe is 62 Hz wide here).
+    expect(tracker.measure(x, ONSET, 57, 220, [290, 510, 730, 950, 1170, 1390])!.clear).toBe(true);
+  });
+
+  it("gives no verdict from a partial that drops sharply or sinks and recovers, as a second strike makes it", () => {
+    const struckAgain = tone((t) => (t > 0.07 ? 0.1 : 0.1 * Math.exp(-t / 0.05)) * (t > 0.06 && t < 0.075 ? 0.05 : 1));
+    expect(tracker.measure(struckAgain, ONSET, 57, 220)!.clear).toBe(false);
+    const sinks = tone((t) => (t < 0.03 ? 0.1 : t < 0.09 ? 0.1 * Math.exp(-(t - 0.03) / 0.03) : 0.1 * (1 - Math.exp(-(t - 0.09) / 0.02) * 0.8)));
+    expect(tracker.measure(sinks, ONSET, 57, 220)!.clear).toBe(false);
+  });
+});
+
+/** Struck keys the detector marked unsure at the strikes of `onsets`; `keys[i]` are the keys struck at `onsets[i]`. */
+function struckUnsure(events: HeardEvent[], onsets: number[], keys: number[][]): string[] {
+  const out: string[] = [];
+  onsets.forEach((t, i) => {
+    const e = events.find((q) => Math.abs(q.onsetTime - t) < 0.08);
+    for (const k of keys[i]!) if (e?.unsure?.includes(k)) out.push(`${k}@${t.toFixed(2)}`);
+  });
+  return out;
+}
+
+describe("struck piano keys are never marked unsure", { timeout: HEAVY }, () => {
+  it("in triads, dyads and octave dyads, whose notes share partials", () => {
+    const chords = [[60, 64, 67], [57, 60, 64], [53, 57, 60], [43, 50, 55], [72, 76, 79], [48, 55], [64, 67], [60, 72], [43, 55]];
+    const bad: string[] = [];
+    let n = 0;
+    for (const notes of chords) {
+      for (const layer of [1, 2, 3]) {
+        for (const seed of [1, 2, 3]) {
+          const r = rng(seed * 77 + layer + notes[0]!);
+          const at = notes.map(() => 0.4 + r() * 0.02);
+          const gain = notes.map(() => (r() - 0.5) * 4);
+          const r2 = rng(seed * 31 + layer + notes[0]!);
+          const sc = scene(notes.map((m, i) => ({ zone: keyZone(m, layer), at: at[i]!, gainDb: gain[i]! })), 1.0, r2);
+          const events = poll(detector(), sc.stream, r2);
+          n++;
+          const e = events[0];
+          if (e && notes.some((m) => e.unsure?.includes(m))) bad.push(`${notes.join(",")}/L${layer}s${seed}`);
+          // Play in time scores a struck key only if it is not unsure.
+          if (e && notes.some((m) => e.notes.includes(m) && !timingHits(e, 0).some((h) => h.midi === m))) bad.push(`${notes.join(",")}/L${layer}s${seed} dropped from timing`);
+        }
+      }
+    }
+    console.log(`chords and dyads (${n}): struck keys unsure or dropped ${bad.length} ${bad.join(" ")}`);
+    expect(bad).toEqual([]);
+  });
+
+  it("in chord changes, pedalled melodies and legato pairs, where earlier notes still ring", () => {
+    const bad: string[] = [];
+    const changes: [number[], number[]][] = [[[60, 64, 67], [60, 65, 69]], [[60, 64, 67], [59, 62, 67]], [[48, 55], [48, 57]], [[57, 60, 64], [57, 62, 65]], [[55, 59, 62], [55, 60, 64]], [[53, 57, 60], [53, 58, 62]]];
+    for (const [a, b] of changes) {
+      for (const layer of [1, 2, 3]) {
+        const r = rng(a[0]! + b[1]! + layer);
+        const sc = scene([...a.map((m) => ({ zone: keyZone(m, layer), at: 0.4 })), ...b.map((m) => ({ zone: keyZone(m, layer), at: 1.2 }))], 2.0, r);
+        bad.push(...struckUnsure(poll(detector(), sc.stream, r), [sc.onsets[0]!, sc.onsets[a.length]!], [a, b]));
+      }
+    }
+    const lines = [[60, 62, 64, 65, 67, 65, 64, 62, 60], [67, 64, 60, 64, 67, 72, 67, 64], [55, 60, 64, 67, 64, 60, 55]];
+    for (const line of lines) {
+      for (const gap of [0.25, 0.35, 0.5]) {
+        for (const layer of [1, 2, 3]) {
+          const r = rng(layer * 7 + line[1]!);
+          const sc = scene(line.map((m, i) => ({ zone: keyZone(m, layer), at: 0.4 + i * gap })), 0.4 + line.length * gap + 0.6, r);
+          bad.push(...struckUnsure(poll(detector(), sc.stream, r), sc.onsets, line.map((m) => [m])));
+        }
+      }
+    }
+    const pairs: [number, number][] = [[60, 64], [60, 67], [64, 60], [48, 55], [72, 67], [57, 62], [66, 61], [69, 76], [53, 60], [62, 59]];
+    for (const [a, b] of pairs) {
+      for (const layer of [1, 2, 3]) {
+        const r = rng(a * 100 + b + layer);
+        const sc = scene([{ zone: keyZone(a, layer), at: 0.4 }, { zone: keyZone(b, layer), at: 0.8 }], 1.6, r);
+        bad.push(...struckUnsure(poll(detector(), sc.stream, r), sc.onsets, [[a], [b]]));
+      }
+    }
+    console.log(`changes, melodies, legato: struck keys unsure ${bad.length} ${bad.join(" ")}`);
+    expect(bad).toEqual([]);
+  });
+
+  it("when the same key is struck again 0.3 to 0.5 s later", () => {
+    const bad: string[] = [];
+    for (const gap of [0.3, 0.4, 0.5]) {
+      for (const layer of [1, 2, 3]) {
+        for (const k of [48, 55, 60, 64, 67, 72, 79]) {
+          const r = rng(k * 10 + layer);
+          const z = keyZone(k, layer);
+          const sc = scene([{ zone: z, at: 0.4 }, { zone: z, at: 0.4 + gap }], 0.4 + gap + 0.8, r);
+          bad.push(...struckUnsure(poll(detector(), sc.stream, r), sc.onsets, [[k], [k]]));
+        }
+      }
+    }
+    console.log(`re-strikes at 0.3 to 0.5 s: struck keys unsure ${bad.length} ${bad.join(" ")}`);
+    expect(bad).toEqual([]);
+  });
+
+  /** Four strikes of a key (or an octave tremolo), 120 ms apart, `crescendo` dB louder each time; every strike lands inside the last one's analysis window. */
+  function fast(offsets: number[], crescendo: number): { strikes: number; hits: number; unsure: number } {
+    const out = { strikes: 0, hits: 0, unsure: 0 };
+    for (const base of [36, 43, 48, 52, 55, 60, 64, 67, 72]) {
+      const strikes = offsets.map((d, i) => ({ zone: keyZone(base + d, 1), at: 0.4 + i * 0.12, gainDb: crescendo * (i - offsets.length + 1) }));
+      const sc = scene(strikes, 0.4 + offsets.length * 0.12 + 0.8, rng(base));
+      const events = poll(detector(), sc.stream, rng(base + 5));
+      sc.onsets.forEach((t, i) => {
+        const key = base + offsets[i]!;
+        const e = events.find((q) => Math.abs(q.onsetTime - t) < 0.06);
+        out.strikes++;
+        if (e && timingHits(e, 0).some((h) => h.midi === key)) out.hits++;
+        if (e?.unsure?.includes(key)) out.unsure++;
+      });
+    }
+    return out;
+  }
+
+  // Play in time hits before the voice test existed: 11 and 12 of 36 repeated strikes, 14 of 54 octave tremolo strikes.
+  for (const [name, offsets, crescendo, floor] of [
+    ["repeated at the same loudness", [0, 0, 0, 0], 0, 11],
+    ["repeated 3 dB louder each time", [0, 0, 0, 0], 3, 12],
+    ["repeated 6 dB louder each time", [0, 0, 0, 0], 6, 12],
+    ["as an octave tremolo", [0, 12, 0, 12, 0, 12], 0, 14],
+  ] as const) {
+    it(`in notes ${name} 120 ms apart, and Play in time hears as many as before`, () => {
+      const t = fast([...offsets], crescendo);
+      console.log(`120 ms ${name}: ${t.strikes} strikes, Play in time hits ${t.hits}, struck keys unsure ${t.unsure}`);
+      expect(t.unsure).toBe(0);
+      expect(t.hits).toBeGreaterThanOrEqual(floor);
+    });
+  }
+});
+
+describe("humming along while playing", { timeout: HEAVY }, () => {
+  /** A struck key with a hum `humDb` below it on `key + offset`; the learner's key is expected. */
+  function along(offset: number): { n: number; pass: number; wrong: number; ownUnsure: number; misses: string[] } {
+    const out = { n: 0, pass: 0, wrong: 0, ownUnsure: 0, misses: [] as string[] };
+    for (const layer of [1, 2, 3]) {
+      for (const key of [48, 55, 60, 64, 67, 72]) {
+        for (const seed of [1, 2]) {
+          const r = rng(key * 7 + layer * 3 + seed);
+          const sc = humAlong(keyZone(key, layer), key + offset, -10, r);
+          const e = poll(detector(), sc.stream, r).find((q) => Math.abs(q.onsetTime - sc.onsets[0]!) < 0.08);
+          out.n++;
+          const kind = e ? judge(e, [key]).kind : "none";
+          if (kind === "pass") out.pass++;
+          else out.misses.push(`${key}/L${layer}s${seed}:${kind}`);
+          if (kind === "wrong") out.wrong++;
+          if (e?.unsure?.includes(key)) out.ownUnsure++;
+        }
+      }
+    }
+    return out;
+  }
+
+  for (const [name, offset] of [["the same key", 0], ["a major third above", 4], ["a fourth below", -5]] as const) {
+    it(`still passes the struck key with a quiet hum on ${name}, and never counts it unsure`, () => {
+      const t = along(offset);
+      console.log(`hum along on ${name}: ${t.n} strikes, pass ${pct(t.pass, t.n).toFixed(1)}%, wrong ${t.wrong}, struck key unsure ${t.ownUnsure} ${t.misses.join(" ")}`);
+      expect(pct(t.pass, t.n)).toBeGreaterThanOrEqual(90);
+      expect(t.wrong).toBe(0);
+      expect(t.ownUnsure).toBe(0);
+    });
+  }
 });
 
 describe("legato", { timeout: HEAVY }, () => {

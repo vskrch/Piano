@@ -37,10 +37,10 @@ If your keyboard has transpose pressed, or is tuned away from standard pitch, it
 
 ## Good to know
 
-- Talking, counting aloud or singing near the iPad can be heard as notes. A voice slides in pitch, so it is usually shown as heard but not counted wrong; a steady hum can still count as a wrong note.
+- Talking, counting aloud or singing near the iPad can be heard as notes, but it is rarely counted wrong. A voice between the keys, a sliding or wavering voice (vibrato), and a hum or sung note that swells up over about 60 ms or more and holds a fairly even loudness are shown as heard and almost never counted as a mistake, even when they sit exactly on a key (in our tests about 0 to 10 percent still did). A quiet hum under a key you play is ignored too, while the key you play still counts. A voice that starts quickly (an attack of about 30 ms or less, or a sharp "ta") and holds perfectly steady, with no vibrato, is **not** ignored and can count as a wrong note. Neither is a hum that is already going before you play, or a voice below about 110 Hz or above about 1 kHz (a whistle, or a very high voice). Keys you strike are not ignored in our chord, repeated-note and legato tests. In a very echoey room (a long reverb about as loud as the piano itself) a few chord notes may not be scored in Play in time, about 3% fewer than before.
 - The mic ignores the app's own sound. In Wait for me, a note you play at the same moment as the app (the other hand, Hear it, Show me) is not judged. In Play in time with one hand, a note you play together with the app's other-hand note may not be heard and can count as missed. The same goes for notes right on a count-in or metronome click. While Song Lab's **Original** plays, nothing is judged.
 - The app's own sound follows its **Transpose** and part octaves: with Transpose at +2, an app note on C4 is heard as D4 and is still ignored. Check my keyboard is separate: it only describes your keyboard.
-- The **Watch here** video in Song Lab is not marked as the app's own sound, so pause the video, or turn off Play on my piano, while it plays.
+- While the **Watch here** video in Song Lab plays, Play on my piano shows what it hears but does not judge it; when you pause the video it judges again. If the player cannot report its state, an open player counts as playing.
 - The plain-HTTP `npm run ipad` preview can't use the microphone on a real iPad. Use the published site.
 
 ## Tips and limits
