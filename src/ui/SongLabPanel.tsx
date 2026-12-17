@@ -11,7 +11,9 @@ import { probeYouTubeAudioHelper } from "../learn/youtubeAudio";
 import { loadStudioSettings, saveStudioSettings } from "../learn/studioSettings";
 import { cloudConfig, loadCloudSettings, saveCloudSettings, type CloudSettings } from "./cloudSettings";
 import { NoteReview } from "./NoteReview";
+import { thenLabels } from "./stepView";
 import { PracticeControls } from "./PracticeControls";
+import { StepCard, useCenterStep } from "./StepCard";
 import { attachVideo, videoEmbedSrc } from "./videoAudio";
 import "./panels.css";
 
@@ -30,6 +32,8 @@ interface SongLabPanelProps {
   originalFile: File | null;
   originalAudio: React.RefObject<HTMLAudioElement | null>;
   onOriginalPlay: () => void;
+  onOriginalStop: () => void;
+  onOriginalSeek: () => void;
   onPreview: (notes: number[]) => void;
   onRevise: (program: PracticeProgram, index: number) => void;
   result: TranscriptionResult | null;
@@ -44,6 +48,8 @@ interface SongLabPanelProps {
   coach: CoachSnapshot | null;
   currentStep: PracticeStep | null;
   judgement: string | null;
+  /** The step the music (or the original recording) is playing; null when nothing plays. */
+  playStep: number | null;
   controls: ControlsProps;
   onArrangement: (level: Arrangement) => void;
   onUploadFile: (file: File) => void;
@@ -53,6 +59,7 @@ interface SongLabPanelProps {
   onRunSample: () => void;
   onSelectAct: (actIndex: number | null) => void;
   onJumpStep: (index: number) => void;
+  onStepBy: (delta: -1 | 1) => void;
   onExportMidi: () => void;
 }
 
@@ -62,6 +69,8 @@ export const SongLabPanel = memo(function SongLabPanel({
   originalFile,
   originalAudio,
   onOriginalPlay,
+  onOriginalStop,
+  onOriginalSeek,
   onPreview,
   onRevise,
   result,
@@ -75,6 +84,7 @@ export const SongLabPanel = memo(function SongLabPanel({
   coach,
   currentStep,
   judgement,
+  playStep,
   controls,
   onArrangement,
   onUploadFile,
@@ -83,6 +93,7 @@ export const SongLabPanel = memo(function SongLabPanel({
   onRunSample,
   onSelectAct,
   onJumpStep,
+  onStepBy,
   onExportMidi,
 }: SongLabPanelProps) {
   const outOfRange = useMemo(() => program?.steps.some(step => step.strikes?.some(t => t.midi < MIDI_MIN || t.midi > MIDI_MAX)) ?? false, [program]);
@@ -146,12 +157,19 @@ export const SongLabPanel = memo(function SongLabPanel({
     };
   }, [originalFile, originalAudio]);
   // Keep long songs responsive while the coach advances through the full map.
-  const actIndex = coach?.activeActIndex ?? (program && program.steps.length > 120 ? currentStep?.actIndex : null);
-  const visibleAct = actIndex == null ? undefined : program?.acts[actIndex];
+  const range = coach?.range ?? null;
+  const playing = playStep != null ? program?.steps[playStep] ?? null : null;
+  const shownIndex = playing?.index ?? currentStep?.index ?? -1;
+  const actIndex = coach?.activeActIndex ?? (program && program.steps.length > 120 ? (playing ?? currentStep)?.actIndex : null);
+  const visibleAct = range || actIndex == null ? undefined : program?.acts[actIndex];
   const flagged = useMemo(() => program?.steps.filter(s => s.reviewReason) ?? [], [program]);
   // A "likely right" note keeps its flag (only a person clears it), so say how many of the flags are that.
   const likelyRight = useMemo(() => flagged.filter(s => s.reviewReason === REPEAT_CONFIRMED).length, [flagged]);
-  const visibleSteps = !program ? [] : visibleAct ? program.steps.slice(visibleAct.stepStart, visibleAct.stepEnd) : program.steps;
+  const visibleSteps = !program ? [] : range ? program.steps.slice(range.start, range.end) : visibleAct ? program.steps.slice(visibleAct.stepStart, visibleAct.stepEnd) : program.steps;
+
+  const timeline = useRef<HTMLDivElement>(null);
+  useCenterStep(timeline, `${program?.id}:${shownIndex}:${visibleSteps.length}`);
+  const wholePiece = coach != null && coach.activeActIndex === null && range === null;
 
   return (
     <section className="studio-panel" aria-label="Song to Keys Studio">
@@ -349,7 +367,7 @@ export const SongLabPanel = memo(function SongLabPanel({
               {originalFile ? (
                 <label className="original-track">
                   Original
-                  <audio ref={originalAudio} controls preload="metadata" aria-label="Original recording" onPlay={onOriginalPlay} />
+                  <audio ref={originalAudio} controls preload="metadata" aria-label="Original recording" onPlay={onOriginalPlay} onPause={onOriginalStop} onEnded={onOriginalStop} onSeeked={onOriginalSeek} />
                 </label>
               ) : null}
               <span className="pill accent">Key: {program.keySignature}</span>
@@ -437,19 +455,23 @@ export const SongLabPanel = memo(function SongLabPanel({
           <div className="coach-bar">
             <div className="coach-main">
               <div className={`coach-feedback ${coach.feedbackKind}`} aria-live="polite">
-                {currentStep && controls.mode === "wait" ? (
-                  <>
-                    <span className="next-tag">Step {currentStep.index + 1}</span>
-                    <strong>{currentStep.label}</strong>
-                    <span className="cue-list">
-                      {currentStep.cues.map((c) => (
-                        <span key={`${c.hand}-${c.midi}`} className={`cue-chip ${c.hand === "LH" ? "lh" : ""} ${coach.matchedNotes.includes(c.midi) ? "matched" : ""} ${coach.autoNotes.includes(c.midi) ? "auto" : ""}`}>
-                          {c.note} · {c.hand} {c.finger}
-                        </span>
-                      ))}
-                    </span>
-                    <span className="feedback-msg">{coach.feedback}</span>
-                  </>
+                {playing ? (
+                  <StepCard step={playing} tag="Playing" matched={[]} auto={[]} message={judgement} />
+                ) : currentStep && controls.mode === "wait" ? (
+                  <StepCard
+                    step={currentStep}
+                    tag={`Step ${currentStep.index + 1}`}
+                    matched={coach.matchedNotes}
+                    auto={coach.autoNotes}
+                    message={coach.feedback}
+                    nav={{
+                      onPrev: () => onStepBy(-1),
+                      onNext: () => onStepBy(1),
+                      atStart: coach.stepInAct <= 0,
+                      atEnd: coach.stepInAct >= coach.totalInScope - 1,
+                      then: thenLabels(program.steps, currentStep.index, coach.totalInScope - coach.stepInAct - 1),
+                    }}
+                  />
                 ) : controls.mode === "wait" ? (
                   <strong>{coach.feedback}</strong>
                 ) : (
@@ -465,8 +487,8 @@ export const SongLabPanel = memo(function SongLabPanel({
           <div className="act-strip" aria-label="Song Act Map">
             <button
               type="button"
-              className={`act-chip ${coach.activeActIndex === null ? "active" : ""}`}
-              aria-pressed={coach.activeActIndex === null}
+              className={`act-chip ${wholePiece ? "active" : ""}`}
+              aria-pressed={wholePiece}
               onClick={() => onSelectAct(null)}
             >
               <span>Full Act Map</span>
@@ -488,10 +510,10 @@ export const SongLabPanel = memo(function SongLabPanel({
             ))}
           </div>
 
-          <div className="steps-timeline" aria-label="Transcribed key steps">
+          <div className="steps-timeline" aria-label="Transcribed key steps" ref={timeline}>
             {visibleSteps.map((step) => {
-              const isCurrent = currentStep?.index === step.index;
-              const isDone = step.index < coach.stepIndex;
+              const isCurrent = shownIndex === step.index;
+              const isDone = step.index < shownIndex;
               return (
                 <button
                   key={step.index}

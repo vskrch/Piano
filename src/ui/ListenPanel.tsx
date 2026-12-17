@@ -47,7 +47,7 @@ const tuningText = (t: Tuning) => (t.transpose === 0 && Math.round(t.cents) === 
 const trickySteps = (n: number) => `${n} tricky step${n === 1 ? "" : "s"}`;
 
 /** Status, what the mic heard, the verdict and help for "Play on my piano". Shown while it is on, or to say why it stopped. */
-export function ListenPanel(p: ListenControls) {
+export function ListenPanel(p: ListenControls & { anyOctave: boolean; onAnyOctave: (on: boolean) => void }) {
   const [cal, setCal] = useState<"idle" | "waiting" | (Tuning & { heard: number })>("idle");
   // A stop ("ended", "failed") drops the pending capture, so the check starts over next time.
   useEffect(() => {
@@ -87,6 +87,9 @@ export function ListenPanel(p: ListenControls) {
   return (
     <section className="listen-panel" aria-label="Play on my piano">
       {status}
+      <label className="listen-note listen-octave">
+        <input type="checkbox" checked={p.anyOctave} onChange={(e) => p.onAnyOctave(e.target.checked)} /> Any octave counts
+      </label>
       {!p.judging ? <p className="listen-note">Listening works in step 2 · Wait for me and step 3 · Play in time.</p> : null}
       <p className="listen-heard" aria-live="polite">{p.heard ? `Heard: ${p.heard.map((n) => noteName(n)).join(" ")}` : ""}</p>
       {p.verdict ? <p className="listen-verdict">{p.verdict}</p> : null}

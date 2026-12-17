@@ -1,6 +1,6 @@
 import { memo } from "react";
 import type { HandChoice } from "../learn/coach";
-import type { PracticeMode, TimingResult } from "../learn/session";
+import { MAX_SPEED, MIN_SPEED, nudgeSpeed, SPEED_PRESETS, type PracticeMode, type TimingResult } from "../learn/session";
 import { ListenPanel, type ListenControls } from "./ListenPanel";
 
 interface PracticeControlsProps {
@@ -19,8 +19,12 @@ interface PracticeControlsProps {
   onRestart: () => void;
   onListen: () => void;
   onStartTiming: () => void;
+  /** A–B loop: A is the step marked and waiting for B; `range` is the loop once set (end exclusive). */
+  loopA: number | null;
+  range: { start: number; end: number } | null;
+  onLoopAB: () => void;
   /** "Play on my piano": the toggle shows when given; the panel while it is on, or to say why it stopped. */
-  listen?: { on: boolean; onToggle: () => void; panel: ListenControls | null };
+  listen?: { on: boolean; onToggle: () => void; panel: ListenControls | null; anyOctave: boolean; onAnyOctave: (on: boolean) => void };
 }
 
 const MODES: Array<{ id: PracticeMode; label: string; hint: string }> = [
@@ -72,11 +76,14 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
         ))}
       </div>
       <div className="segmented" role="group" aria-label="Practice speed">
-        {[0.5, 0.75, 1].map((s) => (
+        <button type="button" aria-label="Slower" disabled={p.speed <= MIN_SPEED} onClick={() => p.onSpeed(nudgeSpeed(p.speed, -1))}>−</button>
+        {SPEED_PRESETS.map((s) => (
           <button key={s} type="button" aria-pressed={p.speed === s} className={p.speed === s ? "on" : ""} onClick={() => p.onSpeed(s)}>
             {Math.round(s * 100)}%
           </button>
         ))}
+        {(SPEED_PRESETS as readonly number[]).includes(p.speed) ? null : <output className="speed-now">{Math.round(p.speed * 100)}%</output>}
+        <button type="button" aria-label="Faster" disabled={p.speed >= MAX_SPEED} onClick={() => p.onSpeed(nudgeSpeed(p.speed, 1))}>+</button>
       </div>
       <p className="mode-hint">{active.hint}{p.hand !== "both" ? ` · The app plays the ${p.hand === "right" ? "left" : "right"} hand.` : ""}</p>
       <div className="practice-actions">
@@ -87,6 +94,9 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
         )}
         <button type="button" aria-pressed={p.loop} className={p.loop ? "on" : ""} onClick={p.onToggleLoop}>
           {p.loop ? "Loop: On" : "Loop"}
+        </button>
+        <button type="button" aria-pressed={p.range != null} className={p.range ? "on" : ""} onClick={p.onLoopAB}>
+          {p.range ? `A–B: steps ${p.range.start + 1}–${p.range.end} ✕` : p.loopA != null ? `Set B · from step ${p.loopA + 1}` : "Loop A–B"}
         </button>
         <button type="button" onClick={p.onRestart}>Restart</button>
       </div>
@@ -99,7 +109,7 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
         </div>
       ) : null}
     </div>
-    {listen?.panel ? <ListenPanel {...listen.panel} /> : null}
+    {listen?.panel ? <ListenPanel {...listen.panel} anyOctave={listen.anyOctave} onAnyOctave={listen.onAnyOctave} /> : null}
     </>
   );
 });

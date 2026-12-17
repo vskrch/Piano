@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PracticeCoach, type CoachSnapshot } from "../../src/learn/coach";
 import { BEGINNER_LESSONS } from "../../src/learn/lessons";
-import type { Judgement } from "../../src/learn/session";
+import type { Judgement, PracticeMode } from "../../src/learn/session";
 import { NoteDetector, type HeardEvent } from "../../src/listen/detector";
 import type { MicHandle, MicLoss, Scheduler } from "../../src/listen/mic";
 import { createListenController, type ListenApp, type ListenView } from "../../src/ui/listenController";
@@ -207,6 +207,32 @@ describe("Play on my piano controller", () => {
     h.frame(heard([60]));
     expect(onPlayed).toHaveBeenCalledWith(60, 2);
     expect(h.app.judged).toHaveBeenCalledWith("perfect");
+  });
+
+  it("scores a play-along note with the any-octave preference only when it is on", async () => {
+    const onPlayed = vi.fn((): Judgement => "perfect");
+    const practiceRef = { current: { review: false, mode: "timing" as PracticeMode, anyOctave: true } };
+    const h = harness({ practiceRef, sessionRef: { current: { origin: 1, judge: { onPlayed } } } });
+    h.ctl.toggle(ctx);
+    await settle();
+    h.frame(heard([48]));
+    expect(onPlayed).toHaveBeenLastCalledWith(48, 2, true);
+    practiceRef.current = { review: false, mode: "timing", anyOctave: false };
+    h.frame(heard([48]));
+    expect(onPlayed).toHaveBeenLastCalledWith(48, 2);
+  });
+
+  it("lets a Wait-mode note an octave off count only when the any-octave preference is on", async () => {
+    const practiceRef = { current: { review: false, mode: "wait" as PracticeMode, anyOctave: false } };
+    const h = harness({ practiceRef });
+    h.ctl.toggle(ctx);
+    await settle();
+    h.frame(heard([48]));
+    expect(h.snap.stepIndex).toBe(0);
+    practiceRef.current = { review: false, mode: "wait", anyOctave: true };
+    h.frame(heard([48]));
+    expect(h.snap.stepIndex).toBe(1);
+    expect(h.view().panel?.verdict).toBe("✓ Right!");
   });
 
   it("judges nothing while Song Lab's Original plays", async () => {

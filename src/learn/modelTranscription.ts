@@ -10,7 +10,7 @@ import { leadFromPcm, mixedRecordingLead } from "./leadTrack";
 import { melodyFromPitch } from "./melody";
 import { createSeparator, separateVocals, type Separator } from "./separate";
 import { estimateSa, estimateSaFromAudio } from "./sa";
-import { makePracticeMap, type DetectedTone, type TranscriptionResult } from "./transcribe";
+import { makePracticeMap, withLeadKey, type DetectedTone, type TranscriptionResult } from "./transcribe";
 import { resample } from "./resample";
 import { loadStudioRuntime } from "./studioPack";
 import { crepeFullActivations, reasonOf, separateVocalsStudio, StudioNeedsWebGpu, STUDIO_SAMPLE_RATE } from "./studioSeparate";
@@ -403,16 +403,17 @@ export function transcribeWithModel(
       return notes;
     };
     const expressive = recoverVoiceGaps(recoverVoiceOnsets(sung.expressiveNotes ?? sung.notes, instruments), instruments);
-    return { ...result, lead: recoverInstrumentHooks(filled, instruments, pcm, MODEL_SAMPLE_RATE, track),
+    const tune = recoverInstrumentHooks(filled, instruments, pcm, MODEL_SAMPLE_RATE, track);
+    return withLeadKey({ ...result, lead: tune,
       expressiveLead: recoverInstrumentHooks(expressive, instruments, pcm, MODEL_SAMPLE_RATE, track),
-      summary: { ...result.summary, ...separationOf(used), melodySource: "voice", tuningCents: sung.tuningCents, ...(saPitchClass !== undefined ? { saPitchClass } : {}) } };
+      summary: { ...result.summary, ...separationOf(used), melodySource: "voice", tuningCents: sung.tuningCents, ...(saPitchClass !== undefined ? { saPitchClass } : {}) } }, tune);
   }
   const result = makePracticeMap(instruments, { durationSec, title, source: "audio" });
   const missing = !vocal && models.vocalError !== null ? { vocalModelError: models.vocalError } : {};
   // No separated voice: a lead-register pitch line stands in only when the note skyline leaps off the tune.
   const lead = leadFromPcm(pcm, MODEL_SAMPLE_RATE);
   return mixedRecordingLead(instruments, lead)
-    ? { ...result, lead, summary: { ...result.summary, ...separationOf(used), ...missing, melodySource: "mix" } }
+    ? withLeadKey({ ...result, lead, summary: { ...result.summary, ...separationOf(used), ...missing, melodySource: "mix" } }, lead)
     : { ...result, summary: { ...result.summary, ...separationOf(used), ...missing, melodySource: "notes" } };
 }
 

@@ -10,7 +10,7 @@ import { acceptsPointer, coalescedClientPoints, localFromClient } from "../input
 import { isTypingTarget, keyToMidi } from "../input/keyboard";
 import { clampFloat, clampInt } from "../input/sanitize";
 import { manualVelocity, velocityFromPosition, type ResponseCurve } from "../input/velocity";
-import { clampTo61, isBlackKey, noteName, sargamName, tonicPitchClass, MIDI_MAX, MIDI_MIN } from "../music/pitch";
+import { clampTo61, noteName, sargamName, tonicPitchClass, MIDI_MAX, MIDI_MIN } from "../music/pitch";
 import { forcedMissingFromSearch, missingApiMessages, probeCapabilities } from "../diagnostics/capabilities";
 import { TakeJournal, writeSmf, smfLossWarnings, type JournalChunk, type TakeEvent } from "../takes/journal";
 import { ReplayEngine } from "../takes/replay";
@@ -37,17 +37,20 @@ import {
   passageSeconds,
   planNotes,
   recordResult,
+  stepAtTime,
   TimingJudge,
   waitStars,
   type Judgement,
   type PlannedNote,
   type PracticeMode,
   type ProgressMap,
+  type Scope,
   type TimingResult,
 } from "../learn/session";
-import { recognizeChord, type TranscriptionResult } from "../learn/transcribe";
+import type { TranscriptionResult } from "../learn/transcribe";
 import type { AnalysisStep } from "../learn/songAnalysis";
 import { NoteHighway } from "./NoteHighway";
+import { fitsWindow, foldForCoach, followStart, loadAnyOctave, saveAnyOctave, windowAt } from "./follow";
 import type { ListenSession } from "./listenSession";
 import type { ListenApp, ListenController } from "./listenController";
 
@@ -108,6 +111,9 @@ function saveProgressMap(progress: ProgressMap): void {
   }
 }
 
+/** How far ahead (seconds) the keyboard window looks: the highway shows 2.5 s of falling notes. */
+const LOOKAHEAD_SEC = 2.5;
+
 const JUDGEMENT_TEXT: Record<Judgement, string> = {
   perfect: "Perfect!",
   good: "Good",
@@ -157,6 +163,10 @@ interface Session {
   end: number;
   program: PracticeProgram;
   notes: PlannedNote[];
+  /** Every note of the passage, both hands: what the keyboard window follows. */
+  all: PlannedNote[];
+  scope: Scope;
+  speed: number;
   judge: TimingJudge | null;
   timer: number;
   /** Elapsed lesson time at the moment the window was hidden, or null while running. */
@@ -207,7 +217,12 @@ export function App() {
   // Learning state
   const coachRef = useRef<PracticeCoach>(new PracticeCoach(EMPTY_PROGRAM));
   const studioModeRef = useRef<StudioMode>("play");
-  const practiceRef = useRef<{ review: boolean; mode: PracticeMode; hand: HandChoice; speed: number }>({ review: false, mode: "wait", hand: "both", speed: 1 });
+  const practiceRef = useRef<{ review: boolean; mode: PracticeMode; hand: HandChoice; speed: number; anyOctave: boolean }>({ review: false, mode: "wait", hand: "both", speed: 1, anyOctave: false });
+  // What the keyboard window and step follow read from timers: the view, and every planned note of the passage.
+  const followRef = useRef({ view: "2" as ViewMode, octaves: 2 });
+  const planCache = useRef<{ program: PracticeProgram; key: string; notes: PlannedNote[] } | null>(null);
+  const lastStep = useRef<number | null>(null);
+  const originalTimer = useRef<number | null>(null);
 
   const [studioMode, setStudioMode] = useState<StudioMode>("play");
   const [course, setCourse] = useState<{ units: CourseUnit[]; lessons: PracticeProgram[] } | null>(null);
@@ -219,6 +234,10 @@ export function App() {
   const [practiceMode, setPracticeMode] = useState<PracticeMode>("wait");
   const [hand, setHand] = useState<HandChoice>("both");
   const [practiceSpeed, setPracticeSpeed] = useState(1);
+  const [anyOctave, setAnyOctave] = useState(loadAnyOctave);
+  const [loopA, setLoopA] = useState<number | null>(null);
+  const [playStep, setPlayStep] = useState<number | null>(null);
+  const [originalPlaying, setOriginalPlaying] = useState(false);
   const [running, setRunning] = useState<Session["kind"] | null>(null);
   const [sessionPaused, setSessionPaused] = useState(false);
   const [timingResult, setTimingResult] = useState<TimingResult | null>(null);
@@ -316,8 +335,8 @@ export function App() {
   }, [studioMode]);
 
   useEffect(() => {
-    practiceRef.current = { review, mode: practiceMode, hand, speed: practiceSpeed };
-  }, [review, practiceMode, hand, practiceSpeed]);
+    practiceRef.current = { review, mode: practiceMode, hand, speed: practiceSpeed, anyOctave };
+  }, [review, practiceMode, hand, practiceSpeed, anyOctave]);
 
   const activeLesson = useMemo(
     () => course?.lessons.find((l) => l.id === activeLessonId) ?? course?.lessons[0] ?? null,
@@ -330,6 +349,7 @@ export function App() {
   const tonic = (studioMode === "songlab" ? songResult?.summary.saPitchClass : undefined) ?? tonicPitchClass(activeProgram?.keySignature ?? "C");
 
   const span = spanFor(view, size.w);
+  followRef.current = { view, octaves: span.octaves };
   const endMidi = view === "overview" ? MIDI_MAX : Math.min(MIDI_MAX, startMidi + span.octaves * 12);
   const layout = useMemo(() => {
     if (view === "dual") {
@@ -423,21 +443,13 @@ export function App() {
   // Keep the current target visible even when an input listener was registered earlier.
   useEffect(() => {
     if (!activeProgram || !coachSnap.targetNotes.length || view === "overview") return;
-    const lowest = Math.min(...coachSnap.targetNotes, ...coachSnap.autoNotes);
-    const minNote = isBlackKey(lowest) ? lowest - 1 : lowest;
-    const maxNote = Math.max(...coachSnap.targetNotes, ...coachSnap.autoNotes);
+    const notes = [...coachSnap.targetNotes, ...coachSnap.autoNotes];
     const spanSemi = span.octaves * 12;
-    if (maxNote - minNote > spanSemi) {
+    if (!fitsWindow(notes, spanSemi)) {
       setView("overview");
       return;
     }
-    setStartMidi((prev) => {
-      if (minNote >= prev && maxNote <= prev + spanSemi) return prev;
-      const centered = Math.round((minNote + maxNote - spanSemi) / 2);
-      const start = Math.max(MIDI_MIN, maxNote - spanSemi, Math.min(MIDI_MAX - spanSemi, minNote, centered));
-      if (!isBlackKey(start)) return start;
-      return start - 1 >= maxNote - spanSemi ? start - 1 : start + 1;
-    });
+    setStartMidi((prev) => followStart(prev, notes, spanSemi));
   }, [activeProgram, coachSnap.targetNotes, coachSnap.autoNotes, view, span.octaves]);
 
   /** Plays the other hand's notes of a step the learner just completed (Waiting mode, one hand). */
@@ -463,17 +475,20 @@ export function App() {
       const ctx = engineRef.current.context;
       const t = (ctx ? ctx.currentTime : performance.now() / 1000) - session.origin;
       const judge = session.judge;
-      queueMicrotask(() => setJudgement(JUDGEMENT_TEXT[judge.onPlayed(midi, t)]));
+      queueMicrotask(() => setJudgement(JUDGEMENT_TEXT[judge.onPlayed(midi, t, practiceRef.current.anyOctave)]));
       return;
     }
     if (session || practiceRef.current.review || practiceRef.current.mode !== "wait") return;
-    queueMicrotask(() => playCoachNote(midi));
+    queueMicrotask(() => {
+      const snap = practiceRef.current.anyOctave ? coachRef.current.snapshot() : null;
+      playCoachNote(snap ? foldForCoach(midi, true, snap.targetNotes, snap.matchedNotes) : midi);
+    });
   };
 
   /** Shows a coach transition; stars count only when a whole-lesson run (not an act, not a recheck) has just finished. */
   const showCoach = (wasCompleted: boolean, snap: CoachSnapshot) => {
     setCoachSnap(snap);
-    if (!wasCompleted && snap.completed && snap.activeActIndex === null && snap.recheck === null) {
+    if (!wasCompleted && snap.completed && snap.activeActIndex === null && snap.range === null && snap.recheck === null) {
       updateProgress(snap.programId, "wait", waitStars(snap.accuracy), snap.accuracy / 100);
     }
   };
@@ -508,11 +523,37 @@ export function App() {
     // playAccompaniment reads refs only.
   }, [review, coachSnap.stepIndex, coachSnap.programId, hand, practiceMode, practiceSpeed, studioMode, running, status]);
 
+  /** Sets the playing step only when it changes. */
+  const setStep = (step: number | null) => {
+    if (lastStep.current === step) return;
+    lastStep.current = step;
+    setPlayStep(step);
+  };
+
+  /** Every note of the passage for both hands at this speed, planned once per passage and speed. */
+  const planAll = (program: PracticeProgram, scope: Scope, speed: number): PlannedNote[] => {
+    const key = `${scope.start}:${scope.end}:${speed}`;
+    const c = planCache.current;
+    if (c?.program === program && c.key === key) return c.notes;
+    const notes = planNotes(program, scope, { hand: "both", include: "all", speed });
+    planCache.current = { program, key, notes };
+    return notes;
+  };
+
+  /** The playing step and the keyboard window follow the music; both are set only when they change. */
+  const followMusic = (program: PracticeProgram, scope: Scope, speed: number, nowSec: number, notes: readonly PlannedNote[]) => {
+    setStep(stepAtTime(program, scope, speed, nowSec));
+    const { view: shown, octaves } = followRef.current;
+    if (shown === "overview" || shown === "dual") return;
+    setStartMidi((prev) => windowAt(prev, notes, nowSec, LOOKAHEAD_SEC, octaves * 12));
+  };
+
   const finishSession = (stopped: boolean) => {
     sessionRequest.current++;
     engineRef.current.stopClicks("count");
     const session = sessionRef.current;
     if (!session) return;
+    setStep(null);
     window.clearInterval(session.timer);
     const ctx = engineRef.current.context;
     if (stopped) playerRef.current.stop(ctx ? ctx.currentTime : 0);
@@ -542,6 +583,7 @@ export function App() {
     for (const n of session.notes) if (session.origin + n.on <= now && now < session.origin + n.off) sounding.add(clampTo61(n.midi));
     sessionHeld.current = sounding;
     scheduleHeld();
+    followMusic(session.program, session.scope, session.speed, now - session.origin, session.all);
     if (now > session.end) {
       finishSession(false);
       if (coachRef.current.loopAct) startSession(session.kind);
@@ -551,6 +593,7 @@ export function App() {
   /** Listen (the app plays the passage) or Play in time (count-in, the app plays the other hand, timing scored). */
   const startSession = (kind: Session["kind"]) => {
     setReview(false);
+    stopOriginalClock();
     originalAudio.current?.pause();
     finishSession(true);
     setTimingResult(null);
@@ -576,7 +619,8 @@ export function App() {
       playerRef.current.start(notes, origin);
       const judge = kind === "timing" ? new TimingJudge(expectedNotes(program, scope, playing, speed)) : null;
       sessionRef.current = {
-        kind, origin, program, notes, judge,
+        kind, origin, program, notes, judge, scope, speed,
+        all: kind === "listen" ? notes : planAll(program, scope, speed),
         end: origin + passageSeconds(program, scope, speed) + 0.5,
         timer: window.setInterval(tickSession, 40),
         pausedElapsed: null,
@@ -588,6 +632,51 @@ export function App() {
     if (engineRef.current.state !== "ready") void startAudio().then(go);
     else go();
   };
+
+  const applyOriginalRate = () => {
+    const audio = originalAudio.current as (HTMLAudioElement & { webkitPreservesPitch?: boolean }) | null;
+    if (!audio) return;
+    const { review: reviewing, speed } = practiceRef.current;
+    audio.playbackRate = reviewing ? 1 : speed;
+    audio.preservesPitch = true;
+    if ("webkitPreservesPitch" in audio) audio.webkitPreservesPitch = true;
+  };
+  useEffect(applyOriginalRate, [review, practiceSpeed, originalFile]);
+
+  // While the original recording plays, it is the clock: steps and the keyboard window follow it.
+  const originalNow = () => {
+    const first = coachRef.current.program.steps[coachRef.current.scopeBounds().start];
+    const audio = originalAudio.current;
+    return audio && first ? (audio.currentTime - first.startMs / 1000) / practiceRef.current.speed : null;
+  };
+  const originalTick = () => {
+    const audio = originalAudio.current;
+    const { program } = coachRef.current;
+    const scope = coachRef.current.scopeBounds();
+    const now = originalNow();
+    if (!audio || audio.paused || audio.ended || practiceRef.current.review) return stopOriginalClock();
+    const { speed } = practiceRef.current;
+    if (now != null) followMusic(program, scope, speed, now, planAll(program, scope, speed));
+  };
+  const stopOriginalClock = () => {
+    if (originalTimer.current == null) return;
+    window.clearInterval(originalTimer.current);
+    originalTimer.current = null;
+    setOriginalPlaying(false);
+    setStep(null);
+  };
+  const originalPlay = () => {
+    finishSession(true);
+    applyOriginalRate();
+    if (practiceRef.current.review || originalTimer.current != null) return;
+    originalTimer.current = window.setInterval(originalTick, 40);
+    setOriginalPlaying(true);
+    originalTick();
+  };
+  useEffect(() => () => {
+    if (originalTimer.current != null) window.clearInterval(originalTimer.current);
+  }, []);
+  const originalClock = useMemo(() => (originalPlaying && !review ? originalNow : null), [originalPlaying, review]);
 
   const sessionClock = useMemo(
     () => (running ? () => {
@@ -602,6 +691,7 @@ export function App() {
     finishSession(true);
     setTimingResult(null);
     setJudgement(null);
+    setLoopA(null);
     coachRef.current.setHand(practiceRef.current.hand);
     const snap = coachRef.current.setProgram(program, actIndex);
     setCoachSnap(snap);
@@ -625,6 +715,7 @@ export function App() {
     if (nextMode !== "songlab") cancelAnalysis();
     if (nextMode === "learn" && status === "Locked" && !audioMissing) void startAudio();
     finishSession(true);
+    stopOriginalClock();
     setReview(false);
     setStudioMode(nextMode);
     if (nextMode === "learn" && activeLesson) bindProgram(activeLesson, null);
@@ -1387,13 +1478,18 @@ export function App() {
     };
   }, [allWhites, startMidi, endMidi, view]);
 
+  // Chord names need the transcription module, which stays out of the startup bundle until a chord is held.
+  const [chordName, setChordName] = useState<((notes: number[]) => string | undefined) | null>(null);
+  useEffect(() => {
+    if (held.size >= 3 && !chordName) void import("../learn/transcribe").then((m) => setChordName(() => m.recognizeChord), () => undefined);
+  }, [held.size, chordName]);
   const liveReadout = useMemo(() => {
     if (held.size === 0) return "";
     const notes = [...held].sort((a, b) => a - b);
-    const chord = notes.length >= 2 ? recognizeChord(notes) : undefined;
+    const chord = notes.length >= 2 ? chordName?.(notes) : undefined;
     const names = notes.slice(0, 4).map((m) => noteName(m)).join(" ");
     return chord ? `${chord} · ${names}` : names;
-  }, [held]);
+  }, [held, chordName]);
 
   const practiceControls = {
     mode: practiceMode,
@@ -1425,6 +1521,24 @@ export function App() {
       if (running) startSession(running);
     },
     onToggleLoop: () => setCoachSnap(coachRef.current.setLoopAct(!coachSnap.loopAct)),
+    loopA,
+    range: coachSnap.range,
+    onLoopAB: () => {
+      const coach = coachRef.current;
+      finishSession(true);
+      setTimingResult(null);
+      if (coachSnap.range) {
+        coach.clearRange();
+        setCoachSnap(coach.setLoopAct(false));
+        setLoopA(null);
+      } else if (loopA == null) {
+        setLoopA(coachSnap.stepIndex);
+      } else {
+        coach.setRange(Math.min(loopA, coachSnap.stepIndex), Math.max(loopA, coachSnap.stepIndex) + 1);
+        setCoachSnap(coach.setLoopAct(true));
+        setLoopA(null);
+      }
+    },
     onRestart: () => {
       finishSession(true);
       setTimingResult(null);
@@ -1432,12 +1546,26 @@ export function App() {
     },
     onListen: () => (running ? finishSession(true) : startSession("listen")),
     onStartTiming: () => (running ? finishSession(true) : startSession("timing")),
-    listen: { on: listenView?.on ?? false, onToggle: toggleListen, panel: listenView?.panel ?? null },
+    listen: {
+      on: listenView?.on ?? false,
+      onToggle: toggleListen,
+      panel: listenView?.panel ?? null,
+      anyOctave,
+      onAnyOctave: (on: boolean) => {
+        setAnyOctave(on);
+        saveAnyOctave(on);
+      },
+    },
   };
 
   const selectAct = (actIdx: number | null) => {
     finishSession(true);
+    setLoopA(null);
     setCoachSnap(coachRef.current.selectAct(actIdx));
+  };
+  const stepBy = (delta: -1 | 1) => {
+    finishSession(true);
+    setCoachSnap(coachRef.current.stepBy(delta));
   };
   const jumpStep = (idx: number) => {
     finishSession(true);
@@ -2209,6 +2337,7 @@ export function App() {
               coach={coachSnap}
               currentStep={currentStep}
               judgement={judgement}
+              playStep={playStep}
               controls={practiceControls}
               onSelectLesson={(id) => {
                 setActiveLessonId(id);
@@ -2217,6 +2346,7 @@ export function App() {
               }}
               onSelectAct={selectAct}
               onJumpStep={jumpStep}
+              onStepBy={stepBy}
             />
           ) : null}
         </Suspense>
@@ -2229,7 +2359,9 @@ export function App() {
             setReview={setReview}
             originalFile={originalFile}
             originalAudio={originalAudio}
-            onOriginalPlay={() => finishSession(true)}
+            onOriginalPlay={originalPlay}
+            onOriginalStop={stopOriginalClock}
+            onOriginalSeek={() => originalTimer.current != null && originalTick()}
             onPreview={notes => {
               originalAudio.current?.pause();
               finishSession(true);
@@ -2254,6 +2386,7 @@ export function App() {
             coach={songResult ? coachSnap : null}
             currentStep={currentStep}
             judgement={judgement}
+            playStep={playStep}
             controls={practiceControls}
             onArrangement={(level) => {
               setArrangement(level);
@@ -2266,6 +2399,7 @@ export function App() {
             onRunSample={() => void runAnalysis(null)}
             onSelectAct={selectAct}
             onJumpStep={jumpStep}
+            onStepBy={stepBy}
             onExportMidi={exportPracticeMidi}
           />
         </Suspense>
@@ -2376,7 +2510,7 @@ export function App() {
           stepIndex={coachSnap.stepIndex}
           speed={practiceSpeed}
           height={highwayHeight}
-          clock={sessionClock}
+          clock={sessionClock ?? originalClock}
         />
       ) : null}
 

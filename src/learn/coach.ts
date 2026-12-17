@@ -18,9 +18,30 @@ export function accompanimentNotes(step: PracticeStep, hand: HandChoice): number
   return step.notes.filter((m) => !mine.has(m));
 }
 
+/**
+ * The pending note a played key stands for when octaves do not matter: the key itself if it is pending, else the
+ * nearest pending note with the same pitch class (the lower one on a tie), else the key unchanged.
+ */
+export function foldOctave(midi: number, pending: readonly number[]): number {
+  if (pending.includes(midi)) return midi;
+  let best = midi;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const n of pending) {
+    if ((((n - midi) % 12) + 12) % 12 !== 0) continue;
+    const dist = Math.abs(n - midi);
+    if (dist < bestDist || (dist === bestDist && n < best)) {
+      best = n;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
 export interface CoachSnapshot {
   programId: string;
   activeActIndex: number | null;
+  /** A custom step range (end exclusive) set by the learner; null when practising an act or the whole piece. */
+  range: { start: number; end: number } | null;
   loopAct: boolean;
   stepIndex: number;
   stepInAct: number;
@@ -74,6 +95,7 @@ const SKIP_HINT = "Still tricky? Tap Show me to watch it, or Skip for now and we
 export class PracticeCoach {
   program: PracticeProgram;
   activeActIndex: number | null = null;
+  private range: { start: number; end: number } | null = null;
   loopAct = false;
   stepIndex = 0;
   hand: HandChoice = "both";
@@ -98,10 +120,31 @@ export class PracticeCoach {
   setProgram(program: PracticeProgram, actIndex: number | null = null): CoachSnapshot {
     this.program = program;
     this.activeActIndex = actIndex;
+    this.range = null;
+    return this.reset();
+  }
+
+  /** Practises only steps [start, end); a range that is empty after clamping clears the range instead. */
+  setRange(start: number, end: number): CoachSnapshot {
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return this.clearRange();
+    const clamp = (n: number) => Math.max(0, Math.min(this.program.steps.length, Math.floor(n)));
+    const from = clamp(start);
+    const to = clamp(end);
+    if (to <= from) return this.clearRange();
+    this.activeActIndex = null;
+    this.range = { start: from, end: to };
+    return this.reset();
+  }
+
+  /** Back to the whole piece (or the selected act); restarts the run only if a range was set. */
+  clearRange(): CoachSnapshot {
+    if (!this.range) return this.snapshot();
+    this.range = null;
     return this.reset();
   }
 
   selectAct(actIndex: number | null, loopAct = this.loopAct): CoachSnapshot {
+    this.range = null;
     if (actIndex != null && (actIndex < 0 || actIndex >= this.program.acts.length)) {
       this.activeActIndex = null;
     } else {
@@ -142,8 +185,9 @@ export class PracticeCoach {
     const targetStep = this.program.steps[clamped];
     if (!targetStep) return this.snapshot();
     const { start, end } = this.scopeBounds();
-    if (this.activeActIndex != null && (clamped < start || clamped >= end)) {
-      this.activeActIndex = targetStep.actIndex;
+    if (clamped < start || clamped >= end) {
+      this.range = null;
+      if (this.activeActIndex != null) this.activeActIndex = targetStep.actIndex;
     }
     this.stepIndex = clamped;
     this.matched.clear();
@@ -155,7 +199,15 @@ export class PracticeCoach {
     return this.snapshot();
   }
 
+  /** Moves to the previous or next step of the current scope without scoring; never leaves the act or range. */
+  stepBy(delta: number): CoachSnapshot {
+    const { start, end } = this.scopeBounds();
+    if (end <= start) return this.snapshot();
+    return this.jumpToStep(Math.max(start, Math.min(end - 1, this.stepIndex + Math.trunc(delta))));
+  }
+
   scopeBounds(): { start: number; end: number } {
+    if (this.range) return { ...this.range };
     if (this.activeActIndex != null) {
       const act: PracticeAct | undefined = this.program.acts[this.activeActIndex];
       if (act) return { start: act.stepStart, end: act.stepEnd };
@@ -362,6 +414,7 @@ export class PracticeCoach {
     return {
       programId: this.program.id,
       activeActIndex: this.activeActIndex,
+      range: this.range ? { ...this.range } : null,
       loopAct: this.loopAct,
       stepIndex: this.stepIndex,
       stepInAct: position ?? Math.max(0, this.stepIndex - start),

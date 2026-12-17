@@ -9,3 +9,4 @@
 .listen-hint { color: var(--held); }
 /* First in the practice row, which scrolls sideways on iPad: never shrink or wrap. */
 .listen-toggle { flex: none; white-space: nowrap; }
+.listen-octave { display: inline-flex; align-items: center; gap: 6px; }

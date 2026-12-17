@@ -361,6 +361,7 @@ Song analysis is a practice aid built on [Basic Pitch](https://github.com/spotif
 ## Project docs
 
 - [User guide](docs/user-guide.md) — every control and practice mode
+- [Play along on your own keyboard](docs/play-along.md) — Stand view, follow-the-music, A–B loops, any speed, key names
 - [Practice studio evidence](docs/evidence/practice-studio.md) — measured audio, Song Lab, layout, and release evidence
 - [Handoff](docs/handoff.md) — runnable commands and blocked external gates
 - [Specs](SPECS/) and [MASTER_PROMPT.md](MASTER_PROMPT.md) — product contract
