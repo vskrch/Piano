@@ -83,7 +83,7 @@ No file at hand? **Try Sample Song** runs the entire pipeline on a built-in demo
 
 **Step 2 — Give it your file.** Drag your MP3/M4A/WAV/video onto the dropzone, or click **Upload MP3 / Audio** and pick the file from disk (or click **Try Sample Song**).
 
-- *(Optional)* **YouTube link:** paste a URL and click **Add video reference** → **Watch here** to keep the video beside your practice map. A browser cannot extract YouTube audio, so with **Cloud transcription** configured you can click **Transcribe from link** to have your service transcribe the video; otherwise the tones come from the local file you upload.
+- *(Optional)* **YouTube link:** paste a URL and click **Add video reference** → **Watch here** to keep the video beside your practice map. When running the app locally (`npm run dev` or `npm run preview`), **Transcribe from link** fetches the video's audio on this machine through the local helper and the on-device AI transcribes it. With **Cloud transcription** configured, **Transcribe from link** asks your service instead. Otherwise upload a local audio copy you have permission to use.
 
 **Step 3 — Let the AI generate the tones and steps.** Piano61 decodes and analyses the recording on your device — nothing leaves your browser unless you opt into Cloud transcription. On the first song, it downloads ~**22 MB** of models once (Spleeter separates the vocals, CREPE tracks the sung pitch, Basic Pitch detects instrument notes), then progress steps through `load` → `voice` → `melody` → `notes` until the green **Transcribed with on-device AI.** banner appears. Click **Cancel analysis** anytime to abort. If vocal models cannot load (e.g. offline before first download), Song Lab transcribes the instruments instead and notifies you.
 
@@ -186,7 +186,7 @@ Click **Song Lab** in the header to turn a local recording (or the built-in demo
 1. **Choose a song source:**
    - **Upload a local file:** drag and drop a file onto the dropzone or click **Upload MP3 / Audio** (`MP3`, `M4A`, `WAV`, `AAC`, `OGG`, `FLAC`, `MP4`, `MOV`; up to **100 MB** and **10 minutes**).
    - **Try the built-in demo:** click **Try Sample Song** to run a 12-step melody through the full AI pipeline with no file upload needed.
-   - *(Optional)* **YouTube link:** paste a YouTube URL and click **Add video reference** → **Watch here** for a watch-along reference. A browser cannot download YouTube audio; with **Cloud transcription** configured, **Transcribe from link** asks your service to transcribe the video. Otherwise upload a local audio copy you have the right to use to generate keys.
+   - *(Optional)* **YouTube link:** paste a YouTube URL and click **Add video reference** → **Watch here** for a watch-along reference. In the local app (`npm run dev` or `npm run preview`), **Transcribe from link** fetches the audio through the local helper and runs the on-device AI; with **Cloud transcription** configured, it asks your service instead. Otherwise upload a local audio copy you have the right to use to generate keys.
 2. **Wait for analysis:**
    - On the first song, Piano61 downloads and caches ~**22 MB** of on-device TF.js WASM models (**Spleeter** vocal separation, **CREPE** vocal pitch, **Basic Pitch** instrument notes). Subsequent runs work offline.
    - Progress steps through `load` → `voice` → `melody` → `notes` (click **Cancel analysis** anytime to abort).

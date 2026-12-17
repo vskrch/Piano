@@ -140,22 +140,54 @@ describe("analyzeSong cloud route", () => {
 });
 
 describe("analyzeYouTube", () => {
-  it("explains that a link needs a cloud service instead of starting the worker", async () => {
-    const fetch = vi.fn();
+  it("fetches the audio from the local helper and transcribes it on-device when no cloud service is set", async () => {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(new Uint8Array(4_000), { status: 200, headers: { "content-type": "audio/mp4" } }));
+    vi.stubGlobal("fetch", fetch);
+    const stages: Array<string | undefined> = [];
+    const pending = analyzeYouTube("dQw4w9WgXcQ", "YouTube video dQw4w9WgXcQ", new AbortController().signal, (_progress, stage) => stages.push(stage));
+    await vi.waitFor(() => expect(FakeWorker.last).not.toBeNull());
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]![0]).toBe("/__piano61/youtube-audio?v=dQw4w9WgXcQ");
+    expect(stages.slice(0, 2)).toEqual(["fetch", "fetch"]);
+    expect(FakeWorker.last!.posted).toMatchObject({
+      kind: "file",
+      title: "YouTube video dQw4w9WgXcQ",
+      source: "youtube",
+    });
+    const youtubeResult = makePracticeMap(
+      [{ midi: 60, note: "C4", hz: 261.63, startMs: 0, endMs: 400, durationMs: 400, velocity: 90, confidence: 0.9 }],
+      { durationSec: 1, bpm: 120, title: "YouTube video dQw4w9WgXcQ", source: "youtube" },
+    );
+    FakeWorker.last!.onmessage?.({ data: { result: youtubeResult, method: "ai" } });
+    const done = await pending;
+    expect(done.method).toBe("ai");
+    expect(done.result.program.source).toBe("youtube");
+    expect(done.result.program.title).toBe("YouTube video dQw4w9WgXcQ");
+  });
+
+  it("reports a missing local helper or its error instead of starting the worker", async () => {
+    const fetch = vi.fn(async () => new Response("<!doctype html>", { status: 200, headers: { "content-type": "text/html" } }));
     vi.stubGlobal("fetch", fetch);
     await expect(analyzeYouTube("dQw4w9WgXcQ", "Song", new AbortController().signal, () => undefined))
-      .rejects.toThrow(/cannot take audio from YouTube/);
+      .rejects.toThrow(/no YouTube audio helper/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(FakeWorker.last).toBeNull();
+
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "YouTube refused this video." }), {
+      status: 502,
+      headers: { "content-type": "application/json" },
+    })));
     await expect(analyzeYouTube("dQw4w9WgXcQ", "Song", new AbortController().signal, () => undefined, { cloud: null }))
-      .rejects.toThrow(/cannot take audio from YouTube/);
-    expect(fetch).not.toHaveBeenCalled();
+      .rejects.toThrow("YouTube refused this video.");
     expect(FakeWorker.last).toBeNull();
   });
 
   it("transcribes through the cloud service and reports the cloud stage", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({
       notes: [{ midi: 64, startMs: 0, durationMs: 500 }, { midi: 67, startMs: 600, durationMs: 300 }],
       durationSec: 12,
-    }), { status: 200 })));
+    }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
     const stages: Array<string | undefined> = [];
     const { result, method } = await analyzeYouTube("dQw4w9WgXcQ", "YouTube video dQw4w9WgXcQ", new AbortController().signal, (_progress, stage) => stages.push(stage), {
       cloud: { endpoint: "https://transcribe.example/api" },
@@ -166,7 +198,9 @@ describe("analyzeYouTube", () => {
     expect(result.program.title).toBe("YouTube video dQw4w9WgXcQ");
     expect(result.summary.durationSec).toBe(12);
     expect(FakeWorker.last).toBeNull();
-    const [, init] = vi.mocked(fetch).mock.calls[0]!;
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe("https://transcribe.example/api");
     expect(JSON.parse(init!.body as string)).toEqual({ kind: "youtube", youtubeId: "dQw4w9WgXcQ" });
   });
 

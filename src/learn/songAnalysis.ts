@@ -47,17 +47,26 @@ export async function probeMediaDuration(file: File, timeoutMs = 4000): Promise<
 }
 
 export type AnalysisInput =
-  | { kind: "file"; pcm: Float32Array<ArrayBuffer>; sampleRate: number; title: string; studioL?: Float32Array<ArrayBuffer>; studioR?: Float32Array<ArrayBuffer>; studioSkipped?: string }
+  | { kind: "file"; pcm: Float32Array<ArrayBuffer>; sampleRate: number; title: string; source?: "audio" | "youtube"; studioL?: Float32Array<ArrayBuffer>; studioR?: Float32Array<ArrayBuffer>; studioSkipped?: string }
   | { kind: "sample"; sampleRate: number; title: string };
 
 /** Analysis stages, in order: separate the voice, follow its melody, then find the instruments' notes. */
 export type AnalysisStage = "voice" | "melody" | "notes";
-/** What the worker is doing: loading the models (downloaded on first use), then each analysis stage. */
-export type AnalysisStep = "load" | AnalysisStage | "cloud";
+/** What the worker is doing: fetching YouTube audio, loading the models (downloaded on first use), then each analysis stage. */
+export type AnalysisStep = "fetch" | "load" | AnalysisStage | "cloud";
 /** `reason` says why the on-device AI could not run; it is present only on the "basic" and "sample" fallbacks.
  * `cloudFailure` says why the optional cloud service was not used; the on-device path still transcribed. */
 type AnalysisComplete = { result: TranscriptionResult; method: "ai" | "cloud" | "basic" | "sample"; reason?: string; cloudFailure?: string };
 export type AnalysisMessage = AnalysisComplete | { progress: number; stage?: AnalysisStep } | { error: string };
+
+/** Options shared by file/sample and YouTube link analysis. */
+export interface AnalyzeOptions {
+  cloud?: CloudConfig | null;
+  /** Tags the resulting map; a fetched YouTube audio file keeps its link as the source. */
+  source?: "audio" | "youtube";
+  /** Display title for a fetched audio file; defaults to the file name without its extension. */
+  title?: string;
+}
 
 const REASON_MAX = 100;
 
@@ -233,7 +242,7 @@ export async function analyzeSong(
   file: File | null,
   signal: AbortSignal,
   onProgress: (progress: number, stage?: AnalysisStep) => void,
-  options?: { cloud?: CloudConfig | null },
+  options?: AnalyzeOptions,
 ): Promise<AnalysisComplete> {
   const studioRun = studioRunGuard();
   try {
@@ -300,7 +309,7 @@ async function analyze(
   file: File | null,
   signal: AbortSignal,
   onProgress: (progress: number, stage?: AnalysisStep) => void,
-  options: { cloud?: CloudConfig | null } | undefined,
+  options: AnalyzeOptions | undefined,
   studioRun: ReturnType<typeof studioRunGuard>,
 ): Promise<AnalysisComplete> {
   signal.throwIfAborted();
@@ -325,7 +334,8 @@ async function analyze(
     if (narrow.duration > SONG_LIMIT_SECONDS) throw new Error(`Trim this recording to ${SONG_LIMIT_SECONDS / 60} minutes or less.`);
     const decoded: FileInput = {
       kind: "file", pcm: narrow.pcm, sampleRate: narrow.sampleRate,
-      title: file.name.replace(/\.[^.]+$/, "").slice(0, 120),
+      title: (options?.title?.trim() || file.name.replace(/\.[^.]+$/, "")).slice(0, 120),
+      ...(options?.source ? { source: options.source } : {}),
     };
     input = decoded;
     if (!options?.cloud) {
@@ -379,27 +389,32 @@ async function analyze(
 }
 
 /**
- * Transcribes a YouTube video through the configured cloud service. The browser cannot take audio
- * from YouTube, so there is no on-device fallback: without a cloud service that accepts links, this
- * explains what to do instead. The service fetches the audio and answers the same notes payload as
- * the WAV mode, so chords, acts and fingering are still built on this device.
+ * Transcribes a YouTube video. With a configured cloud service, the service fetches the audio and
+ * answers the same notes payload as the WAV mode. Otherwise the local Song Lab helper (Vite dev and
+ * preview) fetches the audio over the same origin, and the existing on-device AI pipeline decodes
+ * and transcribes it exactly like an uploaded recording.
  */
 export async function analyzeYouTube(
   videoId: string,
   title: string,
   signal: AbortSignal,
   onProgress: (progress: number, stage?: AnalysisStep) => void,
-  options?: { cloud?: CloudConfig | null },
+  options?: AnalyzeOptions,
 ): Promise<AnalysisComplete> {
   signal.throwIfAborted();
-  if (!options?.cloud) {
-    throw new Error(
-      "A browser cannot take audio from YouTube. Add a cloud transcription service that accepts YouTube links under Cloud transcription, or upload an audio file you have the right to use.",
-    );
+  if (options?.cloud) {
+    onProgress(0.02, "cloud");
+    const { transcribeYouTubeInCloud } = await import("./cloudTranscribe");
+    const result = await transcribeYouTubeInCloud(videoId, title, options.cloud, signal);
+    if (!result.program.steps.length) throw new Error("Cloud transcription: the service returned no playable notes.");
+    return { result, method: "cloud" };
   }
-  onProgress(0.02, "cloud");
-  const { transcribeYouTubeInCloud } = await import("./cloudTranscribe");
-  const result = await transcribeYouTubeInCloud(videoId, title, options.cloud, signal);
-  if (!result.program.steps.length) throw new Error("Cloud transcription: the service returned no playable notes.");
-  return { result, method: "cloud" };
+  onProgress(0, "fetch");
+  const { fetchYouTubeAudio } = await import("./youtubeAudio");
+  const audio = await fetchYouTubeAudio(videoId, signal);
+  signal.throwIfAborted();
+  onProgress(0.05, "fetch");
+  // A File carries the fetched bytes through the same decode, Studio prep and worker path as an upload.
+  const file = new File([audio.bytes], `${title}.${audio.extension}`, { type: audio.mime });
+  return analyzeSong(file, signal, onProgress, { source: "youtube", title });
 }

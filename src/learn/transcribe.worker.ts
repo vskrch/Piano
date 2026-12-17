@@ -11,6 +11,12 @@ const withStudio = (result: TranscriptionResult, requested: boolean, note: strin
     ? { ...result, summary: { ...result.summary, separation: result.summary.separation ?? "standard", ...(note ? { studioNote: note } : {}) } }
     : result;
 
+/** Keeps a fetched YouTube recording tagged as a YouTube source rather than a generic upload. */
+const withSource = (result: TranscriptionResult, source: "audio" | "youtube" | undefined): TranscriptionResult =>
+  source === "youtube" && result.program.source !== "youtube"
+    ? { ...result, program: { ...result.program, source: "youtube" } }
+    : result;
+
 /**
  * Analysis worker: uploaded recordings and the built-in sample song both go through the on-device models first.
  * The built-in DSP transcriber is only a fallback for browsers where the model assets or the WebAssembly
@@ -26,6 +32,7 @@ self.onmessage = async ({ data }: MessageEvent<AnalysisInput>) => {
   const requested = data.kind === "file" && !!(data.studioL || data.studioSkipped);
   const skipped = data.kind === "file" ? data.studioSkipped : undefined;
   let note = skipped ? skippedNote(skipped) : undefined;
+  const source = data.kind === "file" ? data.source : undefined;
   // The wide channels are the biggest buffers of the job: this worker is the only owner, and the only references are
   // in `wide`, which `studioVocals` empties the moment the separation is done (or which is emptied here if skipped).
   const wide: StudioAudio = data.kind === "file" ? { left: data.studioL, right: data.studioR } : {};
@@ -63,7 +70,7 @@ self.onmessage = async ({ data }: MessageEvent<AnalysisInput>) => {
         last = -1;
       }
       const result = transcribeWithModel(pcm, data.title, models, emit, studio ?? undefined);
-      send({ result: withStudio(result, requested, note), method: "ai" });
+      send({ result: withSource(withStudio(result, requested, note), source), method: "ai" });
       return;
     } finally {
       disposeSongModels(models);
@@ -75,8 +82,8 @@ self.onmessage = async ({ data }: MessageEvent<AnalysisInput>) => {
   }
   wide.left = wide.right = undefined;
   try {
-    const result = transcribeAudioPcm(pcm, sampleRate, { title: data.title, maxSeconds: pcm.length / sampleRate });
-    send({ result: withStudio(result, requested, note), method: fallback, reason });
+    const result = transcribeAudioPcm(pcm, sampleRate, { title: data.title, ...(source ? { source } : {}), maxSeconds: pcm.length / sampleRate });
+    send({ result: withSource(withStudio(result, requested, note), source), method: fallback, reason });
   } catch {
     send({ error: "Analysis stopped. Try again with a short MP3 or WAV recording." });
   }

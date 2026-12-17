@@ -145,6 +145,19 @@ describe("the analysis worker with the Studio pack", () => {
     const basic = await run({}, { modelsFail: true });
     expect(basic.done.result.summary).not.toHaveProperty("separation");
   });
+
+  it("keeps a fetched YouTube recording tagged as a YouTube source", async () => {
+    const { done, transcribeWithModel } = await run({ source: "youtube", title: "YouTube video dQw4w9WgXcQ" });
+    expect(transcribeWithModel.mock.calls[0]![1]).toBe("YouTube video dQw4w9WgXcQ");
+    expect(done.result.program.source).toBe("youtube");
+    vi.resetModules();
+    const already = await run({ source: "youtube" }, { transcribed: { ...mapOf(), program: { ...mapOf().program, source: "youtube" } } });
+    expect(already.done.result.program.source).toBe("youtube");
+    vi.resetModules();
+    const basic = await run({ source: "youtube" }, { modelsFail: true });
+    expect(basic.done.method).toBe("basic");
+    expect(basic.done.result.program.source).toBe("youtube");
+  });
 });
 
 setFlagsFromString("--expose-gc");

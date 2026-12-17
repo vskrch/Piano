@@ -67,6 +67,7 @@ const EMPTY_PROGRAM: PracticeProgram = {
 
 const PROGRESS_KEY = "piano61.progress";
 const ANALYSIS_STEP_TEXT: Record<AnalysisStep, string> = {
+  fetch: "Fetching the YouTube audio",
   load: "Loading the on-device AI. The first song downloads about 22 MB, then it works offline.",
   voice: "Separating the vocals",
   melody: "Following the sung melody",
@@ -698,15 +699,15 @@ export function App() {
     }
   };
 
-  // A pasted link can only be transcribed by the configured cloud service: the browser itself cannot
-  // take audio from YouTube, and analyzeYouTube says so when no service is set up.
+  // A pasted link is transcribed on-device through the local YouTube audio helper (dev/preview), or
+  // by the configured cloud service when one is set up.
   const runYouTubeAnalysis = async (url: string) => {
     if (analysisRequest.current) return;
     const request = new AbortController();
     analysisRequest.current = request;
     setAnalyzing(true);
     setAnalyzeError(null);
-    setAnalyzeMessage("Transcribing the YouTube video with your cloud service…");
+    setAnalyzeMessage("Getting the YouTube audio…");
     try {
       const [{ extractYouTubeId }, { analyzeYouTube, analysisMethodText }, { cloudConfig, loadCloudSettings }] = await Promise.all([
         import("../learn/youtube"),
@@ -715,13 +716,13 @@ export function App() {
       ]);
       const videoId = extractYouTubeId(url);
       if (!videoId) throw new Error("Enter a valid YouTube link.");
-      const { result } = await analyzeYouTube(videoId, `YouTube video ${videoId}`, request.signal, (progress, stage) => {
+      const { result, method, reason, cloudFailure } = await analyzeYouTube(videoId, `YouTube video ${videoId}`, request.signal, (progress, stage) => {
         if (request.signal.aborted) return;
         setAnalyzeMessage(ANALYSIS_STEP_TEXT[stage ?? "notes"]);
         setAnalyzeProgress(stage === "load" ? null : progress);
       }, { cloud: cloudConfig(loadCloudSettings()) });
       if (await applyAnalysis(result, null, request.signal) && !request.signal.aborted) {
-        setAnalyzeMessage(analysisMethodText("cloud", result.summary));
+        setAnalyzeMessage(analysisMethodText(method, result.summary, reason, cloudFailure));
       }
     } catch (error) {
       if (request.signal.aborted) return;

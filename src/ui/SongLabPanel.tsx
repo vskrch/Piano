@@ -7,6 +7,7 @@ import type { TranscriptionResult } from "../learn/transcribe";
 import { SONG_LIMIT_MB, SONG_LIMIT_SECONDS } from "../learn/songAnalysis";
 import { MIDI_MIN, MIDI_MAX, noteName } from "../music/pitch";
 import { extractYouTubeId } from "../learn/youtube";
+import { probeYouTubeAudioHelper } from "../learn/youtubeAudio";
 import { loadStudioSettings, saveStudioSettings } from "../learn/studioSettings";
 import { cloudConfig, loadCloudSettings, saveCloudSettings, type CloudSettings } from "./cloudSettings";
 import { NoteReview } from "./NoteReview";
@@ -46,7 +47,7 @@ interface SongLabPanelProps {
   controls: ControlsProps;
   onArrangement: (level: Arrangement) => void;
   onUploadFile: (file: File) => void;
-  /** Transcribes a pasted YouTube link through the configured cloud service. */
+  /** Transcribes a pasted YouTube link through the local audio helper or the configured cloud service. */
   onTranscribeLink: (url: string) => void;
   onCancelAnalysis: () => void;
   onRunSample: () => void;
@@ -104,9 +105,30 @@ export const SongLabPanel = memo(function SongLabPanel({
   const [videoId, setVideoId] = useState<string | null>(null);
   const [showVideo, setShowVideo] = useState(false);
   const [linkError, setLinkError] = useState(false);
+  const [linkHelper, setLinkHelper] = useState<boolean | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [inputsOpen, setInputsOpen] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
+  const helperProbe = useRef<AbortController | null>(null);
+  useEffect(() => () => helperProbe.current?.abort(), []);
+  // Only ask about the local helper once a learner actually reaches for a YouTube link.
+  const checkLinkHelper = () => {
+    if (linkHelper !== null || helperProbe.current) return;
+    const controller = new AbortController();
+    helperProbe.current = controller;
+    void probeYouTubeAudioHelper(controller.signal).then((ready) => {
+      helperProbe.current = null;
+      if (!controller.signal.aborted) setLinkHelper(ready);
+    });
+  };
+  const cloudReady = cloudConfig(cloud) !== null;
+  const linkNote = cloudReady
+    ? "Transcribe from link sends this video to your cloud service."
+    : linkHelper === true
+      ? "Transcribe from link fetches the audio and analyses it on this device. Only transcribe videos you have the right to use."
+      : linkHelper === false
+        ? "Add a cloud service below that accepts links, or upload an audio copy you have permission to use. Run `npm run dev` or `npm run preview` locally to transcribe links on this device."
+        : null;
   useEffect(() => {
     if (result) setInputsOpen(false);
     setUndo(null);
@@ -221,7 +243,8 @@ export const SongLabPanel = memo(function SongLabPanel({
                 onChange={(e) => updateCloud({ consent: e.target.checked })}
               />
               I have the right to use this song with the service above — a recording I upload or a YouTube
-              link I paste. Uploads fall back to the on-device AI if the service fails; YouTube links need the service.
+              link I paste. Uploads fall back to the on-device AI if the service fails; YouTube links use
+              this service, or the local audio helper when no service is enabled.
             </label>
             {cloud.enabled && !cloudConfig(cloud) ? (
               <span className="lab-error" role="alert">Enter an https endpoint (http is allowed on localhost) and confirm the upload to use the cloud service.</span>
@@ -237,6 +260,7 @@ export const SongLabPanel = memo(function SongLabPanel({
             setVideoId(id);
             setShowVideo(false);
             setLinkError(!id);
+            if (id) checkLinkHelper();
           }}
         >
           <input
@@ -264,7 +288,10 @@ export const SongLabPanel = memo(function SongLabPanel({
               setVideoId(id);
               setShowVideo(false);
               setLinkError(!id);
-              if (id) onTranscribeLink(ytUrl);
+              if (id) {
+                checkLinkHelper();
+                onTranscribeLink(ytUrl);
+              }
             }}
           >
             Transcribe from link
@@ -284,7 +311,7 @@ export const SongLabPanel = memo(function SongLabPanel({
           <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noreferrer">Open video on YouTube</a>
           {" · "}
           <button type="button" className="link-button" onClick={() => setShowVideo((v) => !v)}>{showVideo ? "Hide player" : "Watch here"}</button>
-          {" · On-device AI cannot take audio from YouTube. Add a cloud service below that accepts links to transcribe this video, or upload an audio copy you have permission to use."}
+          {linkNote ? <span>{` · ${linkNote}`}</span> : null}
           {showVideo ? (
             <iframe
               className="yt-embed"
@@ -486,7 +513,7 @@ export const SongLabPanel = memo(function SongLabPanel({
         <div className="songlab-empty">
           <strong>Turn any song into your next lesson</strong>
           <ol>
-            <li><b>1 · Add a song</b><span>Upload an MP3, M4A or WAV you have permission to use, or paste a YouTube link and transcribe it with a cloud service you add below. A link also stays beside the map as a watch-along reference.</span></li>
+            <li><b>1 · Add a song</b><span>Upload an MP3, M4A or WAV you have permission to use, or paste a YouTube link to transcribe its audio on this device (or with a cloud service you add below). A link also stays beside the map as a watch-along reference.</span></li>
             <li><b>2 · Read the map</b><span>On-device AI separates the vocals, follows the sung melody, finds the key, tempo, chords and phrases, then builds Easy, Medium and Full versions.</span></li>
             <li><b>3 · Practise</b><span>Pick one act, slow to 50%, use Wait mode for one hand, then Play in time for stars.</span></li>
           </ol>
