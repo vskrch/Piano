@@ -3,12 +3,14 @@ import { decodeWav } from "../../src/engine/decode";
 import { arrangeSong } from "../../src/learn/arrange";
 import {
   CLOUD_MAX_NOTES,
+  CLOUD_MAX_SECONDS,
   CLOUD_SAMPLE_RATE,
   CLOUD_TIMEOUT_MS,
   encodeMonoWav,
   isAllowedEndpoint,
   parseCloudPayload,
   transcribeInCloud,
+  transcribeYouTubeInCloud,
 } from "../../src/learn/cloudTranscribe";
 
 const config = { endpoint: "https://transcribe.example/api", token: "secret-token" };
@@ -162,5 +164,55 @@ describe("cloud transcription", () => {
     const assertion = expect(pending).rejects.toThrow(/timed out/);
     await vi.advanceTimersByTimeAsync(CLOUD_TIMEOUT_MS);
     await assertion;
+  });
+});
+
+describe("cloud youtube mode", () => {
+  it("posts the video id as JSON with the schema header and builds the same practice map", async () => {
+    const fetch = stubFetch(async () => jsonResponse(payload([note({ midi: 60 }), note({ midi: 67, startMs: 600, durationMs: 300 })], 96)));
+    const result = await transcribeYouTubeInCloud("dQw4w9WgXcQ", "YouTube video dQw4w9WgXcQ", config);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe(config.endpoint);
+    expect(init.method).toBe("POST");
+    expect(init.headers).toMatchObject({ "content-type": "application/json", "x-piano61-schema": "1", authorization: "Bearer secret-token" });
+    expect(JSON.parse(init.body as string)).toEqual({ kind: "youtube", youtubeId: "dQw4w9WgXcQ" });
+    expect(result.program.source).toBe("youtube");
+    expect(result.program.title).toBe("YouTube video dQw4w9WgXcQ");
+    expect(result.summary.melodySource).toBe("cloud");
+    expect(result.summary.bpm).toBe(96);
+    expect(result.lead?.map((t) => t.midi)).toEqual([60, 67]);
+  });
+
+  it("honours the duration the service reports, and derives it from the last note otherwise", async () => {
+    stubFetch(async () => jsonResponse(payload([note({ startMs: 100, durationMs: 400 })], 120)));
+    const derived = await transcribeYouTubeInCloud("dQw4w9WgXcQ", "Song", config);
+    expect(derived.summary.durationSec).toBe(0.5);
+    stubFetch(async () => jsonResponse({ notes: [note()], durationSec: 42 }));
+    const reported = await transcribeYouTubeInCloud("dQw4w9WgXcQ", "Song", config);
+    expect(reported.summary.durationSec).toBe(42);
+  });
+
+  it("rejects a broken or impossible duration from the service", () => {
+    expect(() => parseCloudPayload({ notes: [note()], durationSec: -1 })).toThrow(/invalid duration/);
+    expect(() => parseCloudPayload({ notes: [note()], durationSec: CLOUD_MAX_SECONDS + 1 })).toThrow(/longer than 30 minutes/);
+    expect(() => parseCloudPayload({ notes: [note()], durationSec: "42" })).toThrow(/invalid duration/);
+  });
+
+  it("fails with a readable reason for a bad endpoint, status, JSON or payload", async () => {
+    await expect(transcribeYouTubeInCloud("dQw4w9WgXcQ", "Song", { endpoint: "http://remote.example" })).rejects.toThrow(/https URL/);
+    stubFetch(async () => jsonResponse({}, 415));
+    await expect(transcribeYouTubeInCloud("dQw4w9WgXcQ", "Song", config)).rejects.toThrow(/answered 415/);
+    stubFetch(async () => new Response("<html>nope</html>", { status: 200 }));
+    await expect(transcribeYouTubeInCloud("dQw4w9WgXcQ", "Song", config)).rejects.toThrow(/invalid JSON/);
+    stubFetch(async () => jsonResponse({ notes: [] }));
+    await expect(transcribeYouTubeInCloud("dQw4w9WgXcQ", "Song", config)).rejects.toThrow(/no notes/);
+  });
+
+  it("stops on cancel like the WAV mode", async () => {
+    const abort = new AbortController();
+    abort.abort(new Error("stop now"));
+    stubFetch(async () => jsonResponse(payload([note()])));
+    await expect(transcribeYouTubeInCloud("dQw4w9WgXcQ", "Song", config, abort.signal)).rejects.toThrow("stop now");
   });
 });

@@ -4,9 +4,10 @@ import { makePracticeMap, type DetectedTone, type TranscriptionResult } from "./
 import { resample } from "./resample";
 
 /**
- * Optional cloud transcription. The app posts a mono 16-bit WAV to an endpoint that speaks the
- * `x-piano61-schema: 1` JSON contract and builds the same practice map from the returned notes, so
- * chords, sections, fingering and review stay local. Any failure falls back to the on-device models.
+ * Optional cloud transcription. The app posts either a mono 16-bit WAV of the recording or, for a
+ * YouTube link, a JSON request with the video id, to an endpoint that speaks the `x-piano61-schema: 1`
+ * JSON contract, and builds the same practice map from the returned notes, so chords, sections,
+ * fingering and review stay local. Any failure falls back to the on-device models.
  */
 
 /** Contract version: bump when the request or response shape changes incompatibly. */
@@ -17,6 +18,8 @@ export const CLOUD_SAMPLE_RATE = 22_050;
 export const CLOUD_MAX_NOTES = 20_000;
 /** Long enough for a 10-minute upload on a slow link, short enough to fall back before the user gives up. */
 export const CLOUD_TIMEOUT_MS = 120_000;
+/** A video longer than this is outside Song Lab's scope; a larger claim from a service is hostile. */
+export const CLOUD_MAX_SECONDS = 1_800;
 
 export interface CloudConfig {
   endpoint: string;
@@ -35,6 +38,8 @@ export interface CloudNote {
 export interface CloudPayload {
   notes: CloudNote[];
   bpm?: number;
+  /** Song length in seconds; the WAV request derives it from the recording, a video request may report it. */
+  durationSec?: number;
 }
 
 /** Mono 16-bit PCM WAV of the decoded recording, the request body of the contract. */
@@ -96,7 +101,19 @@ export function parseCloudPayload(value: unknown): CloudPayload {
   });
   const bpm = typeof value.bpm === "number" && Number.isFinite(value.bpm) && value.bpm >= 40 && value.bpm <= 300
     ? Math.round(value.bpm) : undefined;
-  return { notes, ...(bpm !== undefined ? { bpm } : {}) };
+  let durationSec: number | undefined;
+  if (value.durationSec !== undefined) {
+    if (typeof value.durationSec !== "number" || !Number.isFinite(value.durationSec) || value.durationSec < 0) {
+      bad("the response has an invalid duration");
+    }
+    if (value.durationSec > CLOUD_MAX_SECONDS) bad(`the response claims a song longer than ${CLOUD_MAX_SECONDS / 60} minutes`);
+    durationSec = value.durationSec;
+  }
+  return {
+    notes,
+    ...(bpm !== undefined ? { bpm } : {}),
+    ...(durationSec !== undefined ? { durationSec } : {}),
+  };
 }
 
 function errorText(error: unknown): string {
@@ -110,18 +127,26 @@ function errorText(error: unknown): string {
  */
 export { isAllowedEndpoint };
 
-export async function transcribeInCloud(
-  pcm: Float32Array,
-  sampleRate: number,
-  title: string,
-  config: CloudConfig,
-  signal?: AbortSignal,
-): Promise<TranscriptionResult> {
+function validatedEndpoint(config: CloudConfig): string {
   const endpoint = config.endpoint.trim();
   if (!isAllowedEndpoint(endpoint)) throw new Error("Cloud transcription: the endpoint must be an https URL (or http on localhost).");
-  const mono = sampleRate === CLOUD_SAMPLE_RATE ? pcm : resample(pcm, sampleRate, CLOUD_SAMPLE_RATE);
+  return endpoint;
+}
+
+/**
+ * Posts one request body and returns the parsed JSON response. Both request modes (a WAV recording
+ * and a YouTube video id) share the headers, timeout, cancel relay and status handling, so a service
+ * failure always throws the same way and the caller can fall back or explain.
+ */
+async function postToCloud(
+  endpoint: string,
+  body: ArrayBuffer | string,
+  contentType: string,
+  config: CloudConfig,
+  signal?: AbortSignal,
+): Promise<unknown> {
   const headers: Record<string, string> = {
-    "content-type": "audio/wav",
+    "content-type": contentType,
     "x-piano61-schema": String(CLOUD_SCHEMA),
   };
   const token = config.token?.trim();
@@ -132,7 +157,6 @@ export async function transcribeInCloud(
   const relay = () => controller.abort(signal?.reason);
   signal?.addEventListener("abort", relay, { once: true });
   if (signal?.aborted) relay();
-  let payload: unknown;
   try {
     if (controller.signal.aborted) throw controller.signal.reason;
     let response: Response;
@@ -140,7 +164,7 @@ export async function transcribeInCloud(
       response = await fetch(endpoint, {
         method: "POST",
         headers,
-        body: encodeMonoWav(mono, CLOUD_SAMPLE_RATE),
+        body,
         signal: controller.signal,
       });
     } catch (error) {
@@ -154,7 +178,7 @@ export async function transcribeInCloud(
       throw new Error(`Cloud transcription: the response could not be read (${errorText(error)}).`);
     }
     try {
-      payload = JSON.parse(text);
+      return JSON.parse(text);
     } catch {
       throw new Error("Cloud transcription: the service returned invalid JSON.");
     }
@@ -162,7 +186,17 @@ export async function transcribeInCloud(
     clearTimeout(timer);
     signal?.removeEventListener("abort", relay);
   }
-  const { notes, bpm } = parseCloudPayload(payload);
+}
+
+function payloadToResult(
+  payload: unknown,
+  options: { durationSec: number | null; title: string; source: "audio" | "youtube" },
+): TranscriptionResult {
+  const { notes, bpm, durationSec } = parseCloudPayload(payload);
+  // A video response may omit the length; the last note's end is the honest lower bound.
+  const seconds = options.durationSec
+    ?? durationSec
+    ?? notes.reduce((max, note) => Math.max(max, note.startMs + note.durationMs), 0) / 1000;
   const tones: DetectedTone[] = notes.map((note) => ({
     midi: note.midi,
     note: noteName(note.midi),
@@ -175,10 +209,45 @@ export async function transcribeInCloud(
     source: "cloud",
   }));
   const result = makePracticeMap(tones, {
-    durationSec: pcm.length / sampleRate,
+    durationSec: seconds,
     ...(bpm !== undefined ? { bpm } : {}),
-    title,
-    source: "audio",
+    title: options.title,
+    source: options.source,
   });
   return { ...result, lead: result.tones, summary: { ...result.summary, melodySource: "cloud" } };
+}
+
+/**
+ * Sends the recording to the configured service and turns its notes into the Song Lab result. Resolves
+ * only with a complete map; every failure (endpoint, network, status, JSON, malformed notes, timeout,
+ * cancel) throws so the caller can run the on-device models instead.
+ */
+export async function transcribeInCloud(
+  pcm: Float32Array,
+  sampleRate: number,
+  title: string,
+  config: CloudConfig,
+  signal?: AbortSignal,
+): Promise<TranscriptionResult> {
+  const endpoint = validatedEndpoint(config);
+  const mono = sampleRate === CLOUD_SAMPLE_RATE ? pcm : resample(pcm, sampleRate, CLOUD_SAMPLE_RATE);
+  const payload = await postToCloud(endpoint, encodeMonoWav(mono, CLOUD_SAMPLE_RATE), "audio/wav", config, signal);
+  return payloadToResult(payload, { durationSec: pcm.length / sampleRate, title, source: "audio" });
+}
+
+/**
+ * Asks the configured service to transcribe a YouTube video by id. The service fetches the audio
+ * itself and owns the rights question; the browser cannot take audio from YouTube, so this mode has
+ * no on-device fallback. The request is JSON (`{"kind":"youtube","youtubeId":...}`) with the same
+ * headers, and the response is the same notes payload as the WAV mode.
+ */
+export async function transcribeYouTubeInCloud(
+  videoId: string,
+  title: string,
+  config: CloudConfig,
+  signal?: AbortSignal,
+): Promise<TranscriptionResult> {
+  const endpoint = validatedEndpoint(config);
+  const payload = await postToCloud(endpoint, JSON.stringify({ kind: "youtube", youtubeId: videoId }), "application/json", config, signal);
+  return payloadToResult(payload, { durationSec: null, title, source: "youtube" });
 }

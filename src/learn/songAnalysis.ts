@@ -377,3 +377,29 @@ async function analyze(
   }
   return cloudFailure ? { ...complete, cloudFailure } : complete;
 }
+
+/**
+ * Transcribes a YouTube video through the configured cloud service. The browser cannot take audio
+ * from YouTube, so there is no on-device fallback: without a cloud service that accepts links, this
+ * explains what to do instead. The service fetches the audio and answers the same notes payload as
+ * the WAV mode, so chords, acts and fingering are still built on this device.
+ */
+export async function analyzeYouTube(
+  videoId: string,
+  title: string,
+  signal: AbortSignal,
+  onProgress: (progress: number, stage?: AnalysisStep) => void,
+  options?: { cloud?: CloudConfig | null },
+): Promise<AnalysisComplete> {
+  signal.throwIfAborted();
+  if (!options?.cloud) {
+    throw new Error(
+      "A browser cannot take audio from YouTube. Add a cloud transcription service that accepts YouTube links under Cloud transcription, or upload an audio file you have the right to use.",
+    );
+  }
+  onProgress(0.02, "cloud");
+  const { transcribeYouTubeInCloud } = await import("./cloudTranscribe");
+  const result = await transcribeYouTubeInCloud(videoId, title, options.cloud, signal);
+  if (!result.program.steps.length) throw new Error("Cloud transcription: the service returned no playable notes.");
+  return { result, method: "cloud" };
+}

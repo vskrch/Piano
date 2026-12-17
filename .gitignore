@@ -19,3 +19,6 @@ docs/evidence/private/
 public/packs/dev-*/
 !public/packs/.gitkeep
 __pycache__/
+
+# Local agent progress notes
+.agent/

@@ -46,6 +46,8 @@ interface SongLabPanelProps {
   controls: ControlsProps;
   onArrangement: (level: Arrangement) => void;
   onUploadFile: (file: File) => void;
+  /** Transcribes a pasted YouTube link through the configured cloud service. */
+  onTranscribeLink: (url: string) => void;
   onCancelAnalysis: () => void;
   onRunSample: () => void;
   onSelectAct: (actIndex: number | null) => void;
@@ -75,6 +77,7 @@ export const SongLabPanel = memo(function SongLabPanel({
   controls,
   onArrangement,
   onUploadFile,
+  onTranscribeLink,
   onCancelAnalysis,
   onRunSample,
   onSelectAct,
@@ -217,8 +220,8 @@ export const SongLabPanel = memo(function SongLabPanel({
                 disabled={analyzing || !cloud.enabled}
                 onChange={(e) => updateCloud({ consent: e.target.checked })}
               />
-              I have the right to upload this recording. Audio leaves this device for the service above; if it fails,
-              the on-device AI transcribes the song instead.
+              I have the right to use this song with the service above — a recording I upload or a YouTube
+              link I paste. Uploads fall back to the on-device AI if the service fails; YouTube links need the service.
             </label>
             {cloud.enabled && !cloudConfig(cloud) ? (
               <span className="lab-error" role="alert">Enter an https endpoint (http is allowed on localhost) and confirm the upload to use the cloud service.</span>
@@ -246,12 +249,25 @@ export const SongLabPanel = memo(function SongLabPanel({
               setShowVideo(false);
               setLinkError(false);
             }}
-            placeholder="YouTube link (to watch along)"
+            placeholder="YouTube link (watch along or transcribe)"
             aria-label="YouTube URL"
             disabled={analyzing}
           />
           <button type="submit" disabled={analyzing || !ytUrl.trim()}>
             Add video reference
+          </button>
+          <button
+            type="button"
+            disabled={analyzing || !ytUrl.trim()}
+            onClick={() => {
+              const id = extractYouTubeId(ytUrl);
+              setVideoId(id);
+              setShowVideo(false);
+              setLinkError(!id);
+              if (id) onTranscribeLink(ytUrl);
+            }}
+          >
+            Transcribe from link
           </button>
           <button type="button" disabled={analyzing} onClick={onRunSample}>
             Try Sample Song
@@ -268,7 +284,7 @@ export const SongLabPanel = memo(function SongLabPanel({
           <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noreferrer">Open video on YouTube</a>
           {" · "}
           <button type="button" className="link-button" onClick={() => setShowVideo((v) => !v)}>{showVideo ? "Hide player" : "Watch here"}</button>
-          {" · YouTube does not allow apps to take a video's audio, so upload an audio copy you have permission to use to build its keys."}
+          {" · On-device AI cannot take audio from YouTube. Add a cloud service below that accepts links to transcribe this video, or upload an audio copy you have permission to use."}
           {showVideo ? (
             <iframe
               className="yt-embed"
@@ -470,7 +486,7 @@ export const SongLabPanel = memo(function SongLabPanel({
         <div className="songlab-empty">
           <strong>Turn any song into your next lesson</strong>
           <ol>
-            <li><b>1 · Add a song</b><span>Upload an MP3, M4A or WAV you have permission to use. A YouTube link stays beside the practice map as a watch-along reference.</span></li>
+            <li><b>1 · Add a song</b><span>Upload an MP3, M4A or WAV you have permission to use, or paste a YouTube link and transcribe it with a cloud service you add below. A link also stays beside the map as a watch-along reference.</span></li>
             <li><b>2 · Read the map</b><span>On-device AI separates the vocals, follows the sung melody, finds the key, tempo, chords and phrases, then builds Easy, Medium and Full versions.</span></li>
             <li><b>3 · Practise</b><span>Pick one act, slow to 50%, use Wait mode for one hand, then Play in time for stars.</span></li>
           </ol>

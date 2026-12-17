@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { analyzeSong } from "../../src/learn/songAnalysis";
+import { analyzeSong, analyzeYouTube } from "../../src/learn/songAnalysis";
 import { makePracticeMap, type TranscriptionResult } from "../../src/learn/transcribe";
 
 class FakeAudioBuffer {
@@ -136,5 +136,53 @@ describe("analyzeSong cloud route", () => {
     await vi.waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
     during.abort(new Error("cancel upload"));
     await expect(pending).rejects.toThrow("cancel upload");
+  });
+});
+
+describe("analyzeYouTube", () => {
+  it("explains that a link needs a cloud service instead of starting the worker", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await expect(analyzeYouTube("dQw4w9WgXcQ", "Song", new AbortController().signal, () => undefined))
+      .rejects.toThrow(/cannot take audio from YouTube/);
+    await expect(analyzeYouTube("dQw4w9WgXcQ", "Song", new AbortController().signal, () => undefined, { cloud: null }))
+      .rejects.toThrow(/cannot take audio from YouTube/);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(FakeWorker.last).toBeNull();
+  });
+
+  it("transcribes through the cloud service and reports the cloud stage", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      notes: [{ midi: 64, startMs: 0, durationMs: 500 }, { midi: 67, startMs: 600, durationMs: 300 }],
+      durationSec: 12,
+    }), { status: 200 })));
+    const stages: Array<string | undefined> = [];
+    const { result, method } = await analyzeYouTube("dQw4w9WgXcQ", "YouTube video dQw4w9WgXcQ", new AbortController().signal, (_progress, stage) => stages.push(stage), {
+      cloud: { endpoint: "https://transcribe.example/api" },
+    });
+    expect(method).toBe("cloud");
+    expect(stages).toEqual(["cloud"]);
+    expect(result.program.source).toBe("youtube");
+    expect(result.program.title).toBe("YouTube video dQw4w9WgXcQ");
+    expect(result.summary.durationSec).toBe(12);
+    expect(FakeWorker.last).toBeNull();
+    const [, init] = vi.mocked(fetch).mock.calls[0]!;
+    expect(JSON.parse(init!.body as string)).toEqual({ kind: "youtube", youtubeId: "dQw4w9WgXcQ" });
+  });
+
+  it("propagates the service failure instead of falling back to the worker", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 501 })));
+    await expect(analyzeYouTube("dQw4w9WgXcQ", "Song", new AbortController().signal, () => undefined, {
+      cloud: { endpoint: "https://transcribe.example/api" },
+    })).rejects.toThrow(/answered 501/);
+    expect(FakeWorker.last).toBeNull();
+  });
+
+  it("rejects a cancel before the request is written", async () => {
+    const aborted = new AbortController();
+    aborted.abort(new Error("stop now"));
+    await expect(analyzeYouTube("dQw4w9WgXcQ", "Song", aborted.signal, () => undefined, {
+      cloud: { endpoint: "https://transcribe.example/api" },
+    })).rejects.toThrow("stop now");
   });
 });
