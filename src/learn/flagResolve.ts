@@ -1,4 +1,5 @@
 import type { PracticeProgram, PracticeStep } from "./lessons";
+import { parseKey } from "../music/key";
 import { clampTo61, noteName } from "../music/pitch";
 
 /** arrange.ts's `reviseSteps`, passed in because arrange.ts calls this module (no import cycle). */
@@ -9,17 +10,15 @@ export const REPEAT_CONFIRMED = "Matches the repeated phrase. Likely right.";
 /** The note was changed to match the repeats; a changed note is never silent. */
 export const REPEAT_CORRECTED = "Changed to match the repeated phrase. Check by ear.";
 
-const NOTE_ROOTS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
 /** Natural minor plus the raised sixth and seventh of the melodic and harmonic forms. */
 const MINOR_SCALE = [0, 2, 3, 5, 7, 8, 9, 10, 11];
 
-/** Pitch classes of a "C Major" / "A Minor" key name, or undefined when the name is not one. */
+/** Pitch classes of a "C Major" / "Bb Minor" key name, or undefined when the name is not one. */
 function keyPitchClasses(keySignature: string): Set<number> | undefined {
-  const [root, mode] = keySignature.split(" ");
-  const tonic = NOTE_ROOTS.indexOf(root ?? "");
-  if (tonic < 0 || (mode !== "Major" && mode !== "Minor")) return undefined;
-  return new Set((mode === "Major" ? MAJOR_SCALE : MINOR_SCALE).map(d => (tonic + d) % 12));
+  const key = parseKey(keySignature);
+  if (!key) return undefined;
+  return new Set((key.mode === "major" ? MAJOR_SCALE : MINOR_SCALE).map(d => (key.tonic + d) % 12));
 }
 
 const WINDOW = 4;

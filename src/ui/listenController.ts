@@ -28,8 +28,9 @@ export interface ListenApp {
   /** The live session; every app note is marked through it so the mic ignores the app's own sound. */
   listenRef: Box<ListenSession | null>;
   coachRef: Box<PracticeCoach>;
-  practiceRef: Box<{ review: boolean; mode: PracticeMode }>;
-  sessionRef: Box<{ origin: number; judge: { onPlayed(midi: number, t: number): Judgement } | null } | null>;
+  /** `anyOctave` (default off) is read per heard event: octaves then do not matter in Wait and Play-in-time. */
+  practiceRef: Box<{ review: boolean; mode: PracticeMode; anyOctave?: boolean }>;
+  sessionRef: Box<{ origin: number; judge: { onPlayed(midi: number, t: number, anyOctave?: boolean): Judgement } | null } | null>;
   studioModeRef: Box<"play" | "learn" | "songlab">;
   originalAudio: Box<HTMLAudioElement | null>;
   locked: boolean;
@@ -152,7 +153,10 @@ export function createListenController(app: () => ListenApp): ListenController {
     const session = app().sessionRef.current;
     if (!session?.judge || routeNow() !== "timing") return;
     let last: Judgement | null = null;
-    for (const hit of timingHits(event, session.origin)) last = session.judge.onPlayed(hit.midi, hit.t);
+    const anyOctave = app().practiceRef.current.anyOctave === true;
+    for (const hit of timingHits(event, session.origin)) {
+      last = anyOctave ? session.judge.onPlayed(hit.midi, hit.t, true) : session.judge.onPlayed(hit.midi, hit.t);
+    }
     if (last) app().judged(last);
   };
 
@@ -177,7 +181,8 @@ export function createListenController(app: () => ListenApp): ListenController {
       getExpected: () => {
         if (routeNow() !== "wait") return null;
         const snap = app().coachRef.current.snapshot();
-        return snap.targetNotes.length ? { expected: snap.targetNotes, matched: snap.matchedNotes } : null;
+        const anyOctave = app().practiceRef.current.anyOctave === true;
+        return snap.targetNotes.length ? { expected: snap.targetNotes, matched: snap.matchedNotes, anyOctave } : null;
       },
       onVerdict: (v) => {
         const now = app();

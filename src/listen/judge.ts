@@ -1,3 +1,4 @@
+import { foldOctave } from "../learn/coach";
 import type { HeardEvent } from "./detector";
 
 export type VerdictKind = "pass" | "partial" | "wrong" | "unclear";
@@ -36,4 +37,32 @@ export function judge(event: HeardEvent, expected: number[], alreadyMatched: num
   else if (matched.length > 0) kind = "partial";
   else kind = wrongNote !== null ? "wrong" : "unclear";
   return { kind, matched, wrongNote, heard };
+}
+
+/**
+ * The event as heard "in any octave": each heard note that is not expected but shares a pitch class with an expected
+ * note becomes the nearest such expected note. Salience, cents and `unsure` follow the note, merged onto the target
+ * (the strongest source wins; the target is unsure only when every source was).
+ */
+export function foldHeard(event: HeardEvent, expected: readonly number[]): HeardEvent {
+  const sources = new Map<number, number[]>();
+  for (const n of event.notes) {
+    const target = foldOctave(n, expected);
+    sources.set(target, [...(sources.get(target) ?? []), n]);
+  }
+  const notes = [...sources.keys()].sort((a, b) => a - b);
+  const salience = new Map<number, number>();
+  const cents = new Map<number, number>();
+  const unsure: number[] = [];
+  for (const [target, from] of sources) {
+    const strongest = from.reduce((a, b) => ((event.salience.get(b) ?? 0) > (event.salience.get(a) ?? 0) ? b : a));
+    salience.set(target, event.salience.get(strongest) ?? 0);
+    const c = event.cents?.get(strongest);
+    if (c !== undefined) cents.set(target, c);
+    if (from.every((n) => event.unsure?.includes(n))) unsure.push(target);
+  }
+  const folded: HeardEvent = { ...event, notes, salience };
+  if (event.cents) folded.cents = cents;
+  if (event.unsure) folded.unsure = unsure;
+  return folded;
 }

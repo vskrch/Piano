@@ -89,7 +89,7 @@ html[data-theme="light"] .live-readout { background: #3a2b0d; color: #ffe39e; }
 .mini-key.mid-c { background: color-mix(in srgb, var(--held) 65%, var(--white-bottom)); }
 .mini-key.target { background: var(--target); }
 .mini-key.held { background: var(--held); }
-.minimap-lens { position: absolute; top: 1px; bottom: 1px; border: 2px solid var(--held); background: rgba(229, 183, 78, .14); border-radius: 6px; pointer-events: none; }
+.minimap-lens { position: absolute; top: 1px; bottom: 1px; border: 2px solid var(--held); background: rgba(229, 183, 78, .14); border-radius: 6px; pointer-events: none; transition: left .12s, width .12s; }
 .minimap-label { position: relative; z-index: 1; padding: 1px 8px; border-radius: 999px; background: rgba(17, 19, 23, .78); color: #f3f4f6; font-size: 12px; font-weight: 600; pointer-events: none; }
 
 .highway { display: block; flex: 0 0 auto; background: linear-gradient(180deg, #0b0c10, #14161c); }

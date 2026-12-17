@@ -25,6 +25,10 @@ The app's own sound (demos, the other hand, Hear it) is ignored, so it does not 
 - After two misses on a step, a hint tells you which finger to use. After three, **Skip for now** moves on; the step is marked for a recheck and a skipped step never counts as a hit.
 - At the end of a run the panel shows how many steps you played right first time and how many to recheck. **Recheck** replays only those steps. A recheck never changes your stars.
 
+## Any octave counts
+
+Tick **Any octave counts** in the panel to accept the right note in any octave. Use it when your keyboard has fewer keys than the song needs, or when the microphone sometimes hears a key an octave off. A note with the wrong name still counts as wrong. The setting is saved on this device. It also applies to MIDI and screen keys. For the large Stand view and the other play-along options, see [Play along on your own keyboard](play-along.md).
+
 ## Check my keyboard
 
 If your keyboard has transpose pressed, or is tuned away from standard pitch, its keys sound different notes from the ones you press. Tap **Check my keyboard**, play middle C once, then **Use this**. The panel shows the offset it found, for example **+2 semitones ±0 cents**. **Try again** repeats the check. The setting is saved on this device; **Tuning: standard** means no offset.

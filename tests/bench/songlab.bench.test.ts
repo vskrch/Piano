@@ -8,6 +8,7 @@ import { fingeringProblems } from "../../src/learn/course";
 import { leadFromPcm, mixedRecordingLead } from "../../src/learn/leadTrack";
 import { disposeSongModels, MODEL_SAMPLE_RATE, transcribeWithModel, type SongModels } from "../../src/learn/modelTranscription";
 import { detectKeySignature, makePracticeMap, synthesizeDemoMelodyPcm, type DetectedTone } from "../../src/learn/transcribe";
+import { keyName } from "../../src/music/key";
 import { resolveAttack, validateManifest } from "../../src/packs/manifest";
 import { loadModels } from "../songModels";
 
@@ -103,8 +104,7 @@ function song(name: string, tonic: number, minor: boolean, bpm: number): Song {
       for (const d of [r, r + 2, r + 4]) chords.push({ midi: degree(d) - drop, start: at, dur: 4 * beat * 0.95, vel: 55 });
     });
   });
-  const names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-  return { name, tonic, minor, bpm, melody, chords, key: `${names[tonic % 12]} ${minor ? "Minor" : "Major"}` };
+  return { name, tonic, minor, bpm, melody, chords, key: keyName(tonic % 12, minor ? "minor" : "major") };
 }
 
 const SONGS: Song[] = [

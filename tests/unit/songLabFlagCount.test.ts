@@ -51,6 +51,9 @@ beforeEach(() => {
   // jsdom has no object URLs or media loading; the panel only needs them not to throw.
   Object.defineProperty(URL, "createObjectURL", { configurable: true, value: () => "blob:x" });
   Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: () => undefined });
+  // ... nor matchMedia or element scrolling, which the step timeline uses to centre the current step.
+  Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: false }) });
+  Object.defineProperty(Element.prototype, "scrollTo", { configurable: true, value: () => undefined });
   Object.defineProperty(HTMLMediaElement.prototype, "load", { configurable: true, value: () => undefined });
   Object.defineProperty(HTMLMediaElement.prototype, "pause", { configurable: true, value: () => undefined });
   host = document.createElement("div");

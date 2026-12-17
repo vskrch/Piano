@@ -76,7 +76,7 @@ function harness(overrides: Partial<ListenDeps> = {}) {
   const verdicts: Verdict[] = [];
   const heardEvents: HeardEvent[] = [];
   const levels: number[] = [];
-  let expected: { expected: number[]; matched: number[] } | null = { expected: [60], matched: [] };
+  let expected: { expected: number[]; matched: number[]; anyOctave?: boolean } | null = { expected: [60], matched: [] };
   const deps: ListenDeps = {
     ctx: Object.assign(audio, {} as AudioContextLike),
     open: vi.fn(async () => handle),
@@ -223,6 +223,21 @@ describe("listen session", () => {
     expect(h.heardEvents.map((e) => e.notes)).toEqual([[60]]);
     expect(h.verdicts).toEqual([{ kind: "pass", matched: [60], wrongNote: null, heard: [60] }]);
     expect(h.levels.length).toBe(1);
+  });
+
+  it("judges a note an octave off as right only when the step says octaves do not matter", async () => {
+    const h = harness();
+    await h.session.start();
+    h.frame(heard([48]));
+    h.setExpected({ expected: [60], matched: [], anyOctave: true });
+    h.frame(heard([48]));
+    h.frame(heard([49]));
+    expect(h.verdicts.map((v) => [v.kind, v.matched, v.wrongNote])).toEqual([
+      ["wrong", [], 48],
+      ["pass", [60], null],
+      ["wrong", [], 49],
+    ]);
+    expect(h.heardEvents.map((e) => e.notes)).toEqual([[48], [48], [49]]);
   });
 
   it("reports what it heard but judges nothing when no step is waiting", async () => {

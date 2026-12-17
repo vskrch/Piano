@@ -1,5 +1,5 @@
 import { NoteDetector, type DetectorOptions, type HeardEvent, type Tuning } from "../listen/detector";
-import { judge, type Verdict } from "../listen/judge";
+import { foldHeard, judge, type Verdict } from "../listen/judge";
 import { MicError, openMic, startListenLoop, type AudioContextLike, type MicHandle, type MicState, type Scheduler } from "../listen/mic";
 import type { PracticeMode } from "../learn/session";
 import { noteName } from "../music/pitch";
@@ -13,6 +13,8 @@ export const UNCLEAR_MESSAGE = "Didn't catch that. Play it again a little firmer
 export interface ExpectedStep {
   expected: number[];
   matched: number[];
+  /** Octaves do not matter: a heard note counts as the expected note of the same pitch class. */
+  anyOctave?: boolean;
 }
 
 /**
@@ -118,7 +120,7 @@ export function createListenSession(deps: ListenDeps): ListenSession {
       return;
     }
     const step = deps.getExpected();
-    if (step) deps.onVerdict?.(judge(event, step.expected, step.matched), event);
+    if (step) deps.onVerdict?.(judge(step.anyOctave ? foldHeard(event, step.expected) : event, step.expected, step.matched), event);
   };
 
   const onLevel = (db: number): void => {

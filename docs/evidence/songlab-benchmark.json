@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-15T05:29:02.701Z",
+  "generated": "2026-12-17T19:42:49.676Z",
   "score": 1,
   "checks": [
     {
@@ -75,7 +75,7 @@
     {
       "id": "S8",
       "label": "analysis seconds per audio second (Node, 1 thread)",
-      "value": 0.3193132553953632,
+      "value": 0.3211467003847662,
       "limit": "<= 0.5",
       "pass": true
     }
@@ -243,7 +243,7 @@
       "bandPracticeF1": 1,
       "bandPracticeExactF1": 1,
       "bandMelodySource": "notes",
-      "key": "A# Major",
+      "key": "Bb Major",
       "keyOk": true,
       "bpm": 88,
       "tempoOk": true,
