@@ -58,6 +58,7 @@
 .progress-fill { height: 100%; background: linear-gradient(90deg, var(--target), var(--held)); transition: width 160ms ease; }
 .coach-actions { display: flex; flex-direction: column; align-items: stretch; gap: 8px; flex: 1 1 360px; }
 .practice-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.practice-controls .stand-open { flex: 0 0 auto; white-space: nowrap; }
 .segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); }
 .segmented button { border-color: transparent; background: transparent; padding: 0 10px; }
 .segmented button.on { background: var(--card); border-color: var(--held); color: var(--held); }

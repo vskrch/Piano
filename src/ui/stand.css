@@ -14,7 +14,7 @@ html[data-theme="light"] .stand { --on-fill: #fff; --stand-blue: #1a5fb4; }
 
 .stand-feedback, .stand-strip, .stand-map, .stand-controls, .stand-banner { flex: none; }
 .stand-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
-.stand-title { margin: 0; font-size: 22px; flex: 1 1 200px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stand-title { margin: 0; font-size: 22px; line-height: 1.15; flex: 1 1 300px; min-width: 0; overflow-wrap: anywhere; }
 .stand-meta { color: var(--muted); font-size: 17px; white-space: nowrap; }
 .stand-meta-label { font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
 .stand-keychip { font-size: 22px; font-weight: 800; color: var(--held); background: var(--card); border: 2px solid var(--held); border-radius: 12px; padding: 4px 14px; }
@@ -103,6 +103,9 @@ html[data-theme="light"] .stand-verdict.yes { color: var(--target); }
   .stand-main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
   .stand-next { flex-direction: row; flex-wrap: wrap; align-content: center; }
   .stand-next li { flex: 1 1 40%; }
+}
+@media (orientation: landscape) and (max-height: 880px) {
+  .stand-next { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; }
 }
 @media (max-height: 640px) {
   .stand-strip { display: none; }
