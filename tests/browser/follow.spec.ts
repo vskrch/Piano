@@ -77,6 +77,34 @@ test("Stand view opens as a full-screen dialog and keeps the lesson state when i
   await expect(dialog).toHaveCount(0);
 });
 
+test("Stand view fits iPad landscape and portrait even with the sound banner", async ({ page }) => {
+  await page.goto("/?forceMissing=audio");
+  await page.getByRole("tab", { name: "Learn Steps" }).click();
+  await page.getByRole("button", { name: /First Song: Ode to Joy/ }).click();
+  for (const [width, height] of [[1024, 768], [768, 1024]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.getByRole("button", { name: "Stand view", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Stand view" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator(".stand-banner")).toBeVisible();
+    const fits = await page.evaluate(() => {
+      const stand = document.querySelector(".stand")!.getBoundingClientRect();
+      const next = document.querySelector(".stand-next")!.getBoundingClientRect();
+      const items = [...document.querySelectorAll(".stand-next li")].map((el) => el.getBoundingClientRect());
+      const controls = [...document.querySelectorAll(".stand-controls button")].map((el) => el.getBoundingClientRect());
+      const now = document.querySelector(".stand-now")!;
+      const inside = (r: DOMRect, box: DOMRect) => r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+      return items.every((r) => inside(r, next))
+        && controls.every((r) => r.top >= stand.top - 1 && r.bottom <= stand.bottom + 1 && r.right <= innerWidth + 1)
+        && now.scrollHeight <= now.clientHeight + 1
+        && document.documentElement.scrollWidth <= innerWidth + 1;
+    });
+    expect(fits).toBe(true);
+    await dialog.getByRole("button", { name: "Exit stand view" }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
 test("Next and Previous step move the target in Wait for me", async ({ page }) => {
   await openLearn(page, /First Song: Ode to Joy/);
   await expect(page.locator('.key.target[data-midi="64"]')).toBeVisible();
