@@ -19,7 +19,7 @@ Everything here works in **Learn Steps** and **Song Lab**. All of it is optional
 
 ## Stand view
 
-Tap **Stand view** in the practice controls. A full-screen layout opens that you can read from the piano bench:
+Tap **Stand view** in the practice controls in **Learn Steps** or **Song Lab**. A full-screen sheet opens over the page you were on, with the notes and keys laid out to read from the piano bench. Everything on the page stays as you left it when you close it:
 
 - **Key** of the lesson or song with its sharps or flats, for example **B♭ major · 2♭ (B♭ E♭)**. If Song Lab is unsure, it names the other likely key, for example **· or G minor**.
 - **Now:** the notes to play, in large type, with the hand and finger (**RH 3**, **LH 2**). Notes the app plays for your other hand are dimmed.
@@ -34,7 +34,7 @@ To move on in **Wait for me**:
 - **Tap the large Now card or Next.** This is for an acoustic piano without the microphone.
 - **Press a page-turner pedal.** Bluetooth pedals that send the arrow keys or Page Up / Page Down work: right or down moves forward, left or up moves back.
 
-The screen stays awake while Stand view is open, where the browser allows it. Tap **Exit stand view** to return.
+The screen stays awake while Stand view is open, where the browser allows it. Tap **Exit stand view** (or press **Esc**) to return to the page.
 
 ## Song key names
 

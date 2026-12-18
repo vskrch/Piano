@@ -177,6 +177,7 @@ function TuneStrip({ program, scope, index, key_, onJump }: { program: PracticeP
 /** Full-screen conductor view for a keyboard on the music rest: key, tune and the 61-key map, large and glanceable. */
 export const StandView = memo(function StandView(props: StandViewProps) {
   const { program, coach, playStep, scope, mode, hand, speed, running, keyInfo, listen } = props;
+  const rootRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const key = useMemo(() => parseKey(keyInfo.signature), [keyInfo.signature]);
   const scalePcs = useMemo(() => new Set(key ? scalePitchClasses(key.tonic, key.mode) : []), [key]);
@@ -194,6 +195,25 @@ export const StandView = memo(function StandView(props: StandViewProps) {
   }, []);
   useWakeLock();
   useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || !rootRef.current) return;
+      const focusable = [...rootRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')];
+      if (!focusable.length) return;
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || active === headingRef.current)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => {
     if (mode !== "wait") return;
     const onKey = (e: KeyboardEvent) => {
       const d = pedalStep(e);
@@ -206,7 +226,7 @@ export const StandView = memo(function StandView(props: StandViewProps) {
   }, [mode, onStepBy]);
 
   return (
-    <section className="stand" aria-label="Stand view">
+    <section ref={rootRef} className="stand" role="dialog" aria-modal="true" aria-label="Stand view">
       <header className="stand-top">
         <h1 ref={headingRef} tabIndex={-1} className="stand-title">{program.title}</h1>
         <span className="stand-meta">{scopeLabel(program, coach)}</span>
@@ -282,3 +302,5 @@ export const StandView = memo(function StandView(props: StandViewProps) {
     </section>
   );
 });
+
+export default StandView;

@@ -50,6 +50,33 @@ test("the keyboard window and step timeline follow a Listen run", async ({ page 
   await expect(timeline.locator(".step-pill.current")).toHaveAttribute("aria-current", "step");
 });
 
+test("Stand view opens as a full-screen dialog and keeps the lesson state when it closes", async ({ page }) => {
+  await openLearn(page, /First Song: Ode to Joy/);
+  await expect(page.locator('.key.target[data-midi="64"]')).toBeVisible();
+  const opener = page.getByRole("button", { name: "Stand view", exact: true });
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "Stand view" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".stand-note-name")).toHaveText("E4");
+  await expect(dialog.locator(".stand-badge")).toHaveText("RH 3");
+  await expect(dialog.locator(".stand-key")).toHaveCount(61);
+  await expect(dialog.locator(".stand-key.fill-rh")).toHaveCount(1);
+
+  // Next changes the step for the sheet and the normal page behind it.
+  await dialog.getByRole("button", { name: "Next ▶" }).click();
+  await dialog.getByRole("button", { name: "Next ▶" }).click();
+  await expect(dialog.locator(".stand-note-name")).toHaveText("F4");
+  await dialog.getByRole("button", { name: "Exit stand view" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.key.target[data-midi="65"]')).toBeVisible();
+  await expect(opener).toBeFocused();
+
+  await opener.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
 test("Next and Previous step move the target in Wait for me", async ({ page }) => {
   await openLearn(page, /First Song: Ode to Joy/);
   await expect(page.locator('.key.target[data-midi="64"]')).toBeVisible();
@@ -131,6 +158,13 @@ test("the original recording drives the steps at the practice speed, and review 
   await expect(page.getByLabel("Transcribed key steps").locator(".step-pill.current")).toHaveCount(1);
   await original.evaluate((audio: HTMLAudioElement) => audio.pause());
   await expect(page.locator(".coach-feedback .next-tag")).not.toHaveText("Playing");
+
+  await page.getByRole("button", { name: "Stand view", exact: true }).click();
+  const stand = page.getByRole("dialog", { name: "Stand view" });
+  await expect(stand).toBeVisible();
+  await expect(stand.getByRole("button", { name: "With recording" })).toBeVisible();
+  await stand.getByRole("button", { name: "Exit stand view" }).click();
+  await expect(stand).toHaveCount(0);
 
   await page.getByRole("button", { name: "Review notes", exact: true }).click();
   await expect(original).toHaveJSProperty("playbackRate", 1);

@@ -56,6 +56,7 @@ import type { ListenApp, ListenController } from "./listenController";
 
 const LearnPanel = lazy(() => import("./LearnPanel"));
 const SongLabPanel = lazy(() => import("./SongLabPanel"));
+const StandView = lazy(() => import("./StandView"));
 const FirstRun = lazy(() => import("./FirstRun"));
 const LISTEN_LOAD_ERROR = "Couldn't load Play on my piano. Check the connection and tap again.";
 
@@ -223,8 +224,12 @@ export function App() {
   const planCache = useRef<{ program: PracticeProgram; key: string; notes: PlannedNote[] } | null>(null);
   const lastStep = useRef<number | null>(null);
   const originalTimer = useRef<number | null>(null);
+  // The control that opened the Stand view dialog, so focus returns there when it closes.
+  const standReturnFocus = useRef<HTMLElement | null>(null);
+  const standOpenRef = useRef(false);
 
   const [studioMode, setStudioMode] = useState<StudioMode>("play");
+  const [standOpen, setStandOpen] = useState(false);
   const [course, setCourse] = useState<{ units: CourseUnit[]; lessons: PracticeProgram[] } | null>(null);
   const [activeLessonId, setActiveLessonId] = useState<string>("step-1-middle-c");
   const [progress, setProgress] = useState<ProgressMap>(loadProgress);
@@ -329,6 +334,21 @@ export function App() {
   const recoveryRef = useRef<Promise<number> | null>(null);
   const metroLevelRef = useRef(0.2);
   metroLevelRef.current = metroLevel;
+
+  standOpenRef.current = standOpen;
+
+  useEffect(() => {
+    if (!standOpen) return;
+    return () => {
+      const target = standReturnFocus.current;
+      standReturnFocus.current = null;
+      target?.focus?.();
+    };
+  }, [standOpen]);
+
+  useEffect(() => {
+    if (perfMode) setStandOpen(false);
+  }, [perfMode]);
 
   useEffect(() => {
     studioModeRef.current = studioMode;
@@ -712,6 +732,7 @@ export function App() {
 
   const switchStudioMode = (nextMode: StudioMode) => {
     if (nextMode === studioMode) return;
+    setStandOpen(false);
     if (nextMode !== "songlab") cancelAnalysis();
     if (nextMode === "learn" && status === "Locked" && !audioMissing) void startAudio();
     finishSession(true);
@@ -1242,6 +1263,7 @@ export function App() {
       if (welcomeOpen || isTypingTarget(ev.target)) return;
       if (ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey) return;
       if (ev.code === "Escape") {
+        if (standOpenRef.current) setStandOpen(false);
         panic();
         return;
       }
@@ -1491,6 +1513,11 @@ export function App() {
     return chord ? `${chord} · ${names}` : names;
   }, [held, chordName]);
 
+  const openStand = () => {
+    standReturnFocus.current = typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setStandOpen(true);
+  };
+
   const practiceControls = {
     mode: practiceMode,
     hand,
@@ -1500,6 +1527,7 @@ export function App() {
     result: timingResult,
     advice: timingResult ? judgement : null,
     listenLabel: studioMode === "learn" ? "Hear Demo" : "Play Keys",
+    onOpenStand: openStand,
     onMode: (mode: PracticeMode) => {
       finishSession(true);
       setPracticeMode(mode);
@@ -1579,6 +1607,7 @@ export function App() {
   );
   const showHighway = !perfMode && studioMode !== "play" && activeProgram != null && activeProgram.steps.length > 0 && view !== "dual";
   const scope = coachRef.current.program === activeProgram ? coachRef.current.scopeBounds() : { start: 0, end: 0 };
+  const showStand = standOpen && activeProgram != null && !perfMode && (studioMode === "learn" || studioMode === "songlab");
 
   const toggle = (on: boolean, text: string, onClick: () => void) => (
     <button type="button" aria-pressed={on} className={on ? "on" : ""} onClick={onClick}>{text}</button>
@@ -2607,6 +2636,64 @@ export function App() {
             );
           })}
       </div>
+
+      {showStand && activeProgram ? (
+        <Suspense fallback={null}>
+          <StandView
+            program={activeProgram}
+            coach={coachSnap}
+            playStep={playStep}
+            scope={scope}
+            mode={practiceMode}
+            hand={hand}
+            speed={practiceSpeed}
+            loop={coachSnap.loopAct}
+            running={running != null}
+            judgement={judgement}
+            keyInfo={{
+              signature: activeProgram.keySignature,
+              ...(studioMode === "songlab" && songResult?.summary.keyConfidence != null ? { confidence: songResult.summary.keyConfidence } : {}),
+              ...(studioMode === "songlab" && songResult?.summary.keyAlternative ? { alternative: songResult.summary.keyAlternative } : {}),
+            }}
+            labelOf={(midi) => {
+              if (labels !== "solfege" && labels !== "sargam") return null;
+              return keyLabel(midi, labels, tonic) || null;
+            }}
+            listen={{
+              on: listenView?.on ?? false,
+              heard: listenView?.panel?.heard ?? null,
+              verdict: listenView?.panel?.verdict ?? null,
+              available: true,
+            }}
+            anyOctave={anyOctave}
+            recording={{
+              available: studioMode === "songlab" && originalFile != null,
+              playing: originalPlaying,
+            }}
+            audioLocked={status === "Locked" || status === "Preparing"}
+            paused={sessionPaused}
+            onMode={practiceControls.onMode}
+            onSpeed={practiceControls.onSpeed}
+            onPlay={() => (practiceMode === "timing" ? practiceControls.onStartTiming() : practiceControls.onListen())}
+            onStop={() => finishSession(true)}
+            onStepBy={stepBy}
+            onJumpStep={jumpStep}
+            onToggleLoop={practiceControls.onToggleLoop}
+            onRestart={practiceControls.onRestart}
+            onToggleListen={toggleListen}
+            onToggleAnyOctave={() => practiceControls.listen.onAnyOctave(!anyOctave)}
+            onToggleRecording={() => {
+              const audio = originalAudio.current;
+              if (!audio) return;
+              if (audio.paused) void audio.play().catch(() => undefined);
+              else audio.pause();
+            }}
+            onStartAudio={() => void startAudio()}
+            onResume={resumeSession}
+            onClose={() => setStandOpen(false)}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

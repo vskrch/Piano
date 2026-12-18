@@ -25,6 +25,8 @@ interface PracticeControlsProps {
   onLoopAB: () => void;
   /** "Play on my piano": the toggle shows when given; the panel while it is on, or to say why it stopped. */
   listen?: { on: boolean; onToggle: () => void; panel: ListenControls | null; anyOctave: boolean; onAnyOctave: (on: boolean) => void };
+  /** Opens the full-screen Stand view sheet for a keyboard on a music rest. */
+  onOpenStand?: () => void;
 }
 
 const MODES: Array<{ id: PracticeMode; label: string; hint: string }> = [
@@ -59,6 +61,11 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
       {listen ? (
         <button type="button" aria-pressed={listen.on} className={`listen-toggle${listen.on ? " on" : ""}`} onClick={listen.onToggle}>
           <span aria-hidden="true">🎹 </span>Play on my piano{listen.on ? <span aria-hidden="true"> · On</span> : null}
+        </button>
+      ) : null}
+      {p.onOpenStand ? (
+        <button type="button" className="stand-open" title="Full-screen notes and keys to follow at your keyboard" onClick={p.onOpenStand}>
+          Stand view
         </button>
       ) : null}
       <div className="segmented" role="radiogroup" aria-label="Practice step">
