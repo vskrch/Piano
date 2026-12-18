@@ -69,12 +69,15 @@ export function sargamName(midi: number, tonicPc = 0): string {
   return SARGAM[(((midi - tonicPc) % 12) + 12) % 12]!;
 }
 
-/** Pitch class of a key name such as "D Major", "A# Minor" or "Eb"; C when it cannot be read. */
+/** Pitch class of a key name such as "D Major", "A# Minor", "B♭ major" or "Eb"; C when it cannot be read. */
 export function tonicPitchClass(keySignature: string): number {
-  const m = /^([A-G])(#|b)?/.exec(keySignature.trim());
+  const m = /^\s*([A-Ga-g])\s*([#♯]|b|♭)?(?:\s+([A-Za-z]+))?\s*$/.exec(keySignature);
   if (!m) return 0;
-  const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1] as "C"];
-  return (base + (m[2] === "#" ? 1 : m[2] === "b" ? 11 : 0)) % 12;
+  const mode = m[3]?.toLowerCase();
+  if (mode !== undefined && mode !== "major" && mode !== "minor") return 0;
+  const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]!.toUpperCase() as "C"];
+  const shift = m[2] === "#" || m[2] === "♯" ? 1 : m[2] ? 11 : 0;
+  return (base + shift) % 12;
 }
 
 export function isBlackKey(midi: number): boolean {

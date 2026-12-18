@@ -27,7 +27,7 @@ The app's own sound (demos, the other hand, Hear it) is ignored, so it does not 
 
 ## Any octave counts
 
-Tick **Any octave counts** in the panel to accept the right note in any octave. Use it when your keyboard has fewer keys than the song needs, or when the microphone sometimes hears a key an octave off. A note with the wrong name still counts as wrong. The setting is saved on this device. It also applies to MIDI and screen keys. For the large Stand view and the other play-along options, see [Play along on your own keyboard](play-along.md).
+Tick **Any octave counts** in the panel to accept the right note in any octave. Use it when your keyboard has fewer keys than the song needs, or when the microphone sometimes hears a key an octave off. A note with the wrong name still counts as wrong. The setting is saved on this device when storage is available. It also applies to MIDI and screen keys within the app's 61 keys (C2–C7); notes outside that range are ignored. For the large Stand view and the other play-along options, see [Play along on your own keyboard](play-along.md).
 
 ## Check my keyboard
 

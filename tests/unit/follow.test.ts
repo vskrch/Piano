@@ -119,6 +119,13 @@ describe("upcomingNotes", () => {
     expect(upcomingNotes(notes, 3, 1)).toEqual([60]);
     expect(upcomingNotes(notes, 3.2, 1)).toEqual([60]);
     expect(upcomingNotes(notes, 1.6, 2)).toEqual([64, 67, 60]);
+    const repeated = [
+      { midi: 60, on: 0.5, off: 0.6 },
+      { midi: 60, on: 1, off: 1.1 },
+      { midi: 64, on: 1, off: 1.1 },
+      { midi: 67, on: 1, off: 1.1 },
+    ];
+    expect(upcomingNotes(repeated, 0, 1.2)).toEqual([60, 64, 67]);
   });
 
   it("is empty when nothing is near", () => {
@@ -168,6 +175,17 @@ describe("any-octave preference", () => {
     const broken = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); } };
     expect(loadAnyOctave(broken)).toBe(false);
     expect(() => saveAnyOctave(true, broken)).not.toThrow();
+  });
+  it("survives a throwing global localStorage getter when no store is passed", () => {
+    const desc = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw new Error("denied"); } });
+    try {
+      expect(loadAnyOctave()).toBe(false);
+      expect(() => saveAnyOctave(true)).not.toThrow();
+    } finally {
+      if (desc) Object.defineProperty(globalThis, "localStorage", desc);
+      else delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
   });
 });
 

@@ -135,8 +135,8 @@ export function withLeadKey<R extends { program: PracticeProgram; tones: Detecte
   const program = key.name === old ? result.program : {
     ...result.program,
     keySignature: key.name,
-    subtitle: result.program.subtitle.replace(old, key.name),
-    handTip: result.program.handTip.replace(old, key.name),
+    subtitle: `${key.name} · ${result.summary.bpm} BPM · ${result.program.acts.length} ${result.program.acts.length === 1 ? "Act" : "Acts"} · ${result.program.steps.length} steps`,
+    handTip: `Detected in ${key.name} at ~${result.summary.bpm} BPM. Pick any Act below to loop-practice slow, or play through in Wait Mode.`,
   };
   const summary = { ...result.summary, keySignature: key.name, keyConfidence: key.confidence, ...(key.runnerUp ? { keyAlternative: key.runnerUp.name } : {}) };
   return { ...result, program, summary };

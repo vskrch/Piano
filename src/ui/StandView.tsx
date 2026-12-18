@@ -4,6 +4,8 @@ import type { PracticeProgram, PracticeStep } from "../learn/lessons";
 import { MAX_SPEED, MIN_SPEED, SPEED_PRESETS, nudgeSpeed, type PracticeMode } from "../learn/session";
 import { parseKey, scalePitchClasses } from "../music/key";
 import { centerScroll } from "./follow";
+import { listenStateText } from "./ListenPanel";
+import type { ListenState } from "./listenSession";
 import {
   cLabel, handName, heardText, keyChip, keyMapGeometry, keyMarks, nextSteps, nowIndex, nowNotes,
   pedalStep, progressText, scopeLabel, stepSummary, stripWindow, tempoText, type KeyMark, type NowNote, type ParsedKey,
@@ -27,7 +29,7 @@ export interface StandViewProps {
   keyInfo: { signature: string; confidence?: number; alternative?: string };
   /** Second line in the user's label style (Do-Re-Mi / Sa-Re-Ga); null when it would repeat the note name. */
   labelOf?: (midi: number) => string | null;
-  listen: { on: boolean; heard: number[] | null; verdict: string | null; available: boolean };
+  listen: { on: boolean; heard: number[] | null; verdict: string | null; state?: ListenState; onResume?: (() => void) | undefined; available: boolean };
   anyOctave: boolean;
   /** Song Lab Original recording. */
   recording: { available: boolean; playing: boolean };
@@ -117,8 +119,10 @@ function NowCard(p: { step: PracticeStep | null; notes: NowNote[]; props: StandV
     </>
   );
   const waiting = props.mode === "wait" && props.playStep == null;
+  const described = p.notes.map((n) => `${n.name} ${n.badge}${n.auto ? " app plays" : ""}`).join(", ");
+  const chord = p.step.chord ? `, ${p.step.chord}` : "";
   return waiting ? (
-    <button type="button" className="stand-now" aria-label={`Next step. Now: ${p.notes.map((n) => n.name).join(" ")}`} onClick={() => props.onStepBy(1)}>{body}</button>
+    <button type="button" className="stand-now" aria-label={`Next step. Now: ${described}${chord}`} onClick={() => props.onStepBy(1)}>{body}</button>
   ) : (
     <div className="stand-now" role="group" aria-label="Now">{body}</div>
   );
@@ -148,7 +152,7 @@ function KeyMap({ marks, scalePcs }: { marks: Map<number, KeyMark>; scalePcs: Re
   );
 }
 
-function TuneStrip({ program, scope, index, key_, onJump }: { program: PracticeProgram; scope: StandViewProps["scope"]; index: number; key_: ParsedKey; onJump: (i: number) => void }) {
+function TuneStrip({ program, scope, index, key_, onJump, disabled }: { program: PracticeProgram; scope: StandViewProps["scope"]; index: number; key_: ParsedKey; onJump: (i: number) => void; disabled?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const win = stripWindow(scope, index, STRIP_RADIUS);
   useEffect(() => {
@@ -163,7 +167,7 @@ function TuneStrip({ program, scope, index, key_, onJump }: { program: PracticeP
         const sum = stepSummary(s, key_);
         const state = s.index === index ? "now" : s.index < index ? "done" : "";
         return (
-          <button key={s.index} type="button" className={`stand-chip ${state}`} aria-current={s.index === index ? "step" : undefined} aria-label={`Step ${s.index - scope.start + 1}: ${sum.names}${s.reviewReason ? ", check this one" : ""}`} onClick={() => onJump(s.index)}>
+          <button key={s.index} type="button" disabled={disabled} className={`stand-chip ${state}`} aria-current={s.index === index ? "step" : undefined} aria-label={`Step ${s.index - scope.start + 1}: ${sum.names}, fingers ${sum.fingers}${s.reviewReason ? ", check this one" : ""}`} onClick={() => onJump(s.index)}>
             <span>{sum.names}</span>
             <small>{sum.fingers}</small>
             {s.reviewReason ? <em aria-hidden="true">?</em> : null}
@@ -195,23 +199,41 @@ export const StandView = memo(function StandView(props: StandViewProps) {
   }, []);
   useWakeLock();
   useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const parent = root.parentElement;
+    const siblings = parent ? [...parent.children].filter((el) => el !== root) : [];
+    for (const el of siblings) el.setAttribute("inert", "");
+    const focusables = () =>
+      [...root.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')].filter(
+        (el) => el.getClientRects().length > 0,
+      );
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Tab" || !rootRef.current) return;
-      const focusable = [...rootRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')];
-      if (!focusable.length) return;
-      const first = focusable[0]!;
-      const last = focusable[focusable.length - 1]!;
+      if (e.key !== "Tab") return;
+      const list = focusables();
+      if (!list.length) return;
+      const first = list[0]!;
+      const last = list[list.length - 1]!;
       const active = document.activeElement;
-      if (e.shiftKey && (active === first || active === headingRef.current)) {
+      const inside = active instanceof Node && root.contains(active);
+      if (e.shiftKey && (!inside || active === first || active === headingRef.current)) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && active === last) {
+      } else if (!e.shiftKey && (!inside || active === last)) {
         e.preventDefault();
         first.focus();
       }
     };
+    const onFocusIn = (e: FocusEvent) => {
+      if (e.target instanceof Node && !root.contains(e.target)) headingRef.current?.focus();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("focusin", onFocusIn);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("focusin", onFocusIn);
+      for (const el of siblings) el.removeAttribute("inert");
+    };
   }, []);
   useEffect(() => {
     if (mode !== "wait") return;
@@ -262,23 +284,47 @@ export const StandView = memo(function StandView(props: StandViewProps) {
       <div className="stand-feedback" aria-live="polite">
         {line ? <p>{line}</p> : null}
         {heard ? <p className="stand-heard">{heard}</p> : null}
+        {listen.on && listen.state && listen.state !== "on" ? (
+          <p className="stand-heard">
+            {listenStateText(listen.state)}
+            {listen.state === "suspended" && listen.onResume ? (
+              <button type="button" onClick={listen.onResume}>Resume</button>
+            ) : null}
+          </p>
+        ) : null}
         {listen.on && listen.verdict ? <p className={`stand-verdict ${listen.verdict.startsWith("✓") ? "yes" : "no"}`}>{listen.verdict}</p> : null}
       </div>
 
-      <TuneStrip program={program} scope={scope} index={index ?? coach.stepIndex} key_={key} onJump={props.onJumpStep} />
+      <TuneStrip program={program} scope={scope} index={index ?? coach.stepIndex} key_={key} onJump={props.onJumpStep} disabled={playStep != null} />
       <KeyMap marks={marks} scalePcs={scalePcs} />
 
       <div className="stand-controls">
-        <button type="button" disabled={running} onClick={() => onStepBy(-1)}>◀ Back</button>
+        <button type="button" disabled={running || playStep != null} onClick={() => onStepBy(-1)}>◀ Back</button>
         {running ? (
           <button type="button" className="stand-go on" onClick={props.onStop}>Stop ■</button>
         ) : (
           <button type="button" className="stand-go" onClick={props.onPlay}>{mode === "timing" ? "Count in & play ▶" : "Play ▶"}</button>
         )}
-        <button type="button" disabled={running} onClick={() => onStepBy(1)}>Next ▶</button>
-        <div className="stand-seg" role="radiogroup" aria-label="Practice step">
+        <button type="button" disabled={running || playStep != null} onClick={() => onStepBy(1)}>Next ▶</button>
+        <div
+          className="stand-seg"
+          role="radiogroup"
+          aria-label="Practice step"
+          onKeyDown={(e) => {
+            const delta = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+            if (!delta) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const idx = MODES.findIndex((m) => m.id === mode);
+            const nextIdx = (idx + delta + MODES.length) % MODES.length;
+            const next = MODES[nextIdx]!;
+            props.onMode(next.id);
+            const buttons = e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]');
+            buttons[nextIdx]?.focus();
+          }}
+        >
           {MODES.map((m) => (
-            <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} className={mode === m.id ? "on" : ""} onClick={() => props.onMode(m.id)}>{m.label}</button>
+            <button key={m.id} type="button" role="radio" tabIndex={mode === m.id ? 0 : -1} aria-checked={mode === m.id} className={mode === m.id ? "on" : ""} onClick={() => props.onMode(m.id)}>{m.label}</button>
           ))}
         </div>
         <div className="stand-seg" role="group" aria-label="Practice speed">

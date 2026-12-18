@@ -6,6 +6,7 @@ import type { PracticeProgram, PracticeStep } from "../learn/lessons";
 import type { TranscriptionResult } from "../learn/transcribe";
 import { SONG_LIMIT_MB, SONG_LIMIT_SECONDS } from "../learn/songAnalysis";
 import { MIDI_MIN, MIDI_MAX, noteName } from "../music/pitch";
+import { parseKey, spellNote } from "../music/key";
 import { extractYouTubeId } from "../learn/youtube";
 import { probeYouTubeAudioHelper } from "../learn/youtubeAudio";
 import { loadStudioSettings, saveStudioSettings } from "../learn/studioSettings";
@@ -393,7 +394,7 @@ export const SongLabPanel = memo(function SongLabPanel({
                 <span className="notes-group">
                   <span className="chip-label">Notes:</span>
                   {result.summary.pitchHistogram.slice(0, 8).map((n) => (
-                    <span key={n.midi} className="pill note">{n.note}</span>
+                    <span key={n.midi} className="pill note">{spellNote(n.midi, parseKey(program.keySignature))}</span>
                   ))}
                 </span>
               ) : null}

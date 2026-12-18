@@ -40,14 +40,17 @@ export function judge(event: HeardEvent, expected: number[], alreadyMatched: num
 }
 
 /**
- * The event as heard "in any octave": each heard note that is not expected but shares a pitch class with an expected
- * note becomes the nearest such expected note. Salience, cents and `unsure` follow the note, merged onto the target
- * (the strongest source wins; the target is unsure only when every source was).
+ * The event as heard "in any octave": each heard note that is not expected but shares a pitch class with a pending
+ * expected note becomes the nearest such pending note (an already-matched note stays neutral). Salience, cents and
+ * `unsure` follow the note, merged onto the target (the strongest source wins; the target is unsure only when every
+ * source was).
  */
-export function foldHeard(event: HeardEvent, expected: readonly number[]): HeardEvent {
+export function foldHeard(event: HeardEvent, expected: readonly number[], alreadyMatched: readonly number[] = []): HeardEvent {
+  const pending = expected.filter((n) => !alreadyMatched.includes(n));
+  const targets = pending.length ? pending : expected;
   const sources = new Map<number, number[]>();
   for (const n of event.notes) {
-    const target = foldOctave(n, expected);
+    const target = foldOctave(n, targets);
     sources.set(target, [...(sources.get(target) ?? []), n]);
   }
   const notes = [...sources.keys()].sort((a, b) => a - b);

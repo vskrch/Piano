@@ -168,6 +168,8 @@ interface Session {
   all: PlannedNote[];
   scope: Scope;
   speed: number;
+  /** True only when the run covers the whole lesson from step 0 (not an act, range or recheck). */
+  wholeRun: boolean;
   judge: TimingJudge | null;
   timer: number;
   /** Elapsed lesson time at the moment the window was hidden, or null while running. */
@@ -227,6 +229,7 @@ export function App() {
   // The control that opened the Stand view dialog, so focus returns there when it closes.
   const standReturnFocus = useRef<HTMLElement | null>(null);
   const standOpenRef = useRef(false);
+  const spaceDown = useRef(false);
 
   const [studioMode, setStudioMode] = useState<StudioMode>("play");
   const [standOpen, setStandOpen] = useState(false);
@@ -460,8 +463,9 @@ export function App() {
     });
   };
 
-  // Keep the current target visible even when an input listener was registered earlier.
+  // Keep the current target visible even when an input listener was registered earlier; recenter when playback ends.
   useEffect(() => {
+    if (running || originalPlaying) return;
     if (!activeProgram || !coachSnap.targetNotes.length || view === "overview") return;
     const notes = [...coachSnap.targetNotes, ...coachSnap.autoNotes];
     const spanSemi = span.octaves * 12;
@@ -470,7 +474,7 @@ export function App() {
       return;
     }
     setStartMidi((prev) => followStart(prev, notes, spanSemi));
-  }, [activeProgram, coachSnap.targetNotes, coachSnap.autoNotes, view, span.octaves]);
+  }, [activeProgram, coachSnap.targetNotes, coachSnap.autoNotes, view, span.octaves, running, originalPlaying]);
 
   /** Plays the other hand's notes of a step the learner just completed (Waiting mode, one hand). */
   const playAccompaniment = (index: number) => {
@@ -505,10 +509,10 @@ export function App() {
     });
   };
 
-  /** Shows a coach transition; stars count only when a whole-lesson run (not an act, not a recheck) has just finished. */
+  /** Shows a coach transition; stars count only when a whole-lesson run (not an act, a range, a jump or a recheck) has just finished. */
   const showCoach = (wasCompleted: boolean, snap: CoachSnapshot) => {
     setCoachSnap(snap);
-    if (!wasCompleted && snap.completed && snap.activeActIndex === null && snap.range === null && snap.recheck === null) {
+    if (!wasCompleted && snap.completed && snap.wholeRun && snap.activeActIndex === null && snap.range === null && snap.recheck === null) {
       updateProgress(snap.programId, "wait", waitStars(snap.accuracy), snap.accuracy / 100);
     }
   };
@@ -587,7 +591,7 @@ export function App() {
       const result = session.judge.finish();
       setTimingResult(result);
       setJudgement(adviceFor(result, practiceRef.current.speed));
-      updateProgress(session.program.id, "timing", result.stars, result.score);
+      if (session.wholeRun) updateProgress(session.program.id, "timing", result.stars, result.score);
     } else {
       updateProgress(session.program.id, "listen", 0, 0);
     }
@@ -640,6 +644,7 @@ export function App() {
       const judge = kind === "timing" ? new TimingJudge(expectedNotes(program, scope, playing, speed)) : null;
       sessionRef.current = {
         kind, origin, program, notes, judge, scope, speed,
+        wholeRun: coachRef.current.snapshot().wholeRun,
         all: kind === "listen" ? notes : planAll(program, scope, speed),
         end: origin + passageSeconds(program, scope, speed) + 0.5,
         timer: window.setInterval(tickSession, 40),
@@ -675,6 +680,11 @@ export function App() {
     const scope = coachRef.current.scopeBounds();
     const now = originalNow();
     if (!audio || audio.paused || audio.ended || practiceRef.current.review) return stopOriginalClock();
+    const first = program.steps[scope.start];
+    if (first && audio.currentTime >= first.startMs / 1000 + passageSeconds(program, scope, 1)) {
+      audio.pause();
+      return stopOriginalClock();
+    }
     const { speed } = practiceRef.current;
     if (now != null) followMusic(program, scope, speed, now, planAll(program, scope, speed));
   };
@@ -693,6 +703,25 @@ export function App() {
     setOriginalPlaying(true);
     originalTick();
   };
+  // Closing Review while the Original is still playing resumes the follow clock without a new play event.
+  useEffect(() => {
+    if (review) return;
+    const audio = originalAudio.current;
+    if (!audio || audio.paused || audio.ended || originalTimer.current != null) return;
+    originalTimer.current = window.setInterval(originalTick, 40);
+    setOriginalPlaying(true);
+    originalTick();
+  }, [review]);
+  // Changing act or range while the Original plays seeks to the new scope's first step.
+  const originalScopeKey = `${coachSnap.programId}:${coachSnap.activeActIndex ?? ""}:${coachSnap.range?.start ?? ""}:${coachSnap.range?.end ?? ""}`;
+  useEffect(() => {
+    if (originalTimer.current == null) return;
+    const first = coachRef.current.program.steps[coachRef.current.scopeBounds().start];
+    const audio = originalAudio.current;
+    if (!first || !audio) return;
+    audio.currentTime = first.startMs / 1000;
+    originalTick();
+  }, [originalScopeKey]);
   useEffect(() => () => {
     if (originalTimer.current != null) window.clearInterval(originalTimer.current);
   }, []);
@@ -1263,12 +1292,18 @@ export function App() {
       if (welcomeOpen || isTypingTarget(ev.target)) return;
       if (ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey) return;
       if (ev.code === "Escape") {
-        if (standOpenRef.current) setStandOpen(false);
+        if (standOpenRef.current) {
+          setStandOpen(false);
+          return;
+        }
         panic();
         return;
       }
       if (ev.code === "Space") {
+        const target = ev.target as { closest?: (sel: string) => unknown } | null;
+        if (typeof target?.closest === "function" && target.closest("button, a[href], input, select, textarea, summary, [role='button'], [role='radio'], [role='checkbox'], [contenteditable='true']")) return;
         ev.preventDefault();
+        spaceDown.current = true;
         setSustain(true);
         engineRef.current.pedal("keyboard", true);
         logEvent({ t: performance.now(), kind: "pedal", value: 127 });
@@ -1294,6 +1329,8 @@ export function App() {
     };
     const onUp = (ev: KeyboardEvent) => {
       if (ev.code === "Space") {
+        if (!spaceDown.current) return;
+        spaceDown.current = false;
         setSustain(false);
         engineRef.current.pedal("keyboard", false);
         logEvent({ t: performance.now(), kind: "pedal", value: 0 });
@@ -1513,8 +1550,8 @@ export function App() {
     return chord ? `${chord} · ${names}` : names;
   }, [held, chordName]);
 
-  const openStand = () => {
-    standReturnFocus.current = typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const openStand = (opener?: HTMLElement | null) => {
+    standReturnFocus.current = opener ?? (typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setStandOpen(true);
   };
 
@@ -1553,16 +1590,19 @@ export function App() {
     range: coachSnap.range,
     onLoopAB: () => {
       const coach = coachRef.current;
+      const at = playStep ?? coachSnap.stepIndex;
       finishSession(true);
       setTimingResult(null);
       if (coachSnap.range) {
         coach.clearRange();
         setCoachSnap(coach.setLoopAct(false));
         setLoopA(null);
+      } else if (at < 0 || at >= coach.program.steps.length) {
+        return;
       } else if (loopA == null) {
-        setLoopA(coachSnap.stepIndex);
+        setLoopA(at);
       } else {
-        coach.setRange(Math.min(loopA, coachSnap.stepIndex), Math.max(loopA, coachSnap.stepIndex) + 1);
+        coach.setRange(Math.min(loopA, at), Math.max(loopA, at) + 1);
         setCoachSnap(coach.setLoopAct(true));
         setLoopA(null);
       }
@@ -2663,7 +2703,9 @@ export function App() {
               on: listenView?.on ?? false,
               heard: listenView?.panel?.heard ?? null,
               verdict: listenView?.panel?.verdict ?? null,
-              available: true,
+              state: listenView?.panel?.state ?? "off",
+              onResume: listenView?.panel?.onResume,
+              available: typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function",
             }}
             anyOctave={anyOctave}
             recording={{

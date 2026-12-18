@@ -90,6 +90,12 @@ describe("note spelling", () => {
       expect(flat(t, "minor"), `${keyName(t, "minor")}`).toBe(flatMinors.includes(t));
     }
   });
+
+  it("spells scale notes with the key's letters, not chromatic enharmonics", () => {
+    expect(spellNote(65, parseKey("F# Major")!)).toBe("E♯4");
+    expect(spellNote(59, parseKey("Eb Minor")!)).toBe("C♭4");
+    expect(spellNote(65, parseKey("C Major")!)).toBe("F4");
+  });
 });
 
 describe("scales", () => {
@@ -153,6 +159,20 @@ describe("estimateKey", () => {
     expect(estimateKey([...tune, ghost(0.1)]).name).toBe("C Major");
     expect(estimateKey([...tune, ghost(0.9)]).name).toBe("A Minor");
   });
+
+  it("does not let a zero-confidence lead note steer the tonic prior", () => {
+    const two = [tone(60, 0, 500, 0.9), tone(64, 500, 500, 0.9)];
+    expect(estimateKey(two).name).toBe("C Major");
+    expect(estimateKey(two, { lead: [tone(57, 0, 500, 0)] }).name).toBe("C Major");
+  });
+
+  it("does not count zero-weight events toward confidence", () => {
+    const two = [tone(60, 0, 500, 0.9), tone(64, 500, 500, 0.9)];
+    const base = estimateKey(two);
+    const padded = [...two, ...Array.from({ length: 10 }, (_, i) => tone(60, 1000 + i * 100, 400, 0))];
+    expect(estimateKey(padded).confidence).toBe(base.confidence);
+    expect(base.confidence).toBeLessThan(0.3);
+  });
 });
 
 function detected(midi: number, startMs: number, durationMs: number, source?: "voice"): DetectedTone {
@@ -183,7 +203,10 @@ describe("song key wiring", () => {
     for (const text of [fixed.program.keySignature, fixed.summary.keySignature]) expect(text).toBe("A Minor");
     expect(fixed.program.subtitle.startsWith("A Minor · ")).toBe(true);
     expect(fixed.program.handTip).toContain("Detected in A Minor at");
-    expect(fixed.summary.keyConfidence).toBeGreaterThan(0);
+    const expected = estimateKey(result.tones, { lead: tune });
+    expect(fixed.summary.keyConfidence).toBe(expected.confidence);
+    expect(fixed.summary.keyAlternative).toBe(expected.runnerUp?.name);
+    expect(fixed.summary.keyAlternative).not.toBe(result.summary.keyAlternative);
     expect(fixed.lead).toBe(tune);
     expect(withLeadKey(result, [])).toBe(result);
   });

@@ -31,6 +31,7 @@ export function stripWindow(scope: Span, index: number, radius: number): Span {
 export function keyChip(signature: string, confidence?: number, alternative?: string): string {
   const key = parseKey(signature);
   if (!key) return signature;
+  if (confidence === 0 && !alternative) return "Key unknown";
   const sig = keySignature(key.tonic, key.mode);
   const base = `${displayKey(signature)} · ${sig.label}${sig.altered.length ? ` (${sig.altered.join(" ")})` : ""}`;
   return confidence != null && confidence < 0.5 && alternative ? `${base} · or ${displayKey(alternative)}` : base;
@@ -145,8 +146,8 @@ export function keyMarks(now: PracticeStep | null, next: PracticeStep | undefine
 
 /** Page-turner pedals send arrows or PageUp/PageDown: -1 back, 1 next, null for any other key. */
 export function pedalDelta(key: string): -1 | 1 | null {
-  if (key === "ArrowRight" || key === "PageDown") return 1;
-  if (key === "ArrowLeft" || key === "PageUp") return -1;
+  if (key === "ArrowRight" || key === "ArrowDown" || key === "PageDown") return 1;
+  if (key === "ArrowLeft" || key === "ArrowUp" || key === "PageUp") return -1;
   return null;
 }
 
@@ -155,9 +156,11 @@ export interface KeyEventLike { key: string; ctrlKey: boolean; altKey: boolean; 
 /** The step a key press asks for, or null when it is not a pedal key, a modifier is held, or the learner is typing. */
 export function pedalStep(e: KeyEventLike): -1 | 1 | null {
   if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return null;
-  const t = e.target as { tagName?: string; isContentEditable?: boolean } | null;
+  const t = e.target as { tagName?: string; isContentEditable?: boolean; closest?: (sel: string) => unknown } | null;
   const tag = t?.tagName?.toUpperCase();
   if (tag === "TEXTAREA" || tag === "SELECT" || t?.isContentEditable) return null;
   if (tag === "INPUT") return null;
+  // Radio groups handle their own arrow keys (step mode picker).
+  if (typeof t?.closest === "function" && t.closest('[role="radiogroup"]')) return null;
   return pedalDelta(e.key);
 }

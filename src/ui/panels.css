@@ -47,10 +47,10 @@
   background: color-mix(in srgb, var(--target) 20%, var(--card)); border: 1px solid color-mix(in srgb, var(--target) 60%, transparent);
 }
 .cue-chip.lh { background: color-mix(in srgb, var(--lh) 22%, var(--card)); border-color: var(--lh); }
-.cue-chip.auto { opacity: .55; border-style: dashed; }
+.cue-chip.auto { border-style: dashed; color: var(--muted); }
 .cue-chip.matched { background: var(--matched); color: #062315; }
 .feedback-msg { font-size: 13px; color: var(--muted); }
-.step-nav { min-height: 30px; padding: 0 10px; }
+.step-nav { min-height: 44px; min-width: 44px; padding: 0 10px; }
 .step-nav.next { margin-left: auto; }
 .then-line { flex-basis: 100%; font-size: 12px; color: var(--muted); }
 .speed-now { padding: 0 10px; min-height: 36px; display: inline-flex; align-items: center; border-radius: 8px; border: 1px solid var(--held); background: var(--card); color: var(--held); font-size: 14px; font-weight: 600; }

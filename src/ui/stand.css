@@ -40,7 +40,7 @@ button.stand-now:hover:not(:disabled) { border-color: var(--held); }
 .stand-note.lh .stand-badge { background: var(--lh); }
 .stand-note.rh .stand-note-name { color: var(--target); }
 .stand-note.lh .stand-note-name { color: var(--lh); }
-.stand-note.auto { opacity: .75; }
+.stand-note.auto .stand-note-name { color: var(--muted); }
 .stand-auto { font-size: 16px; color: var(--muted); font-style: italic; }
 .stand-chord { margin: 0; font-size: clamp(22px, 5vh, 52px); font-weight: 700; color: var(--held); }
 .stand-done { gap: 14px; }
@@ -63,7 +63,6 @@ button.stand-now:hover:not(:disabled) { border-color: var(--held); }
 .stand-verdict { font-size: 28px; font-weight: 800; }
 .stand-verdict.yes { color: var(--matched); }
 .stand-verdict.no { color: var(--held); }
-html[data-theme="light"] .stand-verdict.yes { color: var(--target); }
 
 .stand-strip { position: relative; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
 .stand-chip { position: relative; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px 12px; font-variant-numeric: tabular-nums; }

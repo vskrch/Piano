@@ -154,6 +154,39 @@ describe("custom step range", () => {
     const empty = new PracticeCoach({ ...scaleProgram(), steps: [], acts: [] });
     expect(empty.stepBy(1).stepIndex).toBe(0);
   });
+
+  it("does not clear a partial match when stepping past a scope edge", () => {
+    const p = scaleProgram();
+    const step = p.steps[0]!;
+    p.steps[0] = { ...step, notes: [60, 64], cues: [...step.cues, { midi: 64, note: "E4", finger: 3, hand: "RH" }], label: "C4 + E4" };
+    const coach = new PracticeCoach(p);
+    coach.setRange(0, 2);
+    coach.onNotePlayed(60);
+    expect(coach.stepBy(-1).matchedNotes).toEqual([60]);
+  });
+
+  it("marks a range or jump as not a whole run and drops range-owned looping", () => {
+    const coach = new PracticeCoach(scaleProgram());
+    expect(coach.snapshot().wholeRun).toBe(true);
+    coach.setRange(2, 5);
+    expect(coach.snapshot().wholeRun).toBe(false);
+    coach.setLoopAct(true);
+    expect(coach.jumpToStep(5)).toMatchObject({ range: null, wholeRun: false, loopAct: false });
+    expect(coach.jumpToStep(2).wholeRun).toBe(false);
+    coach.setRange(1, 3);
+    expect(coach.clearRange()).toMatchObject({ range: null, wholeRun: true });
+    coach.setRange(1, 3);
+    coach.setLoopAct(true);
+    expect(coach.selectAct(1)).toMatchObject({ wholeRun: false, loopAct: false });
+    expect(coach.selectAct(null)).toMatchObject({ wholeRun: true });
+  });
+
+  it("jumping exactly to the exclusive range end clears the range and leaves the step playable", () => {
+    const coach = new PracticeCoach(scaleProgram());
+    coach.setRange(2, 5);
+    expect(coach.jumpToStep(5)).toMatchObject({ range: null, stepIndex: 5, wholeRun: false });
+    expect(coach.snapshot().targetNotes).toEqual([69]);
+  });
 });
 
 describe("any-octave matching", () => {
@@ -224,6 +257,14 @@ describe("foldHeard", () => {
     const out = foldHeard(heard([48], { salience: new Map() }), [60]);
     expect(out.salience.get(60)).toBe(0);
   });
+
+  it("folds onto pending targets first, not an already-matched octave", () => {
+    const out = foldHeard(heard([48]), [60, 72], [60]);
+    expect(out.notes).toEqual([72]);
+    expect(judge(out, [60, 72], [60]).kind).toBe("pass");
+    // a matched note with no pending octave stays neutral
+    expect(foldHeard(heard([60]), [60, 64], [60]).notes).toEqual([60]);
+  });
 });
 
 describe("TimingJudge any octave", () => {
@@ -256,6 +297,13 @@ describe("TimingJudge any octave", () => {
     expect(j.onPlayed(48, 1, true)).toBe("perfect");
     const off = new TimingJudge(expected, { anyOctave: true });
     expect(off.onPlayed(48, 1, false)).toBe("wrong");
+  });
+
+  it("picks the nearest expected note when octave windows overlap", () => {
+    const j = new TimingJudge([{ midi: 60, t: 1, stepIndex: 0 }, { midi: 72, t: 1.2, stepIndex: 1 }], { anyOctave: true });
+    expect(j.onPlayed(48, 1.18)).toBe("perfect");
+    expect(j.onPlayed(48, 1.0)).toBe("perfect");
+    expect(j.finish()).toMatchObject({ perfect: 2, missed: 0, extra: 0 });
   });
 });
 

@@ -58,6 +58,7 @@ describe("labels", () => {
     expect(keyChip("C Major")).toBe("C major · no ♯ or ♭");
     expect(keyChip("D Major")).toBe("D major · 2♯ (F♯ C♯)");
     expect(keyChip("not a key")).toBe("not a key");
+    expect(keyChip("C Major", 0)).toBe("Key unknown");
   });
   it("offers the alternative only when the guess is unsure", () => {
     expect(keyChip("B♭ major", 0.3, "G minor")).toBe("B♭ major · 2♭ (B♭ E♭) · or G minor");
@@ -148,14 +149,21 @@ describe("key map", () => {
     expect(marks.get(50)).toEqual({ heard: true });
     expect([...keyMarks(null, undefined, null, []).keys()]).toEqual([]);
   });
+  it("merges fill, next and heard flags when a note repeats", () => {
+    const p = lesson();
+    const marks = keyMarks(p.steps[0]!, p.steps[0], [70], [70]);
+    expect(marks.get(70)).toEqual({ fill: "RH", finger: 3, auto: true, next: true, heard: true });
+  });
 });
 
 describe("page-turner pedals", () => {
   const ev = (over: Partial<KeyEventLike> = {}): KeyEventLike => ({ key: "ArrowRight", ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, target: { tagName: "BODY" }, ...over });
   it("maps arrows and page keys", () => {
     expect(pedalDelta("ArrowRight")).toBe(1);
+    expect(pedalDelta("ArrowDown")).toBe(1);
     expect(pedalDelta("PageDown")).toBe(1);
     expect(pedalDelta("ArrowLeft")).toBe(-1);
+    expect(pedalDelta("ArrowUp")).toBe(-1);
     expect(pedalDelta("PageUp")).toBe(-1);
     expect(pedalDelta(" ")).toBeNull();
     expect(pedalDelta("Escape")).toBeNull();
@@ -168,5 +176,6 @@ describe("page-turner pedals", () => {
     for (const tagName of ["input", "TEXTAREA", "select"]) expect(pedalStep(ev({ target: { tagName } }))).toBeNull();
     expect(pedalStep(ev({ target: { tagName: "DIV", isContentEditable: true } }))).toBeNull();
     expect(pedalStep(ev({ target: { tagName: "BUTTON" } }))).toBe(1);
+    expect(pedalStep(ev({ target: { tagName: "BUTTON", closest: (sel: string) => (sel === '[role="radiogroup"]' ? {} : null) } }))).toBeNull();
   });
 });

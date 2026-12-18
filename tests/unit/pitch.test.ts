@@ -9,7 +9,10 @@ describe("sargam labels", () => {
     expect(sargamName(57, tonicPitchClass("A Minor"))).toBe("Sa");
     expect(tonicPitchClass("A# Minor")).toBe(10);
     expect(tonicPitchClass("Eb Major")).toBe(3);
+    expect(tonicPitchClass("B♭ major")).toBe(10);
+    expect(tonicPitchClass("Bb Major")).toBe(10);
     expect(tonicPitchClass("Cb")).toBe(11);
+    expect(tonicPitchClass("Banana")).toBe(0);
     expect(tonicPitchClass("unknown")).toBe(0);
   });
 });
