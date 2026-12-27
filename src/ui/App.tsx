@@ -57,7 +57,13 @@ import type { ListenApp, ListenController } from "./listenController";
 const LearnPanel = lazy(() => import("./LearnPanel"));
 const SongLabPanel = lazy(() => import("./SongLabPanel"));
 const StandView = lazy(() => import("./StandView"));
+const StickyView = lazy(() => import("./StickyView"));
 const FirstRun = lazy(() => import("./FirstRun"));
+const STICKY_VERSIONS: Array<{ level: Arrangement; label: string }> = [
+  { level: "melody", label: "Tune" },
+  { level: "melody-bass", label: "Tune + bass" },
+  { level: "full", label: "All notes" },
+];
 const LISTEN_LOAD_ERROR = "Couldn't load Play on my piano. Check the connection and tap again.";
 
 type ViewMode = "overview" | "1" | "2" | "3" | "dual";
@@ -168,6 +174,8 @@ interface Session {
   all: PlannedNote[];
   scope: Scope;
   speed: number;
+  /** True only when the run covers the whole lesson from step 0 (not an act, range or recheck). */
+  wholeRun: boolean;
   judge: TimingJudge | null;
   timer: number;
   /** Elapsed lesson time at the moment the window was hidden, or null while running. */
@@ -227,9 +235,14 @@ export function App() {
   // The control that opened the Stand view dialog, so focus returns there when it closes.
   const standReturnFocus = useRef<HTMLElement | null>(null);
   const standOpenRef = useRef(false);
+  const spaceDown = useRef(false);
 
   const [studioMode, setStudioMode] = useState<StudioMode>("play");
   const [standOpen, setStandOpen] = useState(false);
+  // The open sheet shows the tune as sticky notes instead of the detailed Stand view.
+  const [sticky, setSticky] = useState(false);
+  // While Sticky notes teaches a beginner, any octave counts; the saved choice stays as it was.
+  const [teaching, setTeaching] = useState(false);
   const [course, setCourse] = useState<{ units: CourseUnit[]; lessons: PracticeProgram[] } | null>(null);
   const [activeLessonId, setActiveLessonId] = useState<string>("step-1-middle-c");
   const [progress, setProgress] = useState<ProgressMap>(loadProgress);
@@ -355,8 +368,8 @@ export function App() {
   }, [studioMode]);
 
   useEffect(() => {
-    practiceRef.current = { review, mode: practiceMode, hand, speed: practiceSpeed, anyOctave };
-  }, [review, practiceMode, hand, practiceSpeed, anyOctave]);
+    practiceRef.current = { review, mode: practiceMode, hand, speed: practiceSpeed, anyOctave: anyOctave || teaching };
+  }, [review, practiceMode, hand, practiceSpeed, anyOctave, teaching]);
 
   const activeLesson = useMemo(
     () => course?.lessons.find((l) => l.id === activeLessonId) ?? course?.lessons[0] ?? null,
@@ -460,8 +473,9 @@ export function App() {
     });
   };
 
-  // Keep the current target visible even when an input listener was registered earlier.
+  // Keep the current target visible even when an input listener was registered earlier; recenter when playback ends.
   useEffect(() => {
+    if (running || originalPlaying) return;
     if (!activeProgram || !coachSnap.targetNotes.length || view === "overview") return;
     const notes = [...coachSnap.targetNotes, ...coachSnap.autoNotes];
     const spanSemi = span.octaves * 12;
@@ -470,7 +484,7 @@ export function App() {
       return;
     }
     setStartMidi((prev) => followStart(prev, notes, spanSemi));
-  }, [activeProgram, coachSnap.targetNotes, coachSnap.autoNotes, view, span.octaves]);
+  }, [activeProgram, coachSnap.targetNotes, coachSnap.autoNotes, view, span.octaves, running, originalPlaying]);
 
   /** Plays the other hand's notes of a step the learner just completed (Waiting mode, one hand). */
   const playAccompaniment = (index: number) => {
@@ -505,10 +519,10 @@ export function App() {
     });
   };
 
-  /** Shows a coach transition; stars count only when a whole-lesson run (not an act, not a recheck) has just finished. */
+  /** Shows a coach transition; stars count only when a whole-lesson run (not an act, a range, a jump or a recheck) has just finished. */
   const showCoach = (wasCompleted: boolean, snap: CoachSnapshot) => {
     setCoachSnap(snap);
-    if (!wasCompleted && snap.completed && snap.activeActIndex === null && snap.range === null && snap.recheck === null) {
+    if (!wasCompleted && snap.completed && snap.wholeRun && snap.activeActIndex === null && snap.range === null && snap.recheck === null) {
       updateProgress(snap.programId, "wait", waitStars(snap.accuracy), snap.accuracy / 100);
     }
   };
@@ -587,7 +601,7 @@ export function App() {
       const result = session.judge.finish();
       setTimingResult(result);
       setJudgement(adviceFor(result, practiceRef.current.speed));
-      updateProgress(session.program.id, "timing", result.stars, result.score);
+      if (session.wholeRun) updateProgress(session.program.id, "timing", result.stars, result.score);
     } else {
       updateProgress(session.program.id, "listen", 0, 0);
     }
@@ -640,6 +654,7 @@ export function App() {
       const judge = kind === "timing" ? new TimingJudge(expectedNotes(program, scope, playing, speed)) : null;
       sessionRef.current = {
         kind, origin, program, notes, judge, scope, speed,
+        wholeRun: coachRef.current.snapshot().wholeRun,
         all: kind === "listen" ? notes : planAll(program, scope, speed),
         end: origin + passageSeconds(program, scope, speed) + 0.5,
         timer: window.setInterval(tickSession, 40),
@@ -675,6 +690,11 @@ export function App() {
     const scope = coachRef.current.scopeBounds();
     const now = originalNow();
     if (!audio || audio.paused || audio.ended || practiceRef.current.review) return stopOriginalClock();
+    const first = program.steps[scope.start];
+    if (first && audio.currentTime >= first.startMs / 1000 + passageSeconds(program, scope, 1)) {
+      audio.pause();
+      return stopOriginalClock();
+    }
     const { speed } = practiceRef.current;
     if (now != null) followMusic(program, scope, speed, now, planAll(program, scope, speed));
   };
@@ -693,6 +713,25 @@ export function App() {
     setOriginalPlaying(true);
     originalTick();
   };
+  // Closing Review while the Original is still playing resumes the follow clock without a new play event.
+  useEffect(() => {
+    if (review) return;
+    const audio = originalAudio.current;
+    if (!audio || audio.paused || audio.ended || originalTimer.current != null) return;
+    originalTimer.current = window.setInterval(originalTick, 40);
+    setOriginalPlaying(true);
+    originalTick();
+  }, [review]);
+  // Changing act or range while the Original plays seeks to the new scope's first step.
+  const originalScopeKey = `${coachSnap.programId}:${coachSnap.activeActIndex ?? ""}:${coachSnap.range?.start ?? ""}:${coachSnap.range?.end ?? ""}`;
+  useEffect(() => {
+    if (originalTimer.current == null) return;
+    const first = coachRef.current.program.steps[coachRef.current.scopeBounds().start];
+    const audio = originalAudio.current;
+    if (!first || !audio) return;
+    audio.currentTime = first.startMs / 1000;
+    originalTick();
+  }, [originalScopeKey]);
   useEffect(() => () => {
     if (originalTimer.current != null) window.clearInterval(originalTimer.current);
   }, []);
@@ -778,7 +817,7 @@ export function App() {
     return true;
   };
 
-  const runAnalysis = async (file: File | null) => {
+  const runAnalysis = async (file: File | null, asSticky = false) => {
     if (analysisRequest.current) return;
     const request = new AbortController();
     analysisRequest.current = request;
@@ -796,7 +835,7 @@ export function App() {
         setAnalyzeMessage(ANALYSIS_STEP_TEXT[stage ?? "notes"]);
         setAnalyzeProgress(stage === "load" ? null : progress);
       }, { cloud: cloudConfig(loadCloudSettings()) });
-      await applyAnalysis(result, file, request.signal);
+      if (await applyAnalysis(result, file, request.signal) && asSticky) openSticky();
       if (!request.signal.aborted) setAnalyzeMessage(analysisMethodText(method, result.summary, reason, cloudFailure));
     } catch (error) {
       if (request.signal.aborted) return;
@@ -1263,12 +1302,18 @@ export function App() {
       if (welcomeOpen || isTypingTarget(ev.target)) return;
       if (ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey) return;
       if (ev.code === "Escape") {
-        if (standOpenRef.current) setStandOpen(false);
+        if (standOpenRef.current) {
+          setStandOpen(false);
+          return;
+        }
         panic();
         return;
       }
       if (ev.code === "Space") {
+        const target = ev.target as { closest?: (sel: string) => unknown } | null;
+        if (typeof target?.closest === "function" && target.closest("button, a[href], input, select, textarea, summary, [role='button'], [role='radio'], [role='checkbox'], [contenteditable='true']")) return;
         ev.preventDefault();
+        spaceDown.current = true;
         setSustain(true);
         engineRef.current.pedal("keyboard", true);
         logEvent({ t: performance.now(), kind: "pedal", value: 127 });
@@ -1294,6 +1339,8 @@ export function App() {
     };
     const onUp = (ev: KeyboardEvent) => {
       if (ev.code === "Space") {
+        if (!spaceDown.current) return;
+        spaceDown.current = false;
         setSustain(false);
         engineRef.current.pedal("keyboard", false);
         logEvent({ t: performance.now(), kind: "pedal", value: 0 });
@@ -1513,8 +1560,13 @@ export function App() {
     return chord ? `${chord} · ${names}` : names;
   }, [held, chordName]);
 
-  const openStand = () => {
-    standReturnFocus.current = typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const openSticky = (opener?: HTMLElement | null) => {
+    if (practiceRef.current.mode === "listen") practiceControls.onMode("wait");
+    openStand(opener, true);
+  };
+  const openStand = (opener?: HTMLElement | null, asSticky = false) => {
+    setSticky(asSticky);
+    standReturnFocus.current = opener ?? (typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setStandOpen(true);
   };
 
@@ -1527,7 +1579,8 @@ export function App() {
     result: timingResult,
     advice: timingResult ? judgement : null,
     listenLabel: studioMode === "learn" ? "Hear Demo" : "Play Keys",
-    onOpenStand: openStand,
+    onOpenStand: (opener?: HTMLElement | null) => openStand(opener),
+    onOpenSticky: openSticky,
     onMode: (mode: PracticeMode) => {
       finishSession(true);
       setPracticeMode(mode);
@@ -1553,16 +1606,19 @@ export function App() {
     range: coachSnap.range,
     onLoopAB: () => {
       const coach = coachRef.current;
+      const at = playStep ?? coachSnap.stepIndex;
       finishSession(true);
       setTimingResult(null);
       if (coachSnap.range) {
         coach.clearRange();
         setCoachSnap(coach.setLoopAct(false));
         setLoopA(null);
+      } else if (at < 0 || at >= coach.program.steps.length) {
+        return;
       } else if (loopA == null) {
-        setLoopA(coachSnap.stepIndex);
+        setLoopA(at);
       } else {
-        coach.setRange(Math.min(loopA, coachSnap.stepIndex), Math.max(loopA, coachSnap.stepIndex) + 1);
+        coach.setRange(Math.min(loopA, at), Math.max(loopA, at) + 1);
         setCoachSnap(coach.setLoopAct(true));
         setLoopA(null);
       }
@@ -1586,6 +1642,11 @@ export function App() {
     },
   };
 
+  const pickArrangement = (level: Arrangement) => {
+    setArrangement(level);
+    const program = songPrograms?.[level];
+    if (program) bindProgram(program, null);
+  };
   const selectAct = (actIdx: number | null) => {
     finishSession(true);
     setLoopA(null);
@@ -1608,6 +1669,63 @@ export function App() {
   const showHighway = !perfMode && studioMode !== "play" && activeProgram != null && activeProgram.steps.length > 0 && view !== "dual";
   const scope = coachRef.current.program === activeProgram ? coachRef.current.scopeBounds() : { start: 0, end: 0 };
   const showStand = standOpen && activeProgram != null && !perfMode && (studioMode === "learn" || studioMode === "songlab");
+
+  /** What both full-screen practice sheets (Stand view and Sticky notes) show and do. */
+  const sheetProps = (activeProgram: PracticeProgram) => ({
+    program: activeProgram,
+    coach: coachSnap,
+    playStep,
+    scope,
+    mode: practiceMode,
+    hand,
+    speed: practiceSpeed,
+    loop: coachSnap.loopAct,
+    running: running != null,
+    judgement,
+    keyInfo: {
+      signature: activeProgram.keySignature,
+      ...(studioMode === "songlab" && songResult?.summary.keyConfidence != null ? { confidence: songResult.summary.keyConfidence } : {}),
+      ...(studioMode === "songlab" && songResult?.summary.keyAlternative ? { alternative: songResult.summary.keyAlternative } : {}),
+    },
+    labelOf: (midi: number) => {
+      if (labels !== "solfege" && labels !== "sargam") return null;
+      return keyLabel(midi, labels, tonic) || null;
+    },
+    listen: {
+      on: listenView?.on ?? false,
+      heard: listenView?.panel?.heard ?? null,
+      verdict: listenView?.panel?.verdict ?? null,
+      state: listenView?.panel?.state ?? "off",
+      onResume: listenView?.panel?.onResume,
+      available: typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function",
+    },
+    anyOctave,
+    recording: {
+      available: studioMode === "songlab" && originalFile != null,
+      playing: originalPlaying,
+    },
+    audioLocked: status === "Locked" || status === "Preparing",
+    paused: sessionPaused,
+    onMode: practiceControls.onMode,
+    onSpeed: practiceControls.onSpeed,
+    onPlay: () => (practiceMode === "timing" ? practiceControls.onStartTiming() : practiceControls.onListen()),
+    onStop: () => finishSession(true),
+    onStepBy: stepBy,
+    onJumpStep: jumpStep,
+    onToggleLoop: practiceControls.onToggleLoop,
+    onRestart: practiceControls.onRestart,
+    onToggleListen: toggleListen,
+    onToggleAnyOctave: () => practiceControls.listen.onAnyOctave(!anyOctave),
+    onToggleRecording: () => {
+      const audio = originalAudio.current;
+      if (!audio) return;
+      if (audio.paused) void audio.play().catch(() => undefined);
+      else audio.pause();
+    },
+    onStartAudio: () => void startAudio(),
+    onResume: resumeSession,
+    onClose: () => setStandOpen(false),
+  });
 
   const toggle = (on: boolean, text: string, onClick: () => void) => (
     <button type="button" aria-pressed={on} className={on ? "on" : ""} onClick={onClick}>{text}</button>
@@ -2417,12 +2535,8 @@ export function App() {
             judgement={judgement}
             playStep={playStep}
             controls={practiceControls}
-            onArrangement={(level) => {
-              setArrangement(level);
-              const program = songPrograms?.[level];
-              if (program) bindProgram(program, null);
-            }}
-            onUploadFile={(file) => void runAnalysis(file)}
+            onArrangement={pickArrangement}
+            onUploadFile={(file, asSticky) => void runAnalysis(file, asSticky)}
             onTranscribeLink={(url) => void runYouTubeAnalysis(url)}
             onCancelAnalysis={cancelAnalysis}
             onRunSample={() => void runAnalysis(null)}
@@ -2639,59 +2753,32 @@ export function App() {
 
       {showStand && activeProgram ? (
         <Suspense fallback={null}>
-          <StandView
-            program={activeProgram}
-            coach={coachSnap}
-            playStep={playStep}
-            scope={scope}
-            mode={practiceMode}
-            hand={hand}
-            speed={practiceSpeed}
-            loop={coachSnap.loopAct}
-            running={running != null}
-            judgement={judgement}
-            keyInfo={{
-              signature: activeProgram.keySignature,
-              ...(studioMode === "songlab" && songResult?.summary.keyConfidence != null ? { confidence: songResult.summary.keyConfidence } : {}),
-              ...(studioMode === "songlab" && songResult?.summary.keyAlternative ? { alternative: songResult.summary.keyAlternative } : {}),
-            }}
-            labelOf={(midi) => {
-              if (labels !== "solfege" && labels !== "sargam") return null;
-              return keyLabel(midi, labels, tonic) || null;
-            }}
-            listen={{
-              on: listenView?.on ?? false,
-              heard: listenView?.panel?.heard ?? null,
-              verdict: listenView?.panel?.verdict ?? null,
-              available: true,
-            }}
-            anyOctave={anyOctave}
-            recording={{
-              available: studioMode === "songlab" && originalFile != null,
-              playing: originalPlaying,
-            }}
-            audioLocked={status === "Locked" || status === "Preparing"}
-            paused={sessionPaused}
-            onMode={practiceControls.onMode}
-            onSpeed={practiceControls.onSpeed}
-            onPlay={() => (practiceMode === "timing" ? practiceControls.onStartTiming() : practiceControls.onListen())}
-            onStop={() => finishSession(true)}
-            onStepBy={stepBy}
-            onJumpStep={jumpStep}
-            onToggleLoop={practiceControls.onToggleLoop}
-            onRestart={practiceControls.onRestart}
-            onToggleListen={toggleListen}
-            onToggleAnyOctave={() => practiceControls.listen.onAnyOctave(!anyOctave)}
-            onToggleRecording={() => {
-              const audio = originalAudio.current;
-              if (!audio) return;
-              if (audio.paused) void audio.play().catch(() => undefined);
-              else audio.pause();
-            }}
-            onStartAudio={() => void startAudio()}
-            onResume={resumeSession}
-            onClose={() => setStandOpen(false)}
-          />
+          {sticky ? (
+            <StickyView
+              {...sheetProps(activeProgram)}
+              startLetters={labels === "solfege" ? "solfa" : labels === "sargam" ? "sargam" : "caret"}
+              versions={studioMode === "songlab" && songPrograms ? STICKY_VERSIONS.map((v) => ({ label: v.label, on: arrangement === v.level, onPick: () => pickArrangement(v.level) })) : []}
+              soundLoading={status === "Preparing" ? Math.round(progressPct * 100) : null}
+              canHear={!audioMissing}
+              onHear={() => startSession("listen")}
+              onTeaching={(on) => {
+                setTeaching(on);
+                if (!on) finishSession(true);
+              }}
+              onPart={selectAct}
+              onLoopSteps={(range, loop = true) => {
+                finishSession(true);
+                setTimingResult(null);
+                setLoopA(null);
+                const coach = coachRef.current;
+                coach.setRange(range.start, range.end);
+                setCoachSnap(coach.setLoopAct(loop));
+              }}
+              onDetails={() => setSticky(false)}
+            />
+          ) : (
+            <StandView {...sheetProps(activeProgram)} onSticky={() => openSticky(standReturnFocus.current)} />
+          )}
         </Suspense>
       ) : null}
     </div>

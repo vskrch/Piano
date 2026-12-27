@@ -120,7 +120,7 @@ export function createListenSession(deps: ListenDeps): ListenSession {
       return;
     }
     const step = deps.getExpected();
-    if (step) deps.onVerdict?.(judge(step.anyOctave ? foldHeard(event, step.expected) : event, step.expected, step.matched), event);
+    if (step) deps.onVerdict?.(judge(step.anyOctave ? foldHeard(event, step.expected, step.matched) : event, step.expected, step.matched), event);
   };
 
   const onLevel = (db: number): void => {

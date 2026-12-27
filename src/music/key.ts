@@ -77,16 +77,18 @@ export function estimateKey(tones: readonly KeyTone[], opts: { lead?: readonly K
   vote(lead, LEAD_BOOST);
   if (!hist.some(v => v > 0)) return { tonic: 0, mode: "major", name: "C Major", confidence: 0, runnerUp: null };
 
-  const trusted = (list: readonly KeyTone[]) => {
-    const firm = list.filter(t => trust(t) >= TRUSTED);
-    return [...(firm.length ? firm : list)].sort((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0));
-  };
-  const tune = trusted(lead.length ? lead : tones);
+  const firm = (list: readonly KeyTone[]) => list.filter(t => trust(t) >= TRUSTED);
+  const firmLead = firm(lead);
+  const firmMix = firm(tones);
+  const tune = [...(firmLead.length ? firmLead : firmMix)].sort((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0));
   const prior = new Array<number>(12).fill(0);
-  prior[pc(tune[0]!.midi)]! += 1;
-  const tail = tune.slice(-3);
-  tail.forEach((t, i) => { prior[pc(t.midi)]! += (i + 1) / ((tail.length * (tail.length + 1)) / 2); });
-  prior[pc(trusted([...tones, ...lead]).reduce((low, t) => (t.midi < low.midi ? t : low)).midi)]! += 1;
+  if (tune.length) {
+    prior[pc(tune[0]!.midi)]! += 1;
+    const tail = tune.slice(-3);
+    tail.forEach((t, i) => { prior[pc(t.midi)]! += (i + 1) / ((tail.length * (tail.length + 1)) / 2); });
+    const low = [...firmMix, ...firmLead].reduce((lo, t) => (t.midi < lo.midi ? t : lo));
+    prior[pc(low.midi)]! += 1;
+  }
 
   const keys: { tonic: number; mode: KeyMode; score: number }[] = [];
   for (let tonic = 0; tonic < 12; tonic++) {
@@ -94,8 +96,15 @@ export function estimateKey(tones: readonly KeyTone[], opts: { lead?: readonly K
   }
   keys.sort((a, b) => b.score - a.score || a.tonic - b.tonic);
   const [best, second] = [keys[0]!, keys[1]!];
-  // A lead of 0.1 in score is a clear call; fewer than 12 notes cannot support one.
-  const confidence = Math.min(1, (best.score - second.score) / 0.1) * Math.min(1, (tones.length + lead.length) / 12);
+  // A lead of 0.1 in score is a clear call; fewer than 12 confidence-weighted notes cannot support one.
+  const seen = new Set<KeyTone>();
+  let evidence = 0;
+  for (const t of [...tones, ...lead]) {
+    if (seen.has(t)) continue;
+    seen.add(t);
+    evidence += trust(t);
+  }
+  const confidence = Math.min(1, (best.score - second.score) / 0.1) * Math.min(1, evidence / 12);
   return {
     tonic: best.tonic,
     mode: best.mode,
@@ -136,10 +145,35 @@ export function keySignature(tonic: number, mode: KeyMode): { sharps: number; fl
   return { sharps: Math.max(0, n), flats: Math.max(0, -n), altered, label: count ? `${count}${n > 0 ? "♯" : "♭"}` : "no ♯ or ♭" };
 }
 
-/** Note name with octave (C4 = 60). Black keys take ♭ in flat keys and ♯ everywhere else. */
+const LETTER_BASE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const LETTERS = ["C", "D", "E", "F", "G", "A", "B"] as const;
+
+/** Pitch class of each of the key's seven scale degrees, spelled with its letter and accidental. */
+function diatonicSpelling(tonic: number, mode: KeyMode): Map<number, { letter: string; accidental: number }> {
+  const n = SIGNATURE[mode][((tonic % 12) + 12) % 12]!;
+  const altered = n > 0 ? SHARP_ORDER.slice(0, n) : FLAT_ORDER.slice(0, -n);
+  const accidental = n > 0 ? 1 : n < 0 ? -1 : 0;
+  const out = new Map<number, { letter: string; accidental: number }>();
+  for (const letter of LETTERS) {
+    const acc = altered.includes(letter) ? accidental : 0;
+    out.set((LETTER_BASE[letter]! + acc + 12) % 12, { letter, accidental: acc });
+  }
+  return out;
+}
+
+/** Note name with octave (C4 = 60). Scale notes follow the key's letters; other notes take ♭ in flat keys and ♯ elsewhere. */
 export function spellNote(midi: number, key?: { tonic: number; mode: KeyMode } | null): string {
+  const m = Math.round(midi);
+  if (key) {
+    const spelled = diatonicSpelling(key.tonic, key.mode).get(pc(m));
+    if (spelled) {
+      const symbol = spelled.accidental > 0 ? "♯" : spelled.accidental < 0 ? "♭" : "";
+      const octave = Math.floor((m - LETTER_BASE[spelled.letter]! - spelled.accidental) / 12) - 1;
+      return `${spelled.letter}${symbol}${octave}`;
+    }
+  }
   const flats = key ? keySignature(key.tonic, key.mode).flats > 0 : false;
-  return `${(flats ? FLAT_SPELLING : SHARP_SPELLING)[pc(midi)]}${Math.floor(Math.round(midi) / 12) - 1}`;
+  return `${(flats ? FLAT_SPELLING : SHARP_SPELLING)[pc(m)]}${Math.floor(m / 12) - 1}`;
 }
 
 /** Pitch classes of the scale, tonic first; natural minor for minor. */

@@ -58,17 +58,18 @@ const ANY_OCTAVE_PREF = "piano61.anyOctave";
 type FlagStore = Pick<Storage, "getItem" | "setItem">;
 
 /** The "any octave counts" preference; off unless saved on, and off when storage is unavailable. */
-export function loadAnyOctave(store: FlagStore = localStorage): boolean {
+export function loadAnyOctave(store?: FlagStore): boolean {
   try {
-    return store.getItem(ANY_OCTAVE_PREF) === "1";
+    const s = store ?? localStorage;
+    return s.getItem(ANY_OCTAVE_PREF) === "1";
   } catch {
     return false;
   }
 }
 
-export function saveAnyOctave(on: boolean, store: FlagStore = localStorage): void {
+export function saveAnyOctave(on: boolean, store?: FlagStore): void {
   try {
-    store.setItem(ANY_OCTAVE_PREF, on ? "1" : "0");
+    (store ?? localStorage).setItem(ANY_OCTAVE_PREF, on ? "1" : "0");
   } catch {
     return; // storage disabled: the choice lasts for this visit
   }

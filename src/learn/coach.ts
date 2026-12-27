@@ -42,6 +42,8 @@ export interface CoachSnapshot {
   activeActIndex: number | null;
   /** A custom step range (end exclusive) set by the learner; null when practising an act or the whole piece. */
   range: { start: number; end: number } | null;
+  /** True only for a whole-piece run from step 0: not an act, a range, a recheck or a jump. */
+  wholeRun: boolean;
   loopAct: boolean;
   stepIndex: number;
   stepInAct: number;
@@ -96,6 +98,7 @@ export class PracticeCoach {
   program: PracticeProgram;
   activeActIndex: number | null = null;
   private range: { start: number; end: number } | null = null;
+  private fullRun = true;
   loopAct = false;
   stepIndex = 0;
   hand: HandChoice = "both";
@@ -120,6 +123,7 @@ export class PracticeCoach {
   setProgram(program: PracticeProgram, actIndex: number | null = null): CoachSnapshot {
     this.program = program;
     this.activeActIndex = actIndex;
+    if (this.range) this.loopAct = false;
     this.range = null;
     return this.reset();
   }
@@ -144,13 +148,14 @@ export class PracticeCoach {
   }
 
   selectAct(actIndex: number | null, loopAct = this.loopAct): CoachSnapshot {
+    const hadRange = this.range != null;
     this.range = null;
     if (actIndex != null && (actIndex < 0 || actIndex >= this.program.acts.length)) {
       this.activeActIndex = null;
     } else {
       this.activeActIndex = actIndex;
     }
-    this.loopAct = loopAct;
+    this.loopAct = hadRange ? false : loopAct;
     return this.reset();
   }
 
@@ -186,9 +191,12 @@ export class PracticeCoach {
     if (!targetStep) return this.snapshot();
     const { start, end } = this.scopeBounds();
     if (clamped < start || clamped >= end) {
+      const hadRange = this.range != null;
       this.range = null;
+      if (hadRange) this.loopAct = false;
       if (this.activeActIndex != null) this.activeActIndex = targetStep.actIndex;
     }
+    this.fullRun = false;
     this.stepIndex = clamped;
     this.matched.clear();
     this.completed = false;
@@ -203,7 +211,9 @@ export class PracticeCoach {
   stepBy(delta: number): CoachSnapshot {
     const { start, end } = this.scopeBounds();
     if (end <= start) return this.snapshot();
-    return this.jumpToStep(Math.max(start, Math.min(end - 1, this.stepIndex + Math.trunc(delta))));
+    const target = Math.max(start, Math.min(end - 1, this.stepIndex + Math.trunc(delta)));
+    if (target === this.stepIndex) return this.snapshot();
+    return this.jumpToStep(target);
   }
 
   scopeBounds(): { start: number; end: number } {
@@ -227,6 +237,7 @@ export class PracticeCoach {
 
   reset(): CoachSnapshot {
     const { start, end } = this.scopeBounds();
+    this.fullRun = this.activeActIndex === null && this.range === null;
     this.stepIndex = start;
     this.matched.clear();
     this.hits = 0;
@@ -415,6 +426,7 @@ export class PracticeCoach {
       programId: this.program.id,
       activeActIndex: this.activeActIndex,
       range: this.range ? { ...this.range } : null,
+      wholeRun: this.fullRun && this.recheck === null,
       loopAct: this.loopAct,
       stepIndex: this.stepIndex,
       stepInAct: position ?? Math.max(0, this.stepIndex - start),

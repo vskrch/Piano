@@ -25,8 +25,10 @@ interface PracticeControlsProps {
   onLoopAB: () => void;
   /** "Play on my piano": the toggle shows when given; the panel while it is on, or to say why it stopped. */
   listen?: { on: boolean; onToggle: () => void; panel: ListenControls | null; anyOctave: boolean; onAnyOctave: (on: boolean) => void };
-  /** Opens the full-screen Stand view sheet for a keyboard on a music rest. */
-  onOpenStand?: () => void;
+  /** Opens the full-screen Stand view sheet for a keyboard on a music rest; receives the button that opened it. */
+  onOpenStand?: (opener?: HTMLElement | null) => void;
+  /** Opens the same sheet as sticky notes: the tune in letters over a lettered keyboard. */
+  onOpenSticky?: (opener?: HTMLElement | null) => void;
 }
 
 const MODES: Array<{ id: PracticeMode; label: string; hint: string }> = [
@@ -63,8 +65,13 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
           <span aria-hidden="true">🎹 </span>Play on my piano{listen.on ? <span aria-hidden="true"> · On</span> : null}
         </button>
       ) : null}
+      {p.onOpenSticky ? (
+        <button type="button" className="stand-open" title="The tune written like a sticky note, for beginners" onClick={(e) => p.onOpenSticky?.(e.currentTarget)}>
+          Sticky notes
+        </button>
+      ) : null}
       {p.onOpenStand ? (
-        <button type="button" className="stand-open" title="Full-screen notes and keys to follow at your keyboard" onClick={p.onOpenStand}>
+        <button type="button" className="stand-open" title="Full-screen notes and keys to follow at your keyboard" onClick={(e) => p.onOpenStand?.(e.currentTarget)}>
           Stand view
         </button>
       ) : null}

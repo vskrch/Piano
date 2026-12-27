@@ -73,8 +73,18 @@ test("Stand view opens as a full-screen dialog and keeps the lesson state when i
 
   await opener.click();
   await expect(dialog).toBeVisible();
+  await expect(dialog.locator("h1")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(dialog.getByRole("button", { name: "Restart" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Exit stand view" })).toBeFocused();
+  // Space on a focused button activates it instead of engaging sustain.
+  await dialog.getByRole("button", { name: "Next ▶" }).focus();
+  await page.keyboard.press("Space");
+  await expect(dialog.locator(".stand-note-name")).toHaveText("G4");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
 });
 
 test("Stand view fits iPad landscape and portrait even with the sound banner", async ({ page }) => {

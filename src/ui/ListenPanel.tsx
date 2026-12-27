@@ -41,6 +41,13 @@ const STATE_TEXT: Record<Exclude<ListenState, "on" | "suspended">, string> = {
   failed: "Couldn't keep listening. Tap Play on my piano to try again.",
 };
 
+/** Plain-language status for the microphone; shared by the panel and the Stand view. */
+export function listenStateText(state: ListenState): string {
+  if (state === "on") return "Listening";
+  if (state === "suspended") return "Paused — tap to resume";
+  return STATE_TEXT[state];
+}
+
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "±0");
 const offsetText = (t: Tuning) => `${signed(t.transpose)} semitones ${signed(Math.round(t.cents))} cents`;
 const tuningText = (t: Tuning) => (t.transpose === 0 && Math.round(t.cents) === 0 ? "standard" : offsetText(t));

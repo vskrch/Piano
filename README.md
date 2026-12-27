@@ -1,6 +1,6 @@
 # Piano61
 
-[**Play Piano61**](https://vskrch.github.io/Piano/) · [Your first song with Song Lab](#your-first-song-with-song-lab) · [User guide](docs/user-guide.md) · [Quality contract](CONSTRAINTS.md)
+[**Play Piano61**](https://vskrch.github.io/Piano/) · [New to piano? Start here](#new-to-piano-start-with-sticky-notes) · [Your first song with Song Lab](#your-first-song-with-song-lab) · [User guide](docs/user-guide.md) · [Quality contract](CONSTRAINTS.md)
 
 [![ci](https://github.com/vskrch/Piano/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/vskrch/Piano/actions/workflows/ci.yml)
 [![pages](https://github.com/vskrch/Piano/actions/workflows/pages.yml/badge.svg?branch=pages)](https://github.com/vskrch/Piano/actions/workflows/pages.yml)
@@ -14,8 +14,10 @@ No account, no app backend, and no app store. Audio, takes, and progress stay in
 ## What you get
 
 - **Play** — 61 keys from C2 to C7, multi-touch and glissando, position-based velocity, sustain with latch, panic, transpose, A4 tuning, split/dual modes, reverb and tone controls.
-- **Learn** — a four-step first-run tour (Middle C, finger numbers, the Listen / Wait / Play-in-time loop), then 18 lessons with right/left/both hands, 50–100% speed, act loops, stars, and local progress.
+- **Learn** — a four-step first-run tour (Middle C, finger numbers, the Listen / Wait / Play-in-time loop), then 18 lessons with right/left/both hands, 25–150% speed, act loops, stars, and local progress.
 - **Song Lab** — upload an audio or video file up to 100 MB, or try the built-in Sample Song. On-device models separate the vocals (Spleeter), follow the sung melody (CREPE), and find the instruments' notes (Basic Pitch); Piano61 adds key, tempo, chords, detected-note pills, Easy / Medium / Full arrangements, finger cues, a coach plan, review flags, and MIDI export.
+- **Sticky notes** — any lesson or song written the way you would jot it on a sticky note, over a lettered 61-key map. **Teach me** takes a complete beginner through it one line at a time.
+- **Play on my piano** — the app listens to your real keyboard through the microphone (on this device only, off until you turn it on) and moves on when you play the right key.
 - **Capture** — record takes, play them back, and export MIDI or WAV. Takes and practice state survive reloads.
 - **Install** — a real PWA: manifest, maskable icons, offline shell, and a service worker scoped to the deployment path. The app is usable immediately at [vskrch.github.io/Piano](https://vskrch.github.io/Piano/).
 
@@ -30,6 +32,39 @@ No account, no app backend, and no app store. Audio, takes, and progress stay in
 
 ---
 
+## New to piano? Start with Sticky notes
+
+You do not need to read music. Put your phone, tablet or laptop on the music stand and follow the letters.
+
+![Sticky notes: the tune in letters on a yellow note with a black-key mark, octave dots and a times-two repeat, above a keyboard with a letter on every key](docs/media/piano61-sticky-notes.png)
+
+1. **Open a tune.** In **Song Lab**, tap **MP3 to sticky notes** and choose a song you have permission to use. Or open any lesson in **Learn Steps** and tap **Sticky notes**.
+2. **Tap Turn on sound** if the app asks.
+3. **Tap Teach me.** For each line of the tune:
+   - **Listen** — the app plays the line.
+   - **Follow the light** — press the green key; the app waits for you.
+   - **On your own** — the same line without the green key. It lights up again after a wrong note, or after 6 seconds.
+4. **Tell the app what you play.** Tap **Listen to my piano** to use the microphone, connect a MIDI keyboard, or tap **I played it** after each note.
+
+![Teach me: line 1 of the tune in large letters, the green key to press, and which finger to use](docs/media/piano61-teach-me.png)
+
+**Like just one part of the song?** Song Lab splits every song into parts. Tap a part and then **Sticky notes for this part**, or pick it from the list at the top of the sheet, where each part shows its start time and first notes. Everything, including **Teach me**, then covers only that part.
+
+**From YouTube:** on the public site, upload a copy you have permission to use. When you run the app locally, paste the link, tap **Transcribe from link**, then **Sticky notes**.
+
+| On the note | It means |
+|---|---|
+| `C D E` | White keys, with the same letters as on the keyboard map |
+| `^` above a letter | A black key. The app says which side of the white key it is on |
+| Dot above / dot below | The same letter one octave higher / lower |
+| A gap | A small pause: the end of a group |
+| `..` | Hold the note |
+| `×2` | Play that group or line again |
+
+Prefer another way? Choose **Big line** or **All lines**, and under **More** choose ♯/♭, **Do Re Mi** or **Sa Re Ga**, finger numbers, speed, or **Tune / Tune + bass / All notes**. Song Lab's notes are estimates, so a mixed recording will have some wrong ones: fix them with **Review notes**. Full details and the research behind the lesson are in [Play along on your own keyboard](docs/play-along.md#sticky-notes).
+
+---
+
 ## Your first song with Song Lab
 
 Everything below assumes **a piano or keyboard within arm's reach.** Song Lab turns any local audio or video file into a fingered, step-by-step lesson you practise *on* your instrument.
@@ -41,7 +76,7 @@ flowchart LR
   Map --> Arr["Easy / Medium / Full Arrangement + Finger Cues"]
   Arr --> Rig{"Your Keyboard"}
   Rig -->|"USB / MIDI connected"| Live["2 Wait for me & 3 Play in time score your real keys"]
-  Rig -->|"Acoustic / no MIDI cable"| Side["1 Listen (Play Keys) + Loop + Note Highway at 50–100%"]
+  Rig -->|"Acoustic / no MIDI cable"| Side["Play on my piano (microphone), or 1 Listen + Loop at 50–100%"]
   Live --> Fix["Review notes: Hear original vs Hear piano · Fix & Confirm"]
   Side --> Fix
   Fix --> Midi["Export practice MIDI (.mid)"]
@@ -51,7 +86,7 @@ flowchart LR
 
 | Have this ready | Why |
 |---|---|
-| **A piano or keyboard** next to your computer, tablet or phone | **USB / MIDI keyboard:** connects straight into Piano61 so **2 Wait for me** and **3 Play in time** score your real keys. **Acoustic piano / no MIDI cable:** place your device on the music stand and follow the **Note Highway** and **Play Keys** audio beside your instrument (Piano61 does not use a microphone). |
+| **A piano or keyboard** next to your computer, tablet or phone | **USB / MIDI keyboard:** connects straight into Piano61 so **2 Wait for me** and **3 Play in time** score your real keys. **Acoustic piano / no MIDI cable:** place your device on the music stand and turn on **Play on my piano**, so the app hears each key through the microphone, or follow the **Note Highway** and **Play Keys** audio. |
 | **An audio file on this device** — `MP3`, `M4A`, `WAV`, `AAC`, `OGG`, `FLAC`, or a video (`MP4`, `MOV`) — up to **100 MB** and **10 minutes** | This is the song Song Lab turns into tones, chords, and steps. Use a recording you have permission to practise with; clear solo vocals or simple arrangements transcribe cleanest. |
 | **Headphones** (optional) | Helpful on an acoustic piano so the app's playback doesn't clash with your strings. |
 | **Internet, first visit only** | The first analysis downloads and caches ~22 MB of on-device AI models once. After that, Song Lab works offline. |
@@ -116,7 +151,7 @@ No file at hand? **Try Sample Song** runs the entire pipeline on a built-in demo
 1. **Click `1 Listen` → `Play Keys`.** Watch the falling bars in the **Note Highway** land on the highlighted keys and listen to the generated piano arrangement. (Click **Original** anytime to hear your uploaded audio; starting one automatically pauses the other.)
 2. **Switch to `2 Wait for me`.** The step banner (`Step 1 · C4 · RH 1`) and falling bar pause at each note or chord until played:
    - **On a USB / MIDI keyboard (or QWERTY / touch screen):** press the highlighted key(s) on your instrument — a wrong note shows a direction cue (`up`/`down`), and a chord waits until all highlighted keys are pressed.
-   - **On an acoustic piano (no MIDI cable):** stay in **1 Listen → Play Keys** at **50%** with **Loop** on so the highway moves continuously while you play along on your acoustic keys, or tap the highlighted on-screen key to advance **Wait for me** one step at a time.
+   - **On an acoustic piano (no MIDI cable):** turn on **Play on my piano** and allow the microphone, so your real keys move the lesson on. Without the microphone, stay in **1 Listen → Play Keys** at **50%** with **Loop** on so the highway moves continuously while you play along on your acoustic keys, or tap the highlighted on-screen key to advance **Wait for me** one step at a time.
 3. **Choose your hand:** **Right** (you play melody; Piano61 plays left hand), **Left** (reverse), or **Both** (you play everything).
 4. **Slow down & loop one phrase:** start at **50%**, click an **Act** chip (for example `Act 1 · Part A · Moderate`) to isolate one section, and turn on **Loop** until you play it three times cleanly. Click any step pill in the timeline below the acts to jump directly to a specific beat.
 5. **Test yourself with `3 Play in time` → `Count in & play`:** after 4 metronome clicks, play along on the beat (with MIDI, QWERTY, or touch) to earn an accuracy percentage and **1–3 stars** (saved locally).
@@ -172,7 +207,8 @@ Switch to the **Play** tab in the header to play freely across 61 keys (**C2–C
    - **3 Play in time:** click **Count in & play** for 4 metronome clicks, then play along on the beat to get an accuracy percentage and **1–3 stars** (saved locally).
 4. **Customize your drill:**
    - Choose **Right**, **Left**, or **Both** hands — when practising one hand, Piano61 automatically plays the other hand.
-   - Set speed to **50%**, **75%**, or **100%**.
+   - Set speed to **50%**, **75%**, or **100%**, or use **−** / **+** for any speed from 25% to 150%.
+   - Tap **Sticky notes** or **Stand view** for a full-screen sheet to read at your keyboard.
    - Click any **Act** chip to isolate a phrase and enable **Loop**, or click any numbered step pill in the timeline to jump directly to that bar/note.
    - For Indian classical or Sargam practice, set **Settings → Key labels → Labels: Sa Re Ga (Sa = key note)** so labels align with the lesson key.
 5. Complete all acts in a lesson and click **Next lesson** to advance.
@@ -274,14 +310,14 @@ npm run check:songs
 QUALITY_BROWSER=1 python3 tools/quality_score.py
 ```
 
-Latest verified on 2026-12-13: **192/192** unit tests, **28/28** scorecard checks, **21/21** browser tests, **17/17** composite quality checks, **20/20** audio checks, **11/11** Song Lab checks plus the built-in demo, **1/1** Pages PWA check, **92.71%** project coverage (**93.8%** changed lines), **85.83 kB** JS and **2.38 kB** CSS (Brotli), LCP **108 ms**, CLS **0**, and **0** critical/serious axe violations. The floor and thresholds live in [CONSTRAINTS.md](CONSTRAINTS.md).
+Verified on 2026-12-26 for the Sticky notes release: **876/876** unit tests, **57** browser tests, **1/1** Pages PWA check, the audio quality check, **95.30%** project coverage (**95.7%** changed lines), **89.3 kB** JS and **2.44 kB** CSS (Brotli), LCP **272 ms**, CLS **0**, and **0** axe findings, including Sticky notes and Teach me. On the shared two-core test machine, the Play-mode key-handler timing test went over its 5 ms limit in about 1 run in 30, before and after this release, and the Song Lab benchmark missed its speed limit (0.575 s per second of audio, limit 0.5). The floor and thresholds live in [CONSTRAINTS.md](CONSTRAINTS.md).
 
 ## Architecture
 
 ```mermaid
 flowchart TB
   subgraph UI["UI & Input (React shell · src/ui/, src/input/, src/clock/)"]
-    Shell["App.tsx · FirstRun · LearnPanel · NoteHighway · SongLabPanel"]
+    Shell["App.tsx · FirstRun · LearnPanel · NoteHighway · SongLabPanel · StandView · StickyView"]
     Inputs["Pointers / Touch · QWERTY · Web MIDI (src/input/)"]
     Clock["Transport · AudioScheduler · Metronome (src/clock/)"]
   end
@@ -343,7 +379,8 @@ src/clock/      transport, audio lookahead scheduler, metronome
 src/takes/      take journal, replay, SMF MIDI export, offline WAV render
 src/offline/    IndexedDB prefs/takes, Cache Storage pack install, quota
 src/music/      MIDI, pitch, tuning, and Sargam helpers
-src/ui/         React shell, keyboard, note highway, first-run tour, Song Lab
+src/listen/     microphone note detection for Play on my piano; no React
+src/ui/         React shell, keyboard, note highway, first-run tour, Song Lab, Stand view, Sticky notes
 public/packs/   attributed Salamander-derived practice grand + pipeline fixture
 public/models/  Basic Pitch, Spleeter vocal and CREPE pitch models, with licences
 tools/          plan tracking, quality scoring, and the dev-only model exporter
@@ -361,7 +398,7 @@ Song analysis is a practice aid built on [Basic Pitch](https://github.com/spotif
 ## Project docs
 
 - [User guide](docs/user-guide.md) — every control and practice mode
-- [Play along on your own keyboard](docs/play-along.md) — Stand view, follow-the-music, A–B loops, any speed, key names
+- [Play along on your own keyboard](docs/play-along.md) — Sticky notes, Teach me, Stand view, follow-the-music, A–B loops, any speed, key names
 - [Practice studio evidence](docs/evidence/practice-studio.md) — measured audio, Song Lab, layout, and release evidence
 - [Handoff](docs/handoff.md) — runnable commands and blocked external gates
 - [Specs](SPECS/) and [MASTER_PROMPT.md](MASTER_PROMPT.md) — product contract
