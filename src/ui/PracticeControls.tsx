@@ -1,6 +1,7 @@
 import { memo } from "react";
 import type { HandChoice } from "../learn/coach";
-import type { PracticeMode, TimingResult } from "../learn/session";
+import { MAX_SPEED, MIN_SPEED, nudgeSpeed, SPEED_PRESETS, type PracticeMode, type TimingResult } from "../learn/session";
+import { ListenPanel, type ListenControls } from "./ListenPanel";
 
 interface PracticeControlsProps {
   mode: PracticeMode;
@@ -18,6 +19,16 @@ interface PracticeControlsProps {
   onRestart: () => void;
   onListen: () => void;
   onStartTiming: () => void;
+  /** A–B loop: A is the step marked and waiting for B; `range` is the loop once set (end exclusive). */
+  loopA: number | null;
+  range: { start: number; end: number } | null;
+  onLoopAB: () => void;
+  /** "Play on my piano": the toggle shows when given; the panel while it is on, or to say why it stopped. */
+  listen?: { on: boolean; onToggle: () => void; panel: ListenControls | null; anyOctave: boolean; onAnyOctave: (on: boolean) => void };
+  /** Opens the full-screen Stand view sheet for a keyboard on a music rest; receives the button that opened it. */
+  onOpenStand?: (opener?: HTMLElement | null) => void;
+  /** Opens the same sheet as sticky notes: the tune in letters over a lettered keyboard. */
+  onOpenSticky?: (opener?: HTMLElement | null) => void;
 }
 
 const MODES: Array<{ id: PracticeMode; label: string; hint: string }> = [
@@ -45,8 +56,25 @@ function Stars({ count }: { count: number }) {
 /** Yamaha-style lesson steps (Listen, Waiting, Timing), hand choice, speed and the play-along result. */
 export const PracticeControls = memo(function PracticeControls(p: PracticeControlsProps) {
   const active = MODES.find((m) => m.id === p.mode)!;
+  const listen = p.listen;
   return (
+    <>
     <div className="practice-controls">
+      {listen ? (
+        <button type="button" aria-pressed={listen.on} className={`listen-toggle${listen.on ? " on" : ""}`} onClick={listen.onToggle}>
+          <span aria-hidden="true">🎹 </span>Play on my piano{listen.on ? <span aria-hidden="true"> · On</span> : null}
+        </button>
+      ) : null}
+      {p.onOpenSticky ? (
+        <button type="button" className="stand-open" title="The tune written like a sticky note, for beginners" onClick={(e) => p.onOpenSticky?.(e.currentTarget)}>
+          Sticky notes
+        </button>
+      ) : null}
+      {p.onOpenStand ? (
+        <button type="button" className="stand-open" title="Full-screen notes and keys to follow at your keyboard" onClick={(e) => p.onOpenStand?.(e.currentTarget)}>
+          Stand view
+        </button>
+      ) : null}
       <div className="segmented" role="radiogroup" aria-label="Practice step">
         {MODES.map((m) => (
           <button key={m.id} type="button" role="radio" aria-checked={p.mode === m.id} title={m.hint} className={p.mode === m.id ? "on" : ""} onClick={() => p.onMode(m.id)}>
@@ -62,11 +90,14 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
         ))}
       </div>
       <div className="segmented" role="group" aria-label="Practice speed">
-        {[0.5, 0.75, 1].map((s) => (
+        <button type="button" aria-label="Slower" disabled={p.speed <= MIN_SPEED} onClick={() => p.onSpeed(nudgeSpeed(p.speed, -1))}>−</button>
+        {SPEED_PRESETS.map((s) => (
           <button key={s} type="button" aria-pressed={p.speed === s} className={p.speed === s ? "on" : ""} onClick={() => p.onSpeed(s)}>
             {Math.round(s * 100)}%
           </button>
         ))}
+        {(SPEED_PRESETS as readonly number[]).includes(p.speed) ? null : <output className="speed-now">{Math.round(p.speed * 100)}%</output>}
+        <button type="button" aria-label="Faster" disabled={p.speed >= MAX_SPEED} onClick={() => p.onSpeed(nudgeSpeed(p.speed, 1))}>+</button>
       </div>
       <p className="mode-hint">{active.hint}{p.hand !== "both" ? ` · The app plays the ${p.hand === "right" ? "left" : "right"} hand.` : ""}</p>
       <div className="practice-actions">
@@ -77,6 +108,9 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
         )}
         <button type="button" aria-pressed={p.loop} className={p.loop ? "on" : ""} onClick={p.onToggleLoop}>
           {p.loop ? "Loop: On" : "Loop"}
+        </button>
+        <button type="button" aria-pressed={p.range != null} className={p.range ? "on" : ""} onClick={p.onLoopAB}>
+          {p.range ? `A–B: steps ${p.range.start + 1}–${p.range.end} ✕` : p.loopA != null ? `Set B · from step ${p.loopA + 1}` : "Loop A–B"}
         </button>
         <button type="button" onClick={p.onRestart}>Restart</button>
       </div>
@@ -89,6 +123,8 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
         </div>
       ) : null}
     </div>
+    {listen?.panel ? <ListenPanel {...listen.panel} anyOctave={listen.anyOctave} onAnyOctave={listen.onAnyOctave} /> : null}
+    </>
   );
 });
 

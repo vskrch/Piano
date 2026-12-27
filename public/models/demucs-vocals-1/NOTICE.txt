@@ -1,0 +1,3 @@
+Demucs is copyright (c) Meta Platforms, Inc. and affiliates and licensed under MIT.
+Source: https://github.com/facebookresearch/demucs (htdemucs_ft bag, vocals specialist 04573f0d: https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/04573f0d-f3cf25b2.th).
+Converted to ONNX (weights float16, compute float32) by tools/export_song_models.py for in-browser separation.

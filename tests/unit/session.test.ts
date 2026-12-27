@@ -129,7 +129,9 @@ describe("timing judge, stars and advice", () => {
     const fine = new TimingJudge(expected);
     expected.forEach((e, i) => fine.onPlayed(e.midi, e.t + (i % 2 ? 0.09 : 0.02)));
     expect(adviceFor(fine.finish(), 1)).toMatch(/75%/);
-    expect(adviceFor(fine.finish(), 0.5)).toMatch(/feels easy/);
+    expect(adviceFor(fine.finish(), 0.75)).toMatch(/Slow down to 50%/);
+    expect(adviceFor(fine.finish(), 0.5)).toMatch(/Slow down to 25%/);
+    expect(adviceFor(fine.finish(), 0.25)).toMatch(/feels easy/);
   });
 });
 

@@ -1,14 +1,17 @@
 import { clampTo61, MIDI_MAX, MIDI_MIN, noteName } from "../music/pitch";
+import { resolveFlags } from "./flagResolve";
 import type { FingerCue, PracticeAct, PracticeProgram, PracticeStep } from "./lessons";
 import { assignFingering, recognizeChord, type DetectedTone } from "./transcribe";
 
 /** Practice versions of a song: tune only, tune with left-hand bass on chord changes, or every detected note. */
-export type Arrangement = "melody" | "melody-bass" | "full";
+export type Arrangement = "melody" | "melody-bass" | "full" | "original" | "expressive";
 
 export const ARRANGEMENT_LABELS: Record<Arrangement, string> = {
   melody: "Easy · Melody",
   "melody-bass": "Medium · Melody + Bass",
   full: "Full · All notes",
+  original: "Original octave",
+  expressive: "Expressive melody",
 };
 
 const CLUSTER_MS = 60;
@@ -16,6 +19,15 @@ const CLUSTER_MS = 60;
 const VOICE_REVIEW_CONFIDENCE = 0.65;
 const VOICE_SHORT_NOTE_MS = 150;
 const VOICE_SHORT_NOTE_CONFIDENCE = 0.8;
+/** Studio-separated vocals are flagged by how far the tracked pitch sits from the key, not by network confidence.
+ * End to end on 50 MUSDB18 excerpts, scored against clean-vocal truth, the Studio path flags 19.6% of scored notes, catches
+ * 47.4% of the wrong ones and leaves 9.1% of scored notes wrong and unflagged; the standard path flags 18.2% of scored notes, catches
+ * 28.9% and leaves 22.3% (docs/evidence/studio-separation.md). A threshold sweep only traded flags against caught errors. */
+const STUDIO_PITCH_OFFSET = 0.35;
+const STUDIO_OFF_FRACTION = 0.5;
+const studioVoiceUnclear = (t: DetectedTone) => (t.pitchOffset! > STUDIO_PITCH_OFFSET || t.offFraction! > STUDIO_OFF_FRACTION);
+/** A studio note whose features are missing or not finite falls back to the confidence rule. */
+const hasStudioEvidence = (t: DetectedTone) => Number.isFinite(t.pitchOffset) && Number.isFinite(t.offFraction);
 
 function clusters(tones: readonly DetectedTone[]): DetectedTone[][] {
   const sorted = [...tones].sort((a, b) => a.startMs - b.startMs || a.midi - b.midi);
@@ -299,33 +311,39 @@ export function arrangeSong(
     const byPitch = new Map<number, DetectedTone[]>();
     if (lead?.length) {
       for (const tone of tones) {
-        if (tone.source === "voice") continue;
+        if (tone.source) continue;
         const list = byPitch.get(tone.midi) ?? [];
         list.push(tone);
         byPitch.set(tone.midi, list);
       }
     }
-    octaveShift = comfortShift(melody);
+    octaveShift = level === "original" || level === "expressive" ? 0 : comfortShift(melody);
     let anchor = 60;
     steps = melody.map((t, i) => {
       const r = rhStep(i, { ...t, midi: t.midi + octaveShift }, anchor);
-      if (t.source === "voice") {
-        if (t.confidence < VOICE_REVIEW_CONFIDENCE || (t.durationMs < VOICE_SHORT_NOTE_MS && t.confidence < VOICE_SHORT_NOTE_CONFIDENCE)) r.step.reviewReason = "Sung pitch is unclear here";
-      } else if (lead?.length && !byPitch.get(t.midi)?.some(n => n.startMs < t.endMs && t.startMs < n.endMs)) {
+      if (t.source === "voice" || t.inferredLead || level === "original" || level === "expressive") {
+        r.step.strikes = [{ midi: level === "original" || level === "expressive" ? t.midi : r.step.notes[0]!, startMs: t.startMs, durationMs: t.durationMs, velocity: t.velocity }];
+        r.step.startMs = t.startMs;
+        r.step.durationMs = t.durationMs;
+        if (t.inferredLead) r.step.reviewReason = "Melody inferred from accompaniment";
+        else if (t.source === "voice" && (t.separation === "studio" && hasStudioEvidence(t) ? studioVoiceUnclear(t) : t.confidence < VOICE_REVIEW_CONFIDENCE || (t.durationMs < VOICE_SHORT_NOTE_MS && t.confidence < VOICE_SHORT_NOTE_CONFIDENCE))) r.step.reviewReason = "Sung pitch is unclear here";
+      }
+      if (!t.inferredLead && lead?.length && !t.source && !byPitch.get(t.midi)?.some(n => n.startMs < t.endMs && t.startMs < n.endMs)) {
         r.step.reviewReason = "Lead and note detectors disagree";
-      } else if (t.confidence < 0.4) r.step.reviewReason = "Weak pitch evidence";
+      } else if (!t.inferredLead && t.source !== "voice" && t.confidence < 0.4) r.step.reviewReason = "Weak pitch evidence";
       anchor = r.anchor;
       return r.step;
     });
     if (level === "melody-bass") {
-      for (const b of bassLine(tones.filter(t => t.source !== "voice"), base.bpm)) {
+      const inferred = new Set(melody.filter(t => t.inferredLead).map(t => `${t.midi}:${t.startMs}`));
+      for (const b of bassLine(tones.filter(t => !t.source && !inferred.has(`${t.midi}:${t.startMs}`)), base.bpm)) {
         const cue: FingerCue = { midi: b.midi, note: noteName(b.midi), finger: 5, hand: "LH" };
         const near = steps.find(s => Math.abs(s.startMs - b.startMs) <= CLUSTER_MS);
         if (near) {
-          if (near.notes.includes(b.midi) || near.strikes) continue;
+          if (near.notes.includes(b.midi) || near.cues.some(c => c.hand === "LH")) continue;
           near.strikes = [
             { midi: b.midi, startMs: b.startMs, durationMs: b.durationMs, velocity: b.velocity },
-            { midi: near.notes[0]!, startMs: near.startMs, durationMs: near.durationMs, velocity: near.velocity },
+            ...(near.strikes ?? [{ midi: near.notes[0]!, startMs: near.startMs, durationMs: near.durationMs, velocity: near.velocity }]),
           ].sort((a, b) => a.startMs - b.startMs);
           near.startMs = near.strikes[0]!.startMs;
           // The bass onset can precede the melody, so keep the step's end at the last strike.
@@ -348,7 +366,7 @@ export function arrangeSong(
   // repeated chord tone pull the displayed key away from the transcription's actual key.
   const keySignature = base.keySignature;
   const note = octaveShift > 0 ? " · melody moved up an octave for easy playing" : octaveShift < 0 ? " · melody moved down an octave" : "";
-  return {
+  const arranged = {
     ...base,
     id: `${base.id}-${level}`,
     keySignature,
@@ -358,6 +376,9 @@ export function arrangeSong(
     arrangement: level,
     octaveShift,
   };
+  // A second pass on every level: doubtful single-note tune steps are checked against the song's own repeats.
+  // Chord and multi-note steps are never changed by it, so "full" keeps its chords as heard.
+  return resolveFlags(arranged, reviseSteps).program;
 }
 
 function checkReach(step: PracticeStep): void {
@@ -369,10 +390,16 @@ function checkReach(step: PracticeStep): void {
   }
 }
 
-/** Keep the source performance intact. Edits apply only to this arrangement. */
-export function reviseStep(program: PracticeProgram, index: number, pitches: readonly (number | null)[]): PracticeProgram {
-  const step = program.steps[index];
-  if (!step || !Number.isInteger(index)) throw new Error("Select a step to review.");
+/** One change to one step: `pitches` holds a new midi per strike of the step, or null to remove that strike. */
+export interface StepEdit {
+  index: number;
+  pitches: readonly (number | null)[];
+  /** Keep every note in its hand (a new pitch in a step with other notes goes to the right hand), as the repeat check never changes hands. */
+  keepHand?: boolean;
+}
+
+/** Applies one edit to `step`, a copy owned by the caller: whether the step is now gone, and whether anything but its flag changed. */
+function reviseOne(program: PracticeProgram, step: PracticeStep, pitches: readonly (number | null)[], keepHand: boolean): { removed: boolean; changed: boolean } {
   const original = step.strikes ?? step.notes.map(midi => ({
     midi, startMs: step.startMs, durationMs: step.durationMs, velocity: step.velocity,
   }));
@@ -385,32 +412,60 @@ export function reviseStep(program: PracticeProgram, index: number, pitches: rea
   });
   if (strikes.some((strike, i) => strikes.slice(0, i).some(n => n.midi === strike.midi && n.startMs === strike.startMs)) &&
       pitches.some((m, i) => m !== original[i]!.midi)) throw new Error("Two notes have the same pitch and start. Remove one.");
-  const steps = program.steps.map(s => ({ ...s }));
-  if (!strikes.length) {
-    if (steps.length === 1) throw new Error("Keep at least one note in the song.");
-    steps.splice(index, 1);
-  } else {
-    const updated = steps[index]!;
-    delete updated.reviewReason;
-    if (pitches.every((m, i) => m === original[i]!.midi)) return { ...program, steps };
-    const notes = [...new Set(strikes.map(n => clampTo61(n.midi)))].sort((a, b) => a - b);
-    const assigned = assignFingering(notes);
-    if (step.cues.length === 1 && (program.id.endsWith("-melody") || program.id.endsWith("-melody-bass"))) {
-      assigned.cues[0]!.hand = step.cues[0]!.hand;
-    }
-    const chord = recognizeChord(notes);
-    delete updated.chord;
-    if (chord) updated.chord = chord;
-    updated.notes = notes;
-    updated.cues = assigned.cues;
-    updated.label = chord ?? assigned.cues.map(c => c.note).join(" + ");
-    updated.strikes = strikes;
-    updated.startMs = strikes[0]!.startMs;
-    updated.durationMs = Math.max(...strikes.map(n => n.startMs + n.durationMs)) - updated.startMs;
-    updated.velocity = Math.max(...strikes.map(n => n.velocity));
-    checkReach(updated);
+  if (!strikes.length) return { removed: true, changed: true };
+  delete step.reviewReason;
+  if (pitches.every((m, i) => m === original[i]!.midi)) return { removed: false, changed: false };
+  const notes = [...new Set(strikes.map(n => clampTo61(n.midi)))].sort((a, b) => a - b);
+  const assigned = assignFingering(notes);
+  if (step.cues.length === 1 && (keepHand || ["-melody", "-melody-bass", "-original", "-expressive"].some(suffix => program.id.endsWith(suffix)))) {
+    assigned.cues[0]!.hand = step.cues[0]!.hand;
   }
-  steps.forEach((s, i) => { s.index = i; });
-  const acts = sectionActs(steps, findSections(steps, program.bpm));
-  return { ...program, steps, acts, subtitle: `${program.keySignature} · ${program.bpm} BPM · ${acts.length} acts · ${steps.length} steps` };
+  // A step that keeps its hands holds a melody note beside a bass note: the new pitch goes to the right hand, the rest
+  // stay where they were, and the harmony label (set from the bass) is not re-guessed from two notes.
+  const shared = keepHand && step.cues.length > 1;
+  if (shared) {
+    const handOf = new Map(step.cues.flatMap(c => [[c.midi, c.hand], [clampTo61(c.midi), c.hand]] as const));
+    for (const cue of assigned.cues) cue.hand = handOf.get(cue.midi) ?? "RH";
+  }
+  const chord = shared ? step.chord : recognizeChord(notes);
+  delete step.chord;
+  if (chord) step.chord = chord;
+  step.notes = notes;
+  step.cues = assigned.cues;
+  step.label = shared && chord ? `${chord} · ${assigned.cues.filter(c => c.hand === "RH").map(c => c.note).join(" + ")}` : chord ?? assigned.cues.map(c => c.note).join(" + ");
+  step.strikes = strikes;
+  step.startMs = strikes[0]!.startMs;
+  step.durationMs = Math.max(...strikes.map(n => n.startMs + n.durationMs)) - step.startMs;
+  step.velocity = Math.max(...strikes.map(n => n.velocity));
+  checkReach(step);
+  return { removed: false, changed: true };
+}
+
+/**
+ * Keep the source performance intact. Edits apply only to this arrangement. Several edits (each step at most once,
+ * indexes into `program`) are applied together, and the sections and acts are rebuilt once at the end.
+ */
+export function reviseSteps(program: PracticeProgram, edits: readonly StepEdit[]): PracticeProgram {
+  const steps = program.steps.map(s => ({ ...s }));
+  const removed = new Set<number>();
+  const seen = new Set<number>();
+  let changed = false;
+  for (const { index, pitches, keepHand } of edits) {
+    if (!program.steps[index] || !Number.isInteger(index) || seen.has(index)) throw new Error("Select a step to review.");
+    seen.add(index);
+    const result = reviseOne(program, steps[index]!, pitches, keepHand === true);
+    if (result.removed) removed.add(index);
+    changed ||= result.changed;
+  }
+  if (!changed) return { ...program, steps };
+  if (removed.size === steps.length) throw new Error("Keep at least one note in the song.");
+  const kept = removed.size ? steps.filter((_, i) => !removed.has(i)) : steps;
+  kept.forEach((s, i) => { s.index = i; });
+  const acts = sectionActs(kept, findSections(kept, program.bpm));
+  return { ...program, steps: kept, acts, subtitle: `${program.keySignature} · ${program.bpm} BPM · ${acts.length} acts · ${kept.length} steps` };
+}
+
+/** Keep the source performance intact. Edits apply only to this arrangement. */
+export function reviseStep(program: PracticeProgram, index: number, pitches: readonly (number | null)[]): PracticeProgram {
+  return reviseSteps(program, [{ index, pitches }]);
 }

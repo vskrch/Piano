@@ -1,3 +1,4 @@
+import { estimateKey } from "../music/key";
 import { clampTo61, frequencyHz, MIDI_MAX, MIDI_MIN, noteName } from "../music/pitch";
 import type { FingerCue, Hand, PracticeAct, PracticeProgram, PracticeStep } from "./lessons";
 import { leadFromPcm, mixedRecordingLead } from "./leadTrack";
@@ -7,6 +8,10 @@ export type { DetectedTone } from "./tone";
 
 export interface ToneMapSummary {
   keySignature: string;
+  /** 0..1: how clearly the detected key leads the next candidate. Low means the key is a guess. */
+  keyConfidence?: number;
+  /** The next most likely key ("A Minor" for "C Major"), shown when `keyConfidence` is low. */
+  keyAlternative?: string;
   bpm: number;
   durationSec: number;
   noteCount: number;
@@ -14,12 +19,21 @@ export interface ToneMapSummary {
   dominantChords: string[];
   pitchHistogram: Array<{ note: string; midi: number; count: number }>;
   averageConfidence: number;
-  /** Where the Easy melody came from: the separated voice, a lead-register line of the mix, or the note skyline. */
-  melodySource?: "voice" | "mix" | "notes";
+  /** Where the Easy melody came from: the separated voice, a lead-register line of the mix, the note
+   * skyline, or an optional cloud transcription service. */
+  melodySource?: "voice" | "mix" | "notes" | "cloud";
   /** The recording's distance from A4 = 440 Hz in cents, measured on the sung line. */
   tuningCents?: number;
+  /** Estimated Sa pitch class, only when supported by a sustained drone and the sung line. */
+  saPitchClass?: number;
   /** Why the vocal models were not used (failed to load); the melody then comes from the instruments. */
   vocalModelError?: string;
+  /** Song Lab, when the Studio pack was on: which separator made the voice (`standard` when the pack did not run). */
+  separation?: "studio-webgpu" | "standard";
+  /** Song Lab, when the Studio pack ran: the pitch tracker that followed the separated voice. */
+  pitchModel?: "crepe-full" | "crepe-tiny";
+  /** Why Studio separation was skipped or did not use the fastest engine; shown as one muted line. */
+  studioNote?: string;
 }
 
 export interface TranscriptionResult {
@@ -28,13 +42,10 @@ export interface TranscriptionResult {
   summary: ToneMapSummary;
   /** The tune for melody arrangements: the sung line, or a lead-register line when the note skyline leaps off it. */
   lead?: DetectedTone[];
+  expressiveLead?: DetectedTone[];
 }
 
 const NOTE_NAMES_SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
-
-// Krumhansl-Schmuckler tonal hierarchy profiles
-const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
-const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
 
 /**
  * In-place radix-2 Cooley-Tukey FFT. Length must be a power of 2.
@@ -108,44 +119,27 @@ function interpMag(mag: Float32Array, binFloat: number): number {
   return 0.45 * linear + 0.55 * localPeak;
 }
 
-/**
- * Estimates musical key signature (Major or Minor) using Krumhansl-Schmuckler profiles.
- */
+/** The detected key's name, "Bb Major" style. See `estimateKey` in music/key.ts. */
 export function detectKeySignature(tones: DetectedTone[]): string {
-  if (!tones.length) return "C Major";
-  const pcWeights = new Float64Array(12);
-  for (const t of tones) {
-    pcWeights[((t.midi % 12) + 12) % 12]! += Math.max(80, t.durationMs) * t.confidence;
-  }
-  const meanX = pcWeights.reduce((a, b) => a + b, 0) / 12;
+  return estimateKey(tones).name;
+}
 
-  let bestScore = -Infinity;
-  let bestKey = "C Major";
-
-  for (let root = 0; root < 12; root++) {
-    for (const [mode, profile] of [
-      ["Major", MAJOR_PROFILE],
-      ["Minor", MINOR_PROFILE],
-    ] as const) {
-      const meanY = profile.reduce((a, b) => a + b, 0) / 12;
-      let num = 0;
-      let denX = 0;
-      let denY = 0;
-      for (let i = 0; i < 12; i++) {
-        const dx = pcWeights[(root + i) % 12]! - meanX;
-        const dy = profile[i]! - meanY;
-        num += dx * dy;
-        denX += dx * dx;
-        denY += dy * dy;
-      }
-      const corr = denX > 0 && denY > 0 ? num / Math.sqrt(denX * denY) : 0;
-      if (corr > bestScore) {
-        bestScore = corr;
-        bestKey = `${NOTE_NAMES_SHARP[root]} ${mode}`;
-      }
-    }
-  }
-  return bestKey;
+/**
+ * Re-reads the key once the tune is known: the sung or lead line states it more reliably than the whole mix.
+ * Key name, subtitle, hand tip and summary change together, so no screen shows two keys.
+ */
+export function withLeadKey<R extends { program: PracticeProgram; tones: DetectedTone[]; summary: ToneMapSummary }>(result: R, lead: readonly DetectedTone[]): R {
+  if (!lead.length) return result;
+  const key = estimateKey(result.tones, { lead });
+  const old = result.program.keySignature;
+  const program = key.name === old ? result.program : {
+    ...result.program,
+    keySignature: key.name,
+    subtitle: `${key.name} · ${result.summary.bpm} BPM · ${result.program.acts.length} ${result.program.acts.length === 1 ? "Act" : "Acts"} · ${result.program.steps.length} steps`,
+    handTip: `Detected in ${key.name} at ~${result.summary.bpm} BPM. Pick any Act below to loop-practice slow, or play through in Wait Mode.`,
+  };
+  const summary = { ...result.summary, keySignature: key.name, keyConfidence: key.confidence, ...(key.runnerUp ? { keyAlternative: key.runnerUp.name } : {}) };
+  return { ...result, program, summary };
 }
 
 /**
@@ -565,7 +559,7 @@ export function transcribeAudioPcm(
   const result = makePracticeMap(rawTones, { durationSec, bpm, title, source });
   const lead = leadFromPcm(mono, rate);
   return mixedRecordingLead(rawTones, lead)
-    ? { ...result, lead, summary: { ...result.summary, melodySource: "mix" } }
+    ? withLeadKey({ ...result, lead, summary: { ...result.summary, melodySource: "mix" } }, lead)
     : { ...result, summary: { ...result.summary, melodySource: "notes" } };
 }
 
@@ -627,7 +621,8 @@ export function makePracticeMap(
     steps.push(step);
   }
 
-  const keySignature = detectKeySignature(rawTones);
+  const key = estimateKey(rawTones);
+  const keySignature = key.name;
   const acts = buildActs(steps);
 
   // Build pitch histogram & dominant chords
@@ -668,6 +663,8 @@ export function makePracticeMap(
     tones: rawTones,
     summary: {
       keySignature,
+      keyConfidence: key.confidence,
+      ...(key.runnerUp ? { keyAlternative: key.runnerUp.name } : {}),
       bpm,
       durationSec: Number(durationSec.toFixed(1)),
       noteCount: rawTones.length,

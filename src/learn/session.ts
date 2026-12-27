@@ -33,6 +33,36 @@ export interface Scope {
 const passageTime = (program: PracticeProgram, scope: Scope, stepIndex: number, speed: number) =>
   (program.steps[stepIndex]!.startMs - program.steps[scope.start]!.startMs) / 1000 / Math.max(0.1, speed);
 
+/** The speeds the quick buttons offer; any speed in [MIN_SPEED, MAX_SPEED] is valid. */
+export const SPEED_PRESETS = [0.5, 0.75, 1] as const;
+export const MIN_SPEED = 0.25;
+export const MAX_SPEED = 1.5;
+
+/** Keeps a speed inside [MIN_SPEED, MAX_SPEED], in whole 5% steps. */
+export function clampSpeed(speed: number): number {
+  const clamped = Math.max(MIN_SPEED, Math.min(MAX_SPEED, Number.isFinite(speed) ? speed : 1));
+  return Math.round(clamped * 20) / 20;
+}
+
+/** One 5% step slower (-1) or faster (1). */
+export function nudgeSpeed(speed: number, dir: 1 | -1): number {
+  return clampSpeed(clampSpeed(speed) + dir * 0.05);
+}
+
+/**
+ * The step the music has reached `nowSec` into the passage: the last step in `scope` due by then (with a small
+ * allowance so a step flips as its note sounds). `scope.start` during the count-in or for an empty scope.
+ */
+export function stepAtTime(program: PracticeProgram, scope: Scope, speed: number, nowSec: number): number {
+  const rate = clampSpeed(speed);
+  let at = scope.start;
+  for (let i = scope.start; i < scope.end; i++) {
+    if (passageTime(program, scope, i, rate) > nowSec + 0.03) break;
+    at = i;
+  }
+  return at;
+}
+
 /** Notes the app plays over a passage: everything (listen) or only the hand the learner is not playing. */
 export function planNotes(
   program: PracticeProgram,
@@ -180,15 +210,20 @@ export class TimingJudge {
   private offsets: number[] = [];
   extra = 0;
 
-  constructor(private readonly expected: readonly ExpectedNote[]) {
+  private readonly anyOctave: boolean;
+
+  /** `anyOctave`: a key matches an expected note of the same pitch class in any octave. */
+  constructor(private readonly expected: readonly ExpectedNote[], opts: { anyOctave?: boolean } = {}) {
     this.used = expected.map(() => false);
+    this.anyOctave = opts.anyOctave === true;
   }
 
-  onPlayed(midi: number, t: number): Judgement {
+  /** `anyOctave` overrides the constructor's setting for this key (the app reads its preference per event). */
+  onPlayed(midi: number, t: number, anyOctave: boolean = this.anyOctave): Judgement {
     let best = -1;
     let bestErr = Number.POSITIVE_INFINITY;
     this.expected.forEach((e, i) => {
-      if (this.used[i] || e.midi !== midi) return;
+      if (this.used[i] || (e.midi !== midi && !(anyOctave && (e.midi - midi) % 12 === 0))) return;
       const err = Math.abs(t - e.t);
       if (err < bestErr && err <= TIMING_WINDOWS.match) {
         bestErr = err;
@@ -236,7 +271,8 @@ export function adviceFor(result: TimingResult, speed: number): string {
   if (result.extra > result.total * 0.3) return "Several wrong keys. Watch the glowing keys and keep your fingers on their home keys.";
   if (result.meanOffsetMs > 60) return "You are a little late. Listen to the count-in and play right on the beat.";
   if (result.meanOffsetMs < -60) return "You are rushing. Wait for each beat before pressing.";
-  return speed > 0.6 ? "Good! Slow down to 75% and aim for every note on time." : "Good! Keep going until it feels easy.";
+  const slower = Math.max(MIN_SPEED, speed - 0.25);
+  return slower < speed ? `Good! Slow down to ${Math.round(slower * 100)}% and aim for every note on time.` : "Good! Keep going until it feels easy.";
 }
 
 export interface LessonRecord {

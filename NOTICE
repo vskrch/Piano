@@ -30,3 +30,24 @@ Sources: https://github.com/marl/crepe and https://github.com/maxrmorrison/torch
 (tiny.pth, sha256 d4993eea36ed1a0ad9ac549c740dae5265b049ce72004f00c2f59e01c0be8432).
 Converted to float16 by tools/export_song_models.py, with both licence texts in
 public/models/crepe-tiny-1/LICENSE.
+
+Demucs v4 hybrid transformer, htdemucs_ft vocals sub-model: copyright (c) Meta Platforms, Inc.
+and affiliates, MIT licence.
+Source: https://github.com/facebookresearch/demucs
+(checkpoint https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/04573f0d-f3cf25b2.th,
+sha256 f3cf25b222c4eed7cd49dd8b2c9597d50c18bd154090f7b919cfa5f93cf22c49).
+Converted to ONNX with float16-stored weights (float32 compute, STFT/iSTFT kept outside the
+graph) by tools/export_song_models.py, with the licence text in
+public/models/demucs-vocals-1/LICENSE.
+
+CREPE pitch tracker ("full" capacity): copyright (c) 2018 Jong Wook Kim, MIT licence.
+Weights from torchcrepe, copyright (c) 2020 Max Morrison, MIT licence.
+Sources: https://github.com/marl/crepe and https://github.com/maxrmorrison/torchcrepe
+(full.pth, sha256 133225604dedd2e4005f8bbd1bd0a2ec073ba8b7a6cd31ff6d5edbbfa3539986).
+Converted to ONNX with float16-stored weights (float32 compute) by tools/export_song_models.py,
+with both licence texts in public/models/crepe-full-1/LICENSE.
+
+ONNX Runtime Web (onnxruntime-web 1.31.1) runs the Studio models in the browser: copyright (c) Microsoft
+Corporation, MIT licence. Source: https://github.com/microsoft/onnxruntime. Three of its files are copied
+from the npm package into the build at models/demucs-vocals-1/runtime-1.31.1/ (not into git), with the
+licence text in public/models/demucs-vocals-1/runtime-1.31.1/LICENSE.

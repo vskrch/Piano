@@ -13,6 +13,7 @@ export interface VoiceRuntime {
   token: AttackToken;
   part: PartId;
   sounding: number;
+  a4Hz: number;
   velocity: number;
   startedAt: number;
   sources: AudioBufferSourceNode[];
@@ -342,13 +343,19 @@ export class PianoEngine {
     return parts;
   }
 
+  /** The pitches (MIDI) the speakers sound for a key: one per part that plays it, after Transpose and part octaves. */
+  soundingNotes(physical: number): number[] {
+    const pitches = this.partsFor(physical).map((part) => soundingMidi(physical, this.settings.transpose, this.settings.partOctave[part]));
+    return [...new Set(pitches)];
+  }
+
   /** Samples are chosen by the pitch that sounds, clamped to the pack, so transposed notes keep their timbre. */
   private zoneKey(sounding: number): number {
     const [lo, hi] = this.pack?.manifest.key_range ?? [sounding, sounding];
     return Math.max(lo, Math.min(hi, sounding));
   }
 
-  noteOn(token: AttackToken, velocity: number, when?: number): void {
+  noteOn(token: AttackToken, velocity: number, when?: number, recordingCents?: number): void {
     if (this.state !== "ready" || !this.context || !this.pack || !this.partGains || !this.zoneIndex) return;
     const ctx = this.context;
     // Non-blocking recovery if OS suspended/interrupted audio after backgrounding or headphone change
@@ -385,7 +392,9 @@ export class PianoEngine {
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.linearRampToValueAtTime(Math.max(0.0001, targetGain), now + 0.001);
 
-      const rate = playbackRate({ sounding, root: zone.root, cents: zone.cents, a4Hz: this.settings.a4Hz });
+      const a4Hz = recordingCents != null && Number.isFinite(recordingCents) && Math.abs(recordingCents) <= 50
+        ? 440 * 2 ** (recordingCents / 1200) : this.settings.a4Hz;
+      const rate = playbackRate({ sounding, root: zone.root, cents: zone.cents, a4Hz });
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       src.playbackRate.value = rate;
@@ -423,6 +432,7 @@ export class PianoEngine {
         token,
         part,
         sounding,
+        a4Hz,
         velocity: vel,
         startedAt: now,
         sources: [src],
@@ -585,7 +595,7 @@ export class PianoEngine {
         sounding: voice.sounding,
         root: zone.root,
         cents: zone.cents,
-        a4Hz: this.settings.a4Hz,
+        a4Hz: voice.a4Hz,
       });
       const noise = { src, gain };
       src.onended = () => {

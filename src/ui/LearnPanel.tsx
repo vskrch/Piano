@@ -1,9 +1,11 @@
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import type { CoachSnapshot } from "../learn/coach";
 import type { CourseUnit } from "../learn/course";
 import type { PracticeProgram, PracticeStep } from "../learn/lessons";
 import type { ProgressMap } from "../learn/session";
+import { thenLabels } from "./stepView";
 import { PracticeControls, Stars } from "./PracticeControls";
+import { StepCard, useCenterStep } from "./StepCard";
 import "./panels.css";
 
 type ControlsProps = Parameters<typeof PracticeControls>[0];
@@ -15,10 +17,13 @@ interface LearnPanelProps {
   coach: CoachSnapshot;
   currentStep: PracticeStep | null;
   judgement: string | null;
+  /** The step the music is playing (Listen, Play in time); null when nothing plays. */
+  playStep: number | null;
   controls: ControlsProps;
   onSelectLesson: (id: string) => void;
   onSelectAct: (actIndex: number | null) => void;
   onJumpStep: (index: number) => void;
+  onStepBy: (delta: -1 | 1) => void;
 }
 
 export const LearnPanel = memo(function LearnPanel({
@@ -28,16 +33,23 @@ export const LearnPanel = memo(function LearnPanel({
   coach,
   currentStep,
   judgement,
+  playStep,
   controls,
   onSelectLesson,
   onSelectAct,
   onJumpStep,
+  onStepBy,
 }: LearnPanelProps) {
   const lessons = units.flatMap((u) => u.lessons);
   const pct = coach.totalInScope > 0 ? Math.round((coach.stepInAct / coach.totalInScope) * 100) : 0;
   const nextLesson = lessons[lessons.findIndex((lesson) => lesson.id === activeLesson.id) + 1];
   const unit = units.find((u) => u.lessons.some((l) => l.id === activeLesson.id));
   const [pickerOpen, setPickerOpen] = useState(false);
+  const playing = playStep != null ? activeLesson.steps[playStep] ?? null : null;
+  const shownIndex = playing?.index ?? currentStep?.index ?? -1;
+  const timeline = useRef<HTMLDivElement>(null);
+  useCenterStep(timeline, `${activeLesson.id}:${shownIndex}`);
+  const wholePiece = coach.activeActIndex === null && coach.range === null;
 
   return (
     <section className="studio-panel" aria-label="Piano Learning Studio">
@@ -95,19 +107,23 @@ export const LearnPanel = memo(function LearnPanel({
           </div>
           <p className="coach-tip">{activeLesson.handTip}{activeLesson.credit ? ` Melody: ${activeLesson.credit}.` : ""}</p>
           <div className={`coach-feedback ${coach.feedbackKind}`} aria-live="polite">
-            {currentStep && controls.mode === "wait" ? (
-              <>
-                <span className="next-tag">Next Key</span>
-                <strong>{currentStep.label}</strong>
-                <span className="cue-list">
-                  {currentStep.cues.map((c) => (
-                    <span key={`${c.hand}-${c.midi}`} className={`cue-chip ${c.hand === "LH" ? "lh" : ""} ${coach.matchedNotes.includes(c.midi) ? "matched" : ""} ${coach.autoNotes.includes(c.midi) ? "auto" : ""}`}>
-                      {c.note} · {c.hand} {c.finger}
-                    </span>
-                  ))}
-                </span>
-                <span className="feedback-msg">{coach.feedback}</span>
-              </>
+            {playing ? (
+              <StepCard step={playing} tag="Playing" matched={[]} auto={[]} message={judgement} />
+            ) : currentStep && controls.mode === "wait" ? (
+              <StepCard
+                step={currentStep}
+                tag="Next Key"
+                matched={coach.matchedNotes}
+                auto={coach.autoNotes}
+                message={coach.feedback}
+                nav={{
+                  onPrev: () => onStepBy(-1),
+                  onNext: () => onStepBy(1),
+                  atStart: coach.stepInAct <= 0,
+                  atEnd: coach.stepInAct >= coach.totalInScope - 1,
+                  then: thenLabels(activeLesson.steps, currentStep.index, coach.totalInScope - coach.stepInAct - 1),
+                }}
+              />
             ) : controls.mode === "wait" ? (
               <strong>{coach.feedback}</strong>
             ) : (
@@ -126,7 +142,7 @@ export const LearnPanel = memo(function LearnPanel({
           </div>
         </div>
         <div className="coach-actions">
-          {coach.completed && coach.activeActIndex === null && nextLesson ? (
+          {coach.completed && wholePiece && nextLesson ? (
             <button type="button" className="primary" onClick={() => onSelectLesson(nextLesson.id)}>Next lesson</button>
           ) : null}
           <PracticeControls {...controls} />
@@ -136,8 +152,8 @@ export const LearnPanel = memo(function LearnPanel({
       <div className="act-strip" aria-label="Lesson acts">
         <button
           type="button"
-          className={`act-chip ${coach.activeActIndex === null ? "active" : ""}`}
-          aria-pressed={coach.activeActIndex === null}
+          className={`act-chip ${wholePiece ? "active" : ""}`}
+          aria-pressed={wholePiece}
           onClick={() => onSelectAct(null)}
         >
           All Acts ({activeLesson.steps.length} steps)
@@ -156,10 +172,10 @@ export const LearnPanel = memo(function LearnPanel({
         ))}
       </div>
 
-      <div className="steps-timeline" aria-label="Key steps">
+      <div className="steps-timeline" aria-label="Key steps" ref={timeline}>
         {activeLesson.steps.map((step) => {
-          const isCurrent = currentStep?.index === step.index;
-          const isDone = step.index < coach.stepIndex;
+          const isCurrent = shownIndex === step.index;
+          const isDone = step.index < shownIndex;
           return (
             <button
               key={step.index}

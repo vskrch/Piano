@@ -16,6 +16,13 @@ module.exports = {
       to: { path: "^(node_modules/(react|react-dom)|src/ui)" },
     },
     {
+      name: "listen-no-react-or-ui",
+      comment: "Microphone listener in src/listen must stay framework-free so the UI lane builds on it, not into it",
+      severity: "error",
+      from: { path: "^src/listen" },
+      to: { path: "^(node_modules/(react|react-dom)|src/ui)" },
+    },
+    {
       name: "no-private-imports",
       comment: "Private manuals, sample archives, and captures must never be imported into src",
       severity: "error",

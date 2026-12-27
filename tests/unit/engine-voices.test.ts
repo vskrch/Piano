@@ -68,6 +68,17 @@ const gainOf = (src: FakeBufferSource) => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("PianoEngine voices", () => {
+  it("uses a recording tuning only for the requested note without changing manual A4", async () => {
+    const { engine, ctx } = await engineOn();
+    engine.setSettings({ a4Hz: 432 });
+    engine.noteOn(token("song", 60), 90, 0, 25);
+    expect(ctx.sources.at(-1)!.playbackRate.value).toBeCloseTo(2 ** (25 / 1200));
+    expect(engine.settings.a4Hz).toBe(432);
+    engine.noteOff(token("song", 60), 0.5);
+    expect(ctx.sources.at(-1)!.playbackRate.value).toBeCloseTo(2 ** (25 / 1200));
+    engine.noteOn(token("normal", 60), 90, 0);
+    expect(ctx.sources.at(-1)!.playbackRate.value).toBeCloseTo(432 / 440);
+  });
   it("prepares buffers once and drops the decoded copies", async () => {
     const { engine, p } = await engineOn();
     expect(engine.state).toBe("ready");

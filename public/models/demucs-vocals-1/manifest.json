@@ -1,0 +1,107 @@
+{
+ "format": "onnx",
+ "formatVersion": 1,
+ "name": "Demucs v4 htdemucs_ft vocals specialist (ONNX core: no STFT/iSTFT)",
+ "source": "https://github.com/facebookresearch/demucs",
+ "bag": "htdemucs_ft",
+ "checkpoint": {
+  "signature": "04573f0d",
+  "file": "04573f0d-f3cf25b2.th",
+  "url": "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/04573f0d-f3cf25b2.th",
+  "sha256": "f3cf25b222c4eed7cd49dd8b2c9597d50c18bd154090f7b919cfa5f93cf22c49"
+ },
+ "license": "MIT",
+ "opset": 17,
+ "weightsDtype": "float16",
+ "computeDtype": "float32",
+ "sampleRate": 44100,
+ "segmentSamples": 343980,
+ "nfft": 4096,
+ "hop": 1024,
+ "sources": [
+  "vocals"
+ ],
+ "inputs": [
+  {
+   "name": "mag",
+   "shape": [
+    1,
+    4,
+    2048,
+    336
+   ],
+   "note": "_magnitude(_spec(mix)): complex-as-channels, [1, 2 channels x (re, im), 2048 bins, 336 frames]"
+  },
+  {
+   "name": "mix",
+   "shape": [
+    1,
+    2,
+    343980
+   ],
+   "note": "time-domain segment"
+  }
+ ],
+ "outputs": [
+  {
+   "name": "spec_out",
+   "shape": [
+    1,
+    4,
+    2048,
+    336
+   ],
+   "note": "de-normalised frequency branch, before _mask and _ispec"
+  },
+  {
+   "name": "wave_out",
+   "shape": [
+    1,
+    2,
+    343980
+   ],
+   "note": "de-normalised time branch; vocals = _ispec(_mask(z, spec_out)) + wave_out"
+  }
+ ],
+ "parts": [
+  {
+   "name": "model.onnx.part0",
+   "bytes": 45000000,
+   "sha256": "1a7b61ba6a06a7b53d87f03bb8830c29acbbb7324ad48f1e5113b8db6c60df20"
+  },
+  {
+   "name": "model.onnx.part1",
+   "bytes": 43544087,
+   "sha256": "b2b5bc7c8fe6a27ad1042d09876e63b714d2cc6585b0b2272446c1bd024b3c51"
+  }
+ ],
+ "bytes": 88544087,
+ "sha256": "4e395764cac9d3ac8b1cdc63909124b04f4843c1f496522a5bce1679fb61dfe0",
+ "ops": {
+  "Cast": 543,
+  "Mul": 313,
+  "Reshape": 262,
+  "Add": 231,
+  "Transpose": 122,
+  "Conv": 92,
+  "InstanceNormalization": 74,
+  "Div": 60,
+  "Erf": 56,
+  "MatMul": 54,
+  "Sigmoid": 48,
+  "Split": 48,
+  "Gather": 28,
+  "LayerNormalization": 26,
+  "Gemm": 10,
+  "Softmax": 10,
+  "Squeeze": 10,
+  "Unsqueeze": 10,
+  "ConvTranspose": 8,
+  "Slice": 8,
+  "ReduceMean": 6,
+  "Sub": 4,
+  "Pad": 3,
+  "Sqrt": 2,
+  "Expand": 1
+ }
+}

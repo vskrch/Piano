@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrangeSong, bassLine, comfortShift, extractMelody, findSections } from "../../src/learn/arrange";
+import { arrangeSong, bassLine, comfortShift, extractMelody, findSections, reviseStep } from "../../src/learn/arrange";
 import { fingeringProblems } from "../../src/learn/course";
 import { makePracticeMap, recognizeChord, type DetectedTone } from "../../src/learn/transcribe";
 import { cleanTones } from "../../src/learn/modelTranscription";
@@ -8,6 +8,19 @@ import { noteName } from "../../src/music/pitch";
 
 const tone = (midi: number, startMs: number, durationMs: number, confidence = 0.8): DetectedTone => ({
   midi, note: noteName(midi), hz: 0, startMs, endMs: startMs + durationMs, durationMs, velocity: 90, confidence,
+});
+
+it("keeps original octaves and exact strikes in original and expressive melodies", () => {
+  const lead = [{ ...tone(28, 100, 3000), source: "voice" as const }];
+  const base = makePracticeMap(lead, { durationSec: 4, bpm: 120, title: "Original", source: "audio" }).program;
+  for (const level of ["original", "expressive"] as const) {
+    const program = arrangeSong(base, lead, level, lead);
+    expect(program.octaveShift).toBe(0);
+    expect(program.steps[0]!.strikes?.[0]).toMatchObject({ midi: 28, startMs: 100, durationMs: 3000 });
+    expect(program.steps[0]!.notes).toEqual([40]);
+    expect(program.steps[0]!.cues[0]!.hand).toBe("RH");
+    expect(reviseStep(program, 0, [40]).steps[0]!.cues[0]!.hand).toBe("RH");
+  }
 });
 
 /** Four bars at 120 BPM: a tune on top, a held chord each bar, an off-beat chord under a held tune note. */
@@ -190,4 +203,38 @@ it("keeps the bass attack and dynamics independent of the melody in one-hand pra
   expect(notes).toHaveLength(1);
   expect(notes[0]).toMatchObject({ midi: 48, velocity: 47, on: 0.08 });
   expect(notes[0]!.off).toBeCloseTo(1.88);
+});
+
+it("preserves voice durations in melody arrangements", () => {
+  const lead = [
+    { ...tone(60, 100, 90), source: "voice" as const },
+    { ...tone(62, 190, 3000), source: "voice" as const },
+  ];
+  const tones = [{ ...tone(48, 120, 500), velocity: 47 }];
+  const base = makePracticeMap(tones, { durationSec: 4, bpm: 120, title: "Voice", source: "audio" }).program;
+  for (const level of ["melody", "melody-bass"] as const) {
+    const program = arrangeSong(base, tones, level, lead);
+    const notes = planNotes(program, { start: 0, end: program.steps.length }, { hand: "both", include: "all", speed: 1 });
+    expect(notes.filter(n => n.midi >= 60).map(n => [n.midi, n.on, n.off])).toEqual([[60, 0, 0.09], [62, 0.09, 3.09]]);
+    expect(program.steps.at(-1)!.durationMs).toBe(3000);
+    if (level === "melody") expect(program.steps[0]!.durationMs).toBe(90);
+    if (level === "melody-bass") expect(notes.find(n => n.midi === 48)).toMatchObject({ velocity: 47, on: 0.02, off: 0.52 });
+  }
+});
+
+it("preserves inferred lead timing, marks it for review and does not duplicate its source as bass", () => {
+  const source = tone(36, 100, 3000);
+  const lead = [{ ...source, inferredLead: true as const }];
+  const base = makePracticeMap([source], { durationSec: 4, bpm: 120, title: "Inferred", source: "audio" }).program;
+  for (const level of ["melody", "melody-bass"] as const) {
+    const program = arrangeSong(base, [source], level, lead);
+    expect(program.octaveShift).toBe(24);
+    expect(program.steps).toHaveLength(1);
+    expect(program.steps[0]).toMatchObject({ startMs: 100, durationMs: 3000, reviewReason: "Melody inferred from accompaniment" });
+    expect(program.steps[0]!.strikes).toEqual([{ midi: 60, startMs: 100, durationMs: 3000, velocity: source.velocity }]);
+    expect(program.steps[0]!.cues.every(c => c.hand === "RH")).toBe(true);
+  }
+  const otherBass = tone(43, 100, 500);
+  const medium = arrangeSong(base, [source, otherBass], "melody-bass", lead);
+  expect(medium.steps[0]!.cues.some(c => c.hand === "LH" && c.midi === 43)).toBe(true);
 });

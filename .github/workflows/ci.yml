@@ -13,7 +13,13 @@ jobs:
         with:
           node-version: "22"
           cache: npm
+      # onnxruntime-node (a dev dependency, used by the Studio parity tests) downloads GPU-provider binaries on
+      # install unless told not to. The CPU binary the tests use ships inside the npm package
+      # (package/bin/napi-v6/linux/x64/), so skipping the download is safe. Linux developers: export
+      # ONNXRUNTIME_NODE_INSTALL=skip before `npm ci` to avoid the same download.
       - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
       - run: npm run typecheck
       - run: npm run check:arch
       - run: npm run check:floor

@@ -80,7 +80,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       (async () => {
         try {
-          const res = await fetch(req);
+          // Pages serves HTML with max-age=600, so revalidate: a stale page could ask for chunks a deploy removed.
+          const res = await fetch(req, { cache: "no-cache" });
           if (res.ok) writes.add(caches.open(SHELL).then((cache) => cache.put(req, res.clone())));
           return res;
         } catch {

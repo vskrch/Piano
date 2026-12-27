@@ -9,8 +9,12 @@ import { MODEL_SAMPLE_RATE, type AnalysisStage } from "./songAnalysis";
 import { leadFromPcm, mixedRecordingLead } from "./leadTrack";
 import { melodyFromPitch } from "./melody";
 import { createSeparator, separateVocals, type Separator } from "./separate";
-import { makePracticeMap, type DetectedTone, type TranscriptionResult } from "./transcribe";
-import { createPitchModel, trackPitch, type PitchModel } from "./vocalPitch";
+import { estimateSa, estimateSaFromAudio } from "./sa";
+import { makePracticeMap, withLeadKey, type DetectedTone, type TranscriptionResult } from "./transcribe";
+import { resample } from "./resample";
+import { loadStudioRuntime } from "./studioPack";
+import { crepeFullActivations, reasonOf, separateVocalsStudio, StudioNeedsWebGpu, STUDIO_SAMPLE_RATE } from "./studioSeparate";
+import { createPitchModel, trackPitch, trackPitchWith, type PitchModel, type PitchTrack } from "./vocalPitch";
 import { fetchWeights } from "./weights";
 
 export { MODEL_SAMPLE_RATE };
@@ -138,6 +142,116 @@ const MIN_SUNG_NOTES = 8;
 /** Inside the sung notes the separated voice carries real energy (above -13 dB of the mix), not bleed. */
 const MIN_VOICE_ENERGY = 0.05;
 
+/** Recover only sparse, independently corroborated melodies inside a bounded vocal break. */
+export function recoverInstrumentHooks(
+  voice: readonly DetectedTone[], instruments: readonly DetectedTone[], pcm: Float32Array, sampleRate: number,
+  track: typeof leadFromPcm = leadFromPcm,
+): DetectedTone[] {
+  const sorted = [...instruments].sort((a, b) => a.startMs - b.startMs);
+  const result: DetectedTone[] = [];
+  let cursor = 0;
+  for (let i = 0; i < voice.length; i++) {
+    const note = voice[i]!;
+    result.push(note);
+    const next = voice[i + 1];
+    if (!next) break;
+    while (cursor < sorted.length && sorted[cursor]!.startMs < note.endMs) cursor++;
+    const gap: DetectedTone[] = [];
+    while (cursor < sorted.length && sorted[cursor]!.startMs < next.startMs) {
+      const n = sorted[cursor++]!;
+      if (n.midi >= 55 && n.midi <= 79 && n.confidence >= 0.5) gap.push(n);
+    }
+    if (next.startMs - note.endMs < 1000 || next.startMs - note.endMs > 10000 || gap.length < 3 || gap.length > 64 ||
+        new Set(gap.map(n => n.midi)).size < 2 || gap.some((n, k) => n.durationMs < 120 || n.durationMs > 1200 ||
+          n.endMs > next.startMs || (k > 0 && (n.startMs < gap[k - 1]!.endMs || n.startMs - gap[k - 1]!.endMs > 500)))) continue;
+    const start = Math.max(0, Math.round(note.endMs * sampleRate / 1000));
+    const end = Math.min(pcm.length, Math.round(next.startMs * sampleRate / 1000));
+    const tracked = track(pcm.subarray(start, end), sampleRate);
+    if (gap.every(n => tracked.some(t => t.midi === n.midi && Math.abs(t.startMs + note.endMs - n.startMs) <= 150 &&
+      Math.min(t.endMs + note.endMs, n.endMs) - Math.max(t.startMs + note.endMs, n.startMs) >= n.durationMs * 0.5))) {
+      result.push(...gap.map(n => ({ ...n, inferredLead: true as const })));
+    }
+  }
+  return result;
+}
+
+/** Fill bounded gaps only when the instrument track repeatedly doubles the detected vocal line. */
+export function recoverVoiceGaps(voice: readonly DetectedTone[], instruments: readonly DetectedTone[]): DetectedTone[] {
+  const sorted = instruments.every((n, i) => i === 0 || instruments[i - 1]!.startMs <= n.startMs)
+    ? instruments : [...instruments].sort((a, b) => a.startMs - b.startMs);
+  const byPitch = new Map<number, DetectedTone[]>();
+  for (const note of sorted) {
+    if (note.confidence < 0.5) continue;
+    const list = byPitch.get(note.midi) ?? [];
+    list.push(note);
+    byPitch.set(note.midi, list);
+  }
+  const reliable = voice.filter(n => n.durationMs >= 150 && n.confidence >= 0.65);
+  const positions = new Map<number, number>();
+  const agreed = new Set<number>();
+  let matches = 0;
+  for (const note of reliable) {
+    const list = byPitch.get(note.midi) ?? [];
+    let i = positions.get(note.midi) ?? 0;
+    let found = false;
+    while (i < list.length && list[i]!.startMs <= note.startMs + 80) {
+      const candidate = list[i++]!;
+      if (candidate.startMs >= note.startMs - 300 && candidate.endMs >= note.startMs + note.durationMs * 0.5) found = true;
+    }
+    positions.set(note.midi, i);
+    if (found) { matches++; agreed.add(note.midi); }
+  }
+  if (matches < 4 || agreed.size < 2 || matches < reliable.length * 0.2) return [...voice];
+  const pitches = new Set(reliable.map(n => n.midi));
+  const result: DetectedTone[] = [];
+  let i = 0;
+  for (let j = 0; j < voice.length; j++) {
+    const note = voice[j]!;
+    result.push(note);
+    const next = voice[j + 1];
+    if (!next) break;
+    while (i < sorted.length && sorted[i]!.startMs < note.endMs) i++;
+    const candidates: DetectedTone[] = [];
+    while (i < sorted.length && sorted[i]!.startMs < next.startMs - 100) {
+      const n = sorted[i++]!;
+      if (pitches.has(n.midi) && n.confidence >= 0.5 && n.durationMs >= 150) candidates.push(n);
+    }
+    if (next.startMs - note.endMs <= 2500 && candidates.length &&
+        (candidates.length > 1 || next.startMs - note.endMs <= 1000) &&
+        candidates[0]!.midi !== note.midi && candidates.at(-1)!.midi !== next.midi &&
+        candidates.at(-1)!.endMs <= next.startMs &&
+        candidates.every((n, k) => k === 0 || (n.midi !== candidates[k - 1]!.midi && n.startMs >= candidates[k - 1]!.endMs && n.startMs - candidates[k - 1]!.endMs <= 200))) {
+      result.push(...candidates.map(n => ({ ...n, inferredLead: true as const })));
+    }
+  }
+  return result;
+}
+
+/** Recover a late vocal attack only when a strong same-pitch instrument overlaps the sung note. */
+export function recoverVoiceOnsets(voice: readonly DetectedTone[], instruments: readonly DetectedTone[]): DetectedTone[] {
+  const byPitch = new Map<number, DetectedTone[]>();
+  for (const tone of [...instruments].sort((a, b) => a.startMs - b.startMs)) {
+    const notes = byPitch.get(tone.midi) ?? [];
+    notes.push(tone);
+    byPitch.set(tone.midi, notes);
+  }
+  const positions = new Map<number, number>();
+  let previousEnd = 0;
+  return voice.map(note => {
+    const candidates = byPitch.get(note.midi) ?? [];
+    let i = positions.get(note.midi) ?? 0;
+    let start = note.startMs;
+    while (i < candidates.length && candidates[i]!.startMs < note.startMs - 40) {
+      const candidate = candidates[i++]!;
+      if (candidate.startMs >= Math.max(previousEnd, note.startMs - 300) && candidate.confidence >= 0.5 &&
+          candidate.endMs >= note.startMs + note.durationMs * 0.5) start = Math.min(start, candidate.startMs);
+    }
+    positions.set(note.midi, i);
+    previousEnd = note.endMs;
+    return start === note.startMs ? note : { ...note, startMs: start, durationMs: note.endMs - start };
+  });
+}
+
 export function isSungLine(notes: readonly DetectedTone[], vocals: Float32Array, mix: Float32Array, sampleRate: number): boolean {
   if (notes.length < MIN_SUNG_NOTES) return false;
   const sungMs = notes.reduce((sum, n) => sum + n.durationMs, 0);
@@ -158,6 +272,87 @@ export function isSungLine(notes: readonly DetectedTone[], vocals: Float32Array,
 const STAGE_WEIGHTS: Record<AnalysisStage, [number, number]> = { voice: [0, 0.12], melody: [0.12, 0.6], notes: [0.6, 1] };
 /** Without the vocal stages the instrument notes are the whole job. */
 const NOTES_ONLY_WEIGHTS: [number, number] = [0, 1];
+/** With Studio vocals the separation is most of the job (about 0.4 s of GPU time per ~6 s of song), and runs before this file's stages. */
+export const STUDIO_STAGE_WEIGHTS: Record<AnalysisStage, [number, number]> = { voice: [0, 0.6], melody: [0.6, 0.8], notes: [0.8, 1] };
+/** Frames per CREPE full batch on the GPU. */
+export const STUDIO_PITCH_BATCH = 256;
+
+/** Vocals separated by the Studio pack (WebGPU), at the 22.05 kHz of the rest of the analysis. */
+export interface StudioVocals {
+  vocals: Float32Array;
+  engine: "webgpu";
+  /** The sung pitch tracked with CREPE full on the GPU; absent when the standard tracker must do it. */
+  track?: PitchTrack;
+}
+
+/** The one line shown when Studio could not run, and the standard separator took the whole song. */
+const stopNote = (error: unknown) =>
+  error instanceof StudioNeedsWebGpu
+    ? `Studio needs WebGPU${error.message ? ` (${error.message})` : ""}; used the standard separator.`
+    : `Studio stopped (${reasonOf(error)}); used the standard separator.`;
+
+/**
+ * The wide stereo channels `studioVocals` takes. It empties the holder once the separation is done: a paused async
+ * function keeps its parameters reachable, so handing the arrays over directly would hold both channels (the
+ * biggest buffers of the job) through the whole CREPE pass.
+ */
+export interface StudioAudio {
+  left?: Float32Array | undefined;
+  right?: Float32Array | undefined;
+}
+
+/** The 44.1 kHz vocals at the 22.05 kHz of the analysis, fitted to `length` samples. */
+function fitVocals(wide: Float32Array, length: number): Float32Array {
+  const vocals = new Float32Array(length);
+  vocals.set(resample(wide, STUDIO_SAMPLE_RATE, MODEL_SAMPLE_RATE).subarray(0, length));
+  return vocals;
+}
+
+/**
+ * Studio separation of 44.1 kHz stereo audio (a mono file passes the same array twice), then the sung pitch with
+ * CREPE full on the same GPU, never throwing. Any failure of the separation (download, integrity, no WebGPU, a lost
+ * device, memory, bad output) comes back as `studio: null` and a one-line note, and the standard separator takes the
+ * whole song. A CREPE full failure keeps the Studio vocals and falls back to the standard pitch tracker. `length` is
+ * the 22.05 kHz clip's length, which the vocals are fitted to. Only the 22.05 kHz vocals outlive the separation:
+ * `audio` is emptied, and the 44.1 kHz vocals are never held in a local.
+ */
+export async function studioVocals(
+  audio: StudioAudio,
+  length: number,
+  report: (fraction: number, stage: "load" | "voice" | "melody") => void,
+  options: { load?: typeof loadStudioRuntime; separate?: typeof separateVocalsStudio; pitch?: typeof crepeFullActivations } = {},
+): Promise<{ studio: StudioVocals | null; note?: string }> {
+  let runtime: Awaited<ReturnType<typeof loadStudioRuntime>>;
+  let vocals: Float32Array;
+  try {
+    runtime = await (options.load ?? loadStudioRuntime)((value) => report(value, "load"));
+    if (!audio.left || !audio.right) throw new Error("there is no audio to separate");
+    vocals = fitVocals(await (options.separate ?? separateVocalsStudio)(runtime, audio.left, audio.right, (value) => report(value, "voice")), length);
+  } catch (error) {
+    return { studio: null, note: stopNote(error) };
+  } finally {
+    audio.left = audio.right = undefined;
+  }
+  const notes = [...runtime.status.notes];
+  let track: PitchTrack | undefined;
+  if (runtime.pitchModel) {
+    // The Demucs session is released by now: the two models never share the GPU.
+    try {
+      const crepe = await (options.pitch ?? crepeFullActivations)(runtime);
+      try {
+        track = await trackPitchWith(crepe.activations, vocals, MODEL_SAMPLE_RATE, (value) => report(value, "melody"), STUDIO_PITCH_BATCH);
+      } finally {
+        await crepe.release();
+      }
+    } catch (error) {
+      notes.push(`CREPE full stopped (${reasonOf(error)}), so the standard pitch tracker was used`);
+    }
+  }
+  return { studio: { vocals, engine: "webgpu", ...(track ? { track } : {}) }, ...(notes.length ? { note: notes.join("; ") } : {}) };
+}
+
+const separationOf = (studio?: StudioVocals) =>
+  studio ? { separation: `studio-${studio.engine}` as const, pitchModel: studio.track ? ("crepe-full" as const) : ("crepe-tiny" as const) } : {};
 
 /**
  * Song analysis on 22.05 kHz mono PCM. With the vocal models, the tune comes from the separated voice and the
@@ -169,36 +364,57 @@ export function transcribeWithModel(
   title: string,
   models: SongModels,
   onProgress: (fraction: number, stage: AnalysisStage) => void,
+  studio?: StudioVocals,
 ): TranscriptionResult {
-  const vocal = !!(models.separator && models.pitch);
+  const vocal = !!(models.pitch && (studio || models.separator));
+  // Studio vocals count only where the pitch tracker is there to use them.
+  const used = vocal ? studio : undefined;
   const report = (stage: AnalysisStage) => (value: number) => {
-    const [a, b] = vocal ? STAGE_WEIGHTS[stage] : NOTES_ONLY_WEIGHTS;
+    const [a, b] = vocal ? (studio ? STUDIO_STAGE_WEIGHTS : STAGE_WEIGHTS)[stage] : NOTES_ONLY_WEIGHTS;
     onProgress(a + (b - a) * value, stage);
   };
   const durationSec = pcm.length / MODEL_SAMPLE_RATE;
-  let sung: { notes: DetectedTone[]; tuningCents: number } | null = null;
+  let sung: { notes: DetectedTone[]; expressiveNotes?: DetectedTone[]; tuningCents: number } | null = null;
   let accompaniment = pcm;
-  if (models.separator && models.pitch) {
-    const vocals = separateVocals(models.separator, pcm, report("voice"));
-    const melody = melodyFromPitch(trackPitch(models.pitch, vocals, MODEL_SAMPLE_RATE, report("melody")));
+  if (vocal && models.pitch) {
+    const vocals = studio ? studio.vocals : separateVocals(models.separator!, pcm, report("voice"));
+    const melody = melodyFromPitch(studio?.track ?? trackPitch(models.pitch, vocals, MODEL_SAMPLE_RATE, report("melody")), true);
     if (isSungLine(melody.notes, vocals, pcm, MODEL_SAMPLE_RATE)) {
-      sung = melody;
+      // The Studio pack's pitch evidence flags notes by pitchOffset and offFraction (see arrange.ts), so its notes say so.
+      const tagStudio = (n: DetectedTone): DetectedTone => (n.source === "voice" ? { ...n, separation: "studio" } : n);
+      sung = studio
+        ? { ...melody, notes: melody.notes.map(tagStudio), ...(melody.expressiveNotes ? { expressiveNotes: melody.expressiveNotes.map(tagStudio) } : {}) }
+        : melody;
       accompaniment = new Float32Array(pcm.length);
       for (let i = 0; i < pcm.length; i++) accompaniment[i] = pcm[i]! - vocals[i]!;
     }
   }
   const instruments = instrumentNotes(accompaniment, models.notes, report("notes"));
   if (sung) {
-    const result = makePracticeMap([...instruments, ...sung.notes], { durationSec, title, source: "audio" });
-    return { ...result, lead: sung.notes, summary: { ...result.summary, melodySource: "voice", tuningCents: sung.tuningCents } };
+    const lead = recoverVoiceOnsets(sung.notes, instruments);
+    const saPitchClass = estimateSa(instruments, lead) ?? estimateSaFromAudio(pcm, MODEL_SAMPLE_RATE, lead, sung.tuningCents);
+    const result = makePracticeMap([...lead, ...instruments], { durationSec, title, source: "audio" });
+    const filled = recoverVoiceGaps(lead, instruments);
+    const cached = new Map<string, DetectedTone[]>();
+    const track = (slice: Float32Array, rate: number) => {
+      const key = `${slice.byteOffset}:${slice.length}`;
+      let notes = cached.get(key);
+      if (!notes) { notes = leadFromPcm(slice, rate); cached.set(key, notes); }
+      return notes;
+    };
+    const expressive = recoverVoiceGaps(recoverVoiceOnsets(sung.expressiveNotes ?? sung.notes, instruments), instruments);
+    const tune = recoverInstrumentHooks(filled, instruments, pcm, MODEL_SAMPLE_RATE, track);
+    return withLeadKey({ ...result, lead: tune,
+      expressiveLead: recoverInstrumentHooks(expressive, instruments, pcm, MODEL_SAMPLE_RATE, track),
+      summary: { ...result.summary, ...separationOf(used), melodySource: "voice", tuningCents: sung.tuningCents, ...(saPitchClass !== undefined ? { saPitchClass } : {}) } }, tune);
   }
   const result = makePracticeMap(instruments, { durationSec, title, source: "audio" });
   const missing = !vocal && models.vocalError !== null ? { vocalModelError: models.vocalError } : {};
   // No separated voice: a lead-register pitch line stands in only when the note skyline leaps off the tune.
   const lead = leadFromPcm(pcm, MODEL_SAMPLE_RATE);
   return mixedRecordingLead(instruments, lead)
-    ? { ...result, lead, summary: { ...result.summary, ...missing, melodySource: "mix" } }
-    : { ...result, summary: { ...result.summary, ...missing, melodySource: "notes" } };
+    ? withLeadKey({ ...result, lead, summary: { ...result.summary, ...separationOf(used), ...missing, melodySource: "mix" } }, lead)
+    : { ...result, summary: { ...result.summary, ...separationOf(used), ...missing, melodySource: "notes" } };
 }
 
 /** Onsets this close together are one strike (a chord), whatever model frame each note landed in. */
