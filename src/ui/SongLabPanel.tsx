@@ -53,7 +53,8 @@ interface SongLabPanelProps {
   playStep: number | null;
   controls: ControlsProps;
   onArrangement: (level: Arrangement) => void;
-  onUploadFile: (file: File) => void;
+  /** `asSticky` opens the Sticky notes sheet as soon as the song is ready. */
+  onUploadFile: (file: File, asSticky?: boolean) => void;
   /** Transcribes a pasted YouTube link through the local audio helper or the configured cloud service. */
   onTranscribeLink: (url: string) => void;
   onCancelAnalysis: () => void;
@@ -121,6 +122,7 @@ export const SongLabPanel = memo(function SongLabPanel({
   const [dragOver, setDragOver] = useState(false);
   const [inputsOpen, setInputsOpen] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
+  const asSticky = useRef(false);
   const helperProbe = useRef<AbortController | null>(null);
   useEffect(() => () => helperProbe.current?.abort(), []);
   // Only ask about the local helper once a learner actually reaches for a YouTube link.
@@ -198,12 +200,16 @@ export const SongLabPanel = memo(function SongLabPanel({
             disabled={analyzing}
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) onUploadFile(f);
+              if (f) onUploadFile(f, asSticky.current);
+              asSticky.current = false;
               e.target.value = "";
             }}
           />
-          <button type="button" className="primary" disabled={analyzing} onClick={() => fileRef.current?.click()}>
+          <button type="button" className="primary" disabled={analyzing} onClick={() => { asSticky.current = false; fileRef.current?.click(); }}>
             Upload MP3 / Audio
+          </button>
+          <button type="button" disabled={analyzing} title="Turns the song into sticky notes you can follow at your keyboard" onClick={() => { asSticky.current = true; fileRef.current?.click(); }}>
+            MP3 to sticky notes
           </button>
           <span className="muted-inline">MP3, M4A, WAV or a video file · up to {SONG_LIMIT_MB} MB · up to {SONG_LIMIT_SECONDS / 60} min</span>
         </div>
@@ -495,6 +501,9 @@ export const SongLabPanel = memo(function SongLabPanel({
               <span>Full Act Map</span>
               <small>{program.steps.length} key steps</small>
             </button>
+            {coach.activeActIndex != null ? (
+              <button type="button" className="primary act-sticky" onClick={(e) => controls.onOpenSticky?.(e.currentTarget)}>Sticky notes for this part</button>
+            ) : null}
             {program.acts.map((act) => (
               <button
                 key={act.index}

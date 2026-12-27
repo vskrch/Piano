@@ -36,6 +36,23 @@ To move on in **Wait for me**:
 
 The screen stays awake while Stand view is open, where the browser allows it. Tap **Exit stand view** (or press **Esc**) to return to the page without stopping playback.
 
+## Sticky notes
+
+The simplest view, for beginners: the tune written the way you would jot it on a sticky note, above a map of all 61 keys with a letter on every key.
+
+- **From an MP3:** in **Song Lab**, tap **MP3 to sticky notes** and choose a file. The sheet opens when the song is ready. For a song or lesson that is already open, tap **Sticky notes** in the practice controls.
+- **New to the piano? Tap Teach me.** It teaches one line at a time: **Listen** plays the line, **Follow the light** waits while you press the green key, and **On your own** hides the green key. The key lights up again after a wrong note or 6 seconds. A shaky line is repeated once, then the lesson moves on. A line that returns later is taught once, and the lesson ends with the whole tune. It plays at 75% speed at most, and a note counts in any octave until the lesson ends. If the app cannot hear your piano, tap **I played it** after each note.
+- **Only the part you like:** Song Lab splits a song into parts (acts). Tap a part, then **Sticky notes for this part**. Or choose it from the list at the top of the sheet, where each part shows its start time and first notes. **Teach me**, **Hear it** and the score then cover that part only, and **More → Repeat this part** plays it over and over. For a part of your own, set **Loop A–B** first, then open **Sticky notes**.
+- **How to read it:** one phrase per line, with a gap where the tune waits. **^** above a letter is a black key: **B^** is B♭ in a flat key, **F^** is F♯ in a sharp key, and the same mark is on that key of the map. A dot above is one octave higher, a dot below one octave lower. **..** means hold. **×2** means play that group or line again. Only the marks a song uses are explained under the note.
+- **My pace** waits for each note. Tap **Listen to my piano** to move on by playing your own keyboard; screen keys, MIDI, the arrows and page-turner pedals work too. A wrong key is named, with the direction to move. **Steady beat** counts in and scores your timing.
+- **Hear it** plays the tune while the note follows. **Repeat this line** loops the line you are on.
+- **Looks:** **Sticky note** (up to five lines), **Big line** (this line and the next) and **All lines**.
+- **More** has the letters (**A B C** with **^**, **A B C** with ♯ and ♭, **Do Re Mi**, **Sa Re Ga**), finger numbers, **Tune / Tune + bass / All notes**, speed, **Any octave counts**, the recording and the detailed Stand view. The look, letters and finger numbers are remembered on this device.
+
+Why the lesson works this way: listen, wait-for-me, then play is the order used by [P.I.A.N.O.](https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.100/1-hci/hci-paper/2014/2014-gugenheimer-piano.pdf), whose beginners played more correct notes with less mental load than with two other systems (56 novices). Fading the help and bringing it back after errors follows [Hsieh et al. 2026](https://arxiv.org/html/2603.06253v1), where pitch accuracy ten minutes later held at about 99%, against 88% with constant help (30 learners, in virtual reality). Neither study tested this app.
+
+Lines and groups are worked out from the timing of the notes, so they can differ from how you would split the words. The notes are Song Lab's estimate: correct them with **Review notes** in Song Lab and the sticky note follows.
+
 ## Song key names
 
 Song Lab names keys the way sheet music does, for example **B♭ major** rather than A# major. In Stand view and the Song Lab note list, note names follow the key, so a song in E♭ shows **E♭4**, not D#4. The new key finder was tested on a set of 21 symbolic melodies, each played in all 12 keys. It named the right key 95% of the time, compared with 76% before. When the notes came with simulated transcription errors, it was right 95% of the time, compared with 72% before. Real recordings can still fool it, especially songs that move between a major key and its relative minor. Check the key against what you hear.

@@ -19,7 +19,8 @@ The default sound is **Development sound • Salamander Grand**, sampled from a 
 5. **Play in time** counts four clicks, then scores each note. Stars stay on this device.
 6. Choose an act to practice a short section. **Loop** repeats the selection. Changing speed during playback restarts the passage. Finish the lesson and select **Next lesson** to continue.
 7. Settings → **Key labels** → **Sa Re Ga** puts Sa on the key note of the current lesson.
-8. To play a lesson on a real keyboard while the iPad listens, see [Play on my piano](play-on-my-piano.md).
+8. New to the piano? Tap **Sticky notes**, then **Teach me**, to learn the tune one line at a time from letters. See [Sticky notes](play-along.md#sticky-notes).
+9. To play a lesson on a real keyboard while the iPad listens, see [Play on my piano](play-on-my-piano.md).
 
 ## Song Lab
 
@@ -28,7 +29,8 @@ The default sound is **Development sound • Salamander Grand**, sampled from a 
 3. For uploaded recordings, open **Review notes** or **Next flagged step**. Flags can mean an unclear sung pitch (breathy, very fast or ornamented singing), weak pitch evidence, disagreement between detectors or a wide reach. Unflagged notes can also be wrong. Compare **Hear original here** with **Hear piano**. Wait mode pauses so you can try the keys freely.
 4. Choose a pitch or **Remove** for each note, then confirm. Removing every note deletes the step. **Undo last edit** restores the last change while the panel stays open. Corrections apply only to this arrangement. Use **Export practice MIDI** before reloading or replacing the song. Close review to resume Wait mode.
 5. A YouTube link can be a watch-along reference or a source for transcription. In the local app (`npm run dev` or `npm run preview`), **Transcribe from link** fetches the video's audio through the same-origin local helper and runs the on-device AI on it, exactly like an uploaded recording. With a cloud transcription service configured, **Transcribe from link** asks that service instead. On a static host without the helper, add a cloud service or upload a local audio copy you have permission to use. Only transcribe content you have the right to use.
-6. **Watch here** embeds the reference. **Export practice MIDI** saves the current practice map.
+6. **MP3 to sticky notes** opens the finished song as [Sticky notes](play-along.md#sticky-notes), the simplest view for a beginner.
+7. **Watch here** embeds the reference. **Export practice MIDI** saves the current practice map.
 
 ### Following a singer
 

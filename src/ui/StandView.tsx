@@ -8,8 +8,9 @@ import { listenStateText } from "./ListenPanel";
 import type { ListenState } from "./listenSession";
 import {
   cLabel, handName, heardText, keyChip, keyMapGeometry, keyMarks, nextSteps, nowIndex, nowNotes,
-  pedalStep, progressText, scopeLabel, stepSummary, stripWindow, tempoText, type KeyMark, type NowNote, type ParsedKey,
+  progressText, scopeLabel, stepSummary, stripWindow, tempoText, type KeyMark, type NowNote, type ParsedKey,
 } from "./stand";
+import { reducedMotion, useStandDialog } from "./standDialog";
 import "./stand.css";
 
 export interface StandViewProps {
@@ -51,6 +52,8 @@ export interface StandViewProps {
   onStartAudio: () => void;
   onResume: () => void;
   onClose: () => void;
+  /** Swaps to the Sticky notes sheet for the same song and step. */
+  onSticky?: () => void;
 }
 
 const MODES: Array<{ id: PracticeMode; label: string }> = [
@@ -61,30 +64,6 @@ const MODES: Array<{ id: PracticeMode; label: string }> = [
 const NEXT_COUNT = 4;
 const STRIP_RADIUS = 30;
 const GEOMETRY = keyMapGeometry();
-
-const reducedMotion = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** Keeps the screen awake while open (feature-detected; refused requests are ignored). */
-function useWakeLock(): void {
-  useEffect(() => {
-    let lock: WakeLockSentinel | null = null;
-    let closed = false;
-    const request = () => {
-      if (!navigator.wakeLock || document.visibilityState !== "visible") return;
-      navigator.wakeLock.request("screen").then((l) => {
-        if (closed) void l.release().catch(() => undefined);
-        else lock = l;
-      }).catch(() => undefined);
-    };
-    request();
-    document.addEventListener("visibilitychange", request);
-    return () => {
-      closed = true;
-      document.removeEventListener("visibilitychange", request);
-      void lock?.release().catch(() => undefined);
-    };
-  }, []);
-}
 
 function NoteBlock({ note, labelOf }: { note: NowNote; labelOf: StandViewProps["labelOf"] }) {
   const second = labelOf?.(note.midi) ?? null;
@@ -194,58 +173,7 @@ export const StandView = memo(function StandView(props: StandViewProps) {
   const line = mode === "wait" ? coach.feedback : props.judgement;
   const { onStepBy } = props;
 
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, []);
-  useWakeLock();
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const parent = root.parentElement;
-    const siblings = parent ? [...parent.children].filter((el) => el !== root) : [];
-    for (const el of siblings) el.setAttribute("inert", "");
-    const focusables = () =>
-      [...root.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')].filter(
-        (el) => el.getClientRects().length > 0,
-      );
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Tab") return;
-      const list = focusables();
-      if (!list.length) return;
-      const first = list[0]!;
-      const last = list[list.length - 1]!;
-      const active = document.activeElement;
-      const inside = active instanceof Node && root.contains(active);
-      if (e.shiftKey && (!inside || active === first || active === headingRef.current)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (!inside || active === last)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    const onFocusIn = (e: FocusEvent) => {
-      if (e.target instanceof Node && !root.contains(e.target)) headingRef.current?.focus();
-    };
-    window.addEventListener("keydown", onKey);
-    document.addEventListener("focusin", onFocusIn);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.removeEventListener("focusin", onFocusIn);
-      for (const el of siblings) el.removeAttribute("inert");
-    };
-  }, []);
-  useEffect(() => {
-    if (mode !== "wait") return;
-    const onKey = (e: KeyboardEvent) => {
-      const d = pedalStep(e);
-      if (d == null) return;
-      e.preventDefault();
-      onStepBy(d);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [mode, onStepBy]);
+  useStandDialog(rootRef, headingRef, mode === "wait", onStepBy);
 
   return (
     <section ref={rootRef} className="stand" role="dialog" aria-modal="true" aria-label="Stand view">
@@ -343,6 +271,7 @@ export const StandView = memo(function StandView(props: StandViewProps) {
           <button type="button" aria-pressed={listen.on} className={listen.on ? "on" : ""} onClick={props.onToggleListen}><span aria-hidden="true">🎹 </span>Play on my piano</button>
         ) : null}
         <button type="button" aria-pressed={props.anyOctave} className={props.anyOctave ? "on" : ""} onClick={props.onToggleAnyOctave}>Any octave</button>
+        {props.onSticky ? <button type="button" onClick={props.onSticky}>Sticky notes</button> : null}
         <button type="button" onClick={props.onRestart}>Restart</button>
       </div>
     </section>

@@ -59,6 +59,18 @@ try {
     const learnRes = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
     reports.push({ url: `${page.url()}#learn`, violations: learnRes.violations });
 
+    // Sticky notes over the lesson, with every option shown, then the guided lesson
+    await page.getByRole("button", { name: "Sticky notes", exact: true }).click();
+    const sticky = page.getByRole("dialog", { name: "Sticky notes" });
+    await sticky.getByRole("button", { name: "More" }).click();
+    const stickyRes = await new AxeBuilder({ page }).include(".sticky").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+    reports.push({ url: `${page.url()}#sticky`, violations: stickyRes.violations });
+    await sticky.getByRole("button", { name: "Teach me" }).click();
+    await sticky.getByText("Listen first.").waitFor();
+    const teachRes = await new AxeBuilder({ page }).include(".sticky").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+    reports.push({ url: `${page.url()}#teach`, violations: teachRes.violations });
+    await sticky.getByRole("button", { name: "Close" }).click();
+
     // 3. Song Lab mode (with analyzed sample song)
     await page.getByRole("tab", { name: "Song Lab" }).click();
     await page.getByRole("button", { name: "Try Sample Song" }).click();

@@ -57,7 +57,13 @@ import type { ListenApp, ListenController } from "./listenController";
 const LearnPanel = lazy(() => import("./LearnPanel"));
 const SongLabPanel = lazy(() => import("./SongLabPanel"));
 const StandView = lazy(() => import("./StandView"));
+const StickyView = lazy(() => import("./StickyView"));
 const FirstRun = lazy(() => import("./FirstRun"));
+const STICKY_VERSIONS: Array<{ level: Arrangement; label: string }> = [
+  { level: "melody", label: "Tune" },
+  { level: "melody-bass", label: "Tune + bass" },
+  { level: "full", label: "All notes" },
+];
 const LISTEN_LOAD_ERROR = "Couldn't load Play on my piano. Check the connection and tap again.";
 
 type ViewMode = "overview" | "1" | "2" | "3" | "dual";
@@ -233,6 +239,10 @@ export function App() {
 
   const [studioMode, setStudioMode] = useState<StudioMode>("play");
   const [standOpen, setStandOpen] = useState(false);
+  // The open sheet shows the tune as sticky notes instead of the detailed Stand view.
+  const [sticky, setSticky] = useState(false);
+  // While Sticky notes teaches a beginner, any octave counts; the saved choice stays as it was.
+  const [teaching, setTeaching] = useState(false);
   const [course, setCourse] = useState<{ units: CourseUnit[]; lessons: PracticeProgram[] } | null>(null);
   const [activeLessonId, setActiveLessonId] = useState<string>("step-1-middle-c");
   const [progress, setProgress] = useState<ProgressMap>(loadProgress);
@@ -358,8 +368,8 @@ export function App() {
   }, [studioMode]);
 
   useEffect(() => {
-    practiceRef.current = { review, mode: practiceMode, hand, speed: practiceSpeed, anyOctave };
-  }, [review, practiceMode, hand, practiceSpeed, anyOctave]);
+    practiceRef.current = { review, mode: practiceMode, hand, speed: practiceSpeed, anyOctave: anyOctave || teaching };
+  }, [review, practiceMode, hand, practiceSpeed, anyOctave, teaching]);
 
   const activeLesson = useMemo(
     () => course?.lessons.find((l) => l.id === activeLessonId) ?? course?.lessons[0] ?? null,
@@ -807,7 +817,7 @@ export function App() {
     return true;
   };
 
-  const runAnalysis = async (file: File | null) => {
+  const runAnalysis = async (file: File | null, asSticky = false) => {
     if (analysisRequest.current) return;
     const request = new AbortController();
     analysisRequest.current = request;
@@ -825,7 +835,7 @@ export function App() {
         setAnalyzeMessage(ANALYSIS_STEP_TEXT[stage ?? "notes"]);
         setAnalyzeProgress(stage === "load" ? null : progress);
       }, { cloud: cloudConfig(loadCloudSettings()) });
-      await applyAnalysis(result, file, request.signal);
+      if (await applyAnalysis(result, file, request.signal) && asSticky) openSticky();
       if (!request.signal.aborted) setAnalyzeMessage(analysisMethodText(method, result.summary, reason, cloudFailure));
     } catch (error) {
       if (request.signal.aborted) return;
@@ -1550,7 +1560,12 @@ export function App() {
     return chord ? `${chord} · ${names}` : names;
   }, [held, chordName]);
 
-  const openStand = (opener?: HTMLElement | null) => {
+  const openSticky = (opener?: HTMLElement | null) => {
+    if (practiceRef.current.mode === "listen") practiceControls.onMode("wait");
+    openStand(opener, true);
+  };
+  const openStand = (opener?: HTMLElement | null, asSticky = false) => {
+    setSticky(asSticky);
     standReturnFocus.current = opener ?? (typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setStandOpen(true);
   };
@@ -1564,7 +1579,8 @@ export function App() {
     result: timingResult,
     advice: timingResult ? judgement : null,
     listenLabel: studioMode === "learn" ? "Hear Demo" : "Play Keys",
-    onOpenStand: openStand,
+    onOpenStand: (opener?: HTMLElement | null) => openStand(opener),
+    onOpenSticky: openSticky,
     onMode: (mode: PracticeMode) => {
       finishSession(true);
       setPracticeMode(mode);
@@ -1626,6 +1642,11 @@ export function App() {
     },
   };
 
+  const pickArrangement = (level: Arrangement) => {
+    setArrangement(level);
+    const program = songPrograms?.[level];
+    if (program) bindProgram(program, null);
+  };
   const selectAct = (actIdx: number | null) => {
     finishSession(true);
     setLoopA(null);
@@ -1648,6 +1669,63 @@ export function App() {
   const showHighway = !perfMode && studioMode !== "play" && activeProgram != null && activeProgram.steps.length > 0 && view !== "dual";
   const scope = coachRef.current.program === activeProgram ? coachRef.current.scopeBounds() : { start: 0, end: 0 };
   const showStand = standOpen && activeProgram != null && !perfMode && (studioMode === "learn" || studioMode === "songlab");
+
+  /** What both full-screen practice sheets (Stand view and Sticky notes) show and do. */
+  const sheetProps = (activeProgram: PracticeProgram) => ({
+    program: activeProgram,
+    coach: coachSnap,
+    playStep,
+    scope,
+    mode: practiceMode,
+    hand,
+    speed: practiceSpeed,
+    loop: coachSnap.loopAct,
+    running: running != null,
+    judgement,
+    keyInfo: {
+      signature: activeProgram.keySignature,
+      ...(studioMode === "songlab" && songResult?.summary.keyConfidence != null ? { confidence: songResult.summary.keyConfidence } : {}),
+      ...(studioMode === "songlab" && songResult?.summary.keyAlternative ? { alternative: songResult.summary.keyAlternative } : {}),
+    },
+    labelOf: (midi: number) => {
+      if (labels !== "solfege" && labels !== "sargam") return null;
+      return keyLabel(midi, labels, tonic) || null;
+    },
+    listen: {
+      on: listenView?.on ?? false,
+      heard: listenView?.panel?.heard ?? null,
+      verdict: listenView?.panel?.verdict ?? null,
+      state: listenView?.panel?.state ?? "off",
+      onResume: listenView?.panel?.onResume,
+      available: typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function",
+    },
+    anyOctave,
+    recording: {
+      available: studioMode === "songlab" && originalFile != null,
+      playing: originalPlaying,
+    },
+    audioLocked: status === "Locked" || status === "Preparing",
+    paused: sessionPaused,
+    onMode: practiceControls.onMode,
+    onSpeed: practiceControls.onSpeed,
+    onPlay: () => (practiceMode === "timing" ? practiceControls.onStartTiming() : practiceControls.onListen()),
+    onStop: () => finishSession(true),
+    onStepBy: stepBy,
+    onJumpStep: jumpStep,
+    onToggleLoop: practiceControls.onToggleLoop,
+    onRestart: practiceControls.onRestart,
+    onToggleListen: toggleListen,
+    onToggleAnyOctave: () => practiceControls.listen.onAnyOctave(!anyOctave),
+    onToggleRecording: () => {
+      const audio = originalAudio.current;
+      if (!audio) return;
+      if (audio.paused) void audio.play().catch(() => undefined);
+      else audio.pause();
+    },
+    onStartAudio: () => void startAudio(),
+    onResume: resumeSession,
+    onClose: () => setStandOpen(false),
+  });
 
   const toggle = (on: boolean, text: string, onClick: () => void) => (
     <button type="button" aria-pressed={on} className={on ? "on" : ""} onClick={onClick}>{text}</button>
@@ -2457,12 +2535,8 @@ export function App() {
             judgement={judgement}
             playStep={playStep}
             controls={practiceControls}
-            onArrangement={(level) => {
-              setArrangement(level);
-              const program = songPrograms?.[level];
-              if (program) bindProgram(program, null);
-            }}
-            onUploadFile={(file) => void runAnalysis(file)}
+            onArrangement={pickArrangement}
+            onUploadFile={(file, asSticky) => void runAnalysis(file, asSticky)}
             onTranscribeLink={(url) => void runYouTubeAnalysis(url)}
             onCancelAnalysis={cancelAnalysis}
             onRunSample={() => void runAnalysis(null)}
@@ -2679,61 +2753,30 @@ export function App() {
 
       {showStand && activeProgram ? (
         <Suspense fallback={null}>
-          <StandView
-            program={activeProgram}
-            coach={coachSnap}
-            playStep={playStep}
-            scope={scope}
-            mode={practiceMode}
-            hand={hand}
-            speed={practiceSpeed}
-            loop={coachSnap.loopAct}
-            running={running != null}
-            judgement={judgement}
-            keyInfo={{
-              signature: activeProgram.keySignature,
-              ...(studioMode === "songlab" && songResult?.summary.keyConfidence != null ? { confidence: songResult.summary.keyConfidence } : {}),
-              ...(studioMode === "songlab" && songResult?.summary.keyAlternative ? { alternative: songResult.summary.keyAlternative } : {}),
-            }}
-            labelOf={(midi) => {
-              if (labels !== "solfege" && labels !== "sargam") return null;
-              return keyLabel(midi, labels, tonic) || null;
-            }}
-            listen={{
-              on: listenView?.on ?? false,
-              heard: listenView?.panel?.heard ?? null,
-              verdict: listenView?.panel?.verdict ?? null,
-              state: listenView?.panel?.state ?? "off",
-              onResume: listenView?.panel?.onResume,
-              available: typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function",
-            }}
-            anyOctave={anyOctave}
-            recording={{
-              available: studioMode === "songlab" && originalFile != null,
-              playing: originalPlaying,
-            }}
-            audioLocked={status === "Locked" || status === "Preparing"}
-            paused={sessionPaused}
-            onMode={practiceControls.onMode}
-            onSpeed={practiceControls.onSpeed}
-            onPlay={() => (practiceMode === "timing" ? practiceControls.onStartTiming() : practiceControls.onListen())}
-            onStop={() => finishSession(true)}
-            onStepBy={stepBy}
-            onJumpStep={jumpStep}
-            onToggleLoop={practiceControls.onToggleLoop}
-            onRestart={practiceControls.onRestart}
-            onToggleListen={toggleListen}
-            onToggleAnyOctave={() => practiceControls.listen.onAnyOctave(!anyOctave)}
-            onToggleRecording={() => {
-              const audio = originalAudio.current;
-              if (!audio) return;
-              if (audio.paused) void audio.play().catch(() => undefined);
-              else audio.pause();
-            }}
-            onStartAudio={() => void startAudio()}
-            onResume={resumeSession}
-            onClose={() => setStandOpen(false)}
-          />
+          {sticky ? (
+            <StickyView
+              {...sheetProps(activeProgram)}
+              startLetters={labels === "solfege" ? "solfa" : labels === "sargam" ? "sargam" : "caret"}
+              versions={studioMode === "songlab" && songPrograms ? STICKY_VERSIONS.map((v) => ({ label: v.label, on: arrangement === v.level, onPick: () => pickArrangement(v.level) })) : []}
+              onHear={() => startSession("listen")}
+              onTeaching={(on) => {
+                setTeaching(on);
+                if (!on) finishSession(true);
+              }}
+              onPart={selectAct}
+              onLoopSteps={(range, loop = true) => {
+                finishSession(true);
+                setTimingResult(null);
+                setLoopA(null);
+                const coach = coachRef.current;
+                coach.setRange(range.start, range.end);
+                setCoachSnap(coach.setLoopAct(loop));
+              }}
+              onDetails={() => setSticky(false)}
+            />
+          ) : (
+            <StandView {...sheetProps(activeProgram)} onSticky={() => openSticky(standReturnFocus.current)} />
+          )}
         </Suspense>
       ) : null}
     </div>
