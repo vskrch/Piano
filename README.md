@@ -310,7 +310,7 @@ npm run check:songs
 QUALITY_BROWSER=1 python3 tools/quality_score.py
 ```
 
-Verified on 2026-12-26 for the Sticky notes release: **876/876** unit tests, **53** browser tests, **1/1** Pages PWA check, the audio quality check, **95.30%** project coverage (**95.7%** changed lines), **89.15 kB** JS and **2.44 kB** CSS (Brotli), LCP **276 ms**, CLS **0**, and **0** axe findings, including Sticky notes and Teach me. On the shared two-core test machine, the Play-mode key-handler timing test went over its 5 ms limit in about 1 run in 30, before and after this release, and the Song Lab benchmark missed its speed limit (0.575 s per second of audio, limit 0.5). The floor and thresholds live in [CONSTRAINTS.md](CONSTRAINTS.md).
+Verified on 2026-12-26 for the Sticky notes release: **876/876** unit tests, **57** browser tests, **1/1** Pages PWA check, the audio quality check, **95.30%** project coverage (**95.7%** changed lines), **89.3 kB** JS and **2.44 kB** CSS (Brotli), LCP **272 ms**, CLS **0**, and **0** axe findings, including Sticky notes and Teach me. On the shared two-core test machine, the Play-mode key-handler timing test went over its 5 ms limit in about 1 run in 30, before and after this release, and the Song Lab benchmark missed its speed limit (0.575 s per second of audio, limit 0.5). The floor and thresholds live in [CONSTRAINTS.md](CONSTRAINTS.md).
 
 ## Architecture
 

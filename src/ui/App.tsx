@@ -2758,6 +2758,8 @@ export function App() {
               {...sheetProps(activeProgram)}
               startLetters={labels === "solfege" ? "solfa" : labels === "sargam" ? "sargam" : "caret"}
               versions={studioMode === "songlab" && songPrograms ? STICKY_VERSIONS.map((v) => ({ label: v.label, on: arrangement === v.level, onPick: () => pickArrangement(v.level) })) : []}
+              soundLoading={status === "Preparing" ? Math.round(progressPct * 100) : null}
+              canHear={!audioMissing}
               onHear={() => startSession("listen")}
               onTeaching={(on) => {
                 setTeaching(on);

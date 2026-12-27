@@ -26,6 +26,10 @@ export interface StickyViewProps extends StandViewProps {
   onHear: () => void;
   /** The guided lesson started or ended: while it runs any octave counts. */
   onTeaching: (on: boolean) => void;
+  /** Percent of the piano sound loaded while it is loading; null otherwise. */
+  soundLoading: number | null;
+  /** False where the browser cannot play sound: the lesson then skips listening. */
+  canHear: boolean;
   /** Swaps to the detailed Stand view for the same song and step. */
   onDetails: () => void;
 }
@@ -80,13 +84,13 @@ const Line = memo(function Line({ line, steps, index, state, write, fingers, dis
         className={`sn-token ${mark}`}
         disabled={disabled}
         aria-current={mark === "now" ? "step" : undefined}
-        aria-label={`${cues.map((c) => spoken(write(c.midi))).join(" and ")}, step ${step.index + 1}`}
+        aria-label={`${cues.map((c) => spoken(write(c.midi)) + (fingers ? ` finger ${c.finger}` : "")).join(" and ")}, step ${step.index + 1}`}
         onClick={() => onJump(step.index)}
       >
         {cues.map((c) => (
           <span key={c.midi} className={c.hand === "LH" ? "sn-lh" : ""}>
             <Letter w={write(c.midi)} />
-            {fingers ? <small>{c.finger}</small> : null}
+            {fingers ? <small aria-hidden="true" data-finger={c.finger} /> : null}
           </span>
         ))}
         {t.hold ? <span className="sn-hold" aria-hidden="true">..</span> : null}
@@ -124,7 +128,7 @@ const Keys = memo(function Keys({ marks, write, focus }: { marks: Map<number, Ke
     return () => window.removeEventListener("resize", center);
   }, [focus]);
   return (
-    <div className="sn-map" ref={ref} aria-hidden="true">
+    <div className="sn-map" ref={ref} tabIndex={-1} aria-hidden="true">
       <div className="sn-keys">
         {GEOMETRY.map((g) => {
           const m = marks.get(g.midi);
@@ -156,7 +160,8 @@ function Coach({ p, write, key_, first }: { p: StickyViewProps; write: Write; ke
     );
   }
   if (p.playStep != null || mode !== "wait") return <p>{p.judgement ?? (p.playStep != null ? "Listen and watch the keys." : "Press Start. Four clicks, then play along.")}</p>;
-  if (coach.lastWrong != null && target.length) {
+  if (!target.length) return <p>The app plays this one.</p>;
+  if (coach.lastWrong != null) {
     const wrong = coach.lastWrong;
     return <p className="no">✗ That was {show(write(wrong))} Try {show(write(target[0]!))} {wrong < target[0]! ? "to the right →" : "← to the left"}</p>;
   }
@@ -194,9 +199,9 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
     return act != null && program.acts[act] ? { start: program.acts[act].stepStart, end: program.acts[act].stepEnd, act } : null;
   });
   // Another version of the tune has its own acts, so it opens whole.
-  const shownProgram = useRef(program.id);
-  if (shownProgram.current !== program.id) {
-    shownProgram.current = program.id;
+  const [shownProgram, setShownProgram] = useState(program.id);
+  if (shownProgram !== program.id) {
+    setShownProgram(program.id);
     setPart(null);
   }
   const lines = useMemo(() => stickyLines(program, part ?? undefined), [program, part]);
@@ -213,7 +218,7 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
   const { onJumpStep, onLoopSteps } = props;
   const busy = running || playStep != null;
   // One line on repeat; an A–B part is a range too, but it is the part, not a line inside it.
-  const looped = coach.range && !(part?.act === null && coach.range.start === part.start && coach.range.end === part.end);
+  const looped = coach.range != null && !(part?.act === null && coach.range.start === part.start && coach.range.end === part.end);
   /** Practises the whole part on the sheet again, from its start. */
   const wholePart = () => (part && part.act == null ? onLoopSteps(part) : props.onPart(part?.act ?? null));
   const pickPart = (act: number | null) => {
@@ -226,21 +231,24 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
   // The guided lesson.
   const [teach, setTeach] = useState<TeachState | null>(null);
   const [stuck, setStuck] = useState(false);
-  // The learner tapped through to the end of the whole tune, which the coach does not score.
+  // The learner tapped through to the end of the tune, which the coach does not score. Any move clears it.
   const [tapped, setTapped] = useState(false);
+  useEffect(() => setTapped(false), [coach.stepIndex, coach.programId]);
   const heardStart = useRef(false);
+  const speedBefore = useRef<number | null>(null);
   const toLearn = useMemo(() => linesToLearn(lines, program.steps), [lines, program]);
   const lesson = teach ? toLearn[teach.at] : undefined;
   const lessonRange = teach && lesson && teach.stage !== "whole" ? teachRange(lesson) : null;
   const shownLesson = useMemo(() => (lesson ? [{ ...lesson, times: 1 }] : []), [lesson]);
-  const enter = (next: TeachState | null) => {
+  const enter = (to: TeachState | null) => {
+    const next = to?.stage === "hear" && !props.canHear ? { ...to, stage: "guided" as const } : to;
     setTeach(next);
     if (next) setTapped(false);
     setStuck(false);
     heardStart.current = false;
     if (!next) {
       props.onTeaching(false);
-      if (looped) wholePart();
+      if (coach.range && !coach.completed) wholePart();
       return;
     }
     if (next.stage !== "whole") onLoopSteps(teachRange(toLearn[next.at]!), false);
@@ -250,6 +258,7 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
   };
   const startTeaching = () => {
     if (mode !== "wait") props.onMode("wait");
+    speedBefore.current = speed;
     if (speed > TEACH_SPEED) props.onSpeed(TEACH_SPEED);
     props.onTeaching(true);
     enter({ at: 0, stage: "hear", tries: 0 });
@@ -260,10 +269,20 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
     setTapped(!next && !coach.completed);
     enter(next);
   };
-  /** The ▶ button and pedals: for a piano the app cannot hear. The last note of a line ends the stage. */
+  // The learner's own speed comes back once the lesson, and any sound it started, has stopped.
+  useEffect(() => {
+    if (teach || running || speedBefore.current == null) return;
+    const before = speedBefore.current;
+    speedBefore.current = null;
+    if (speed === TEACH_SPEED) props.onSpeed(before);
+  }, [teach, running]);
+  /** The ▶ button and pedals: for a piano the app cannot hear. The last note ends the stage, starts a loop over, or finishes the tune. */
   const onStepBy = (delta: -1 | 1) => {
-    if (delta > 0 && teach && !busy && !coach.completed && coach.stepInAct >= coach.totalInScope - 1) finishStage(coach.misses);
-    else props.onStepBy(delta);
+    if (coach.completed && (teach || delta > 0)) return;
+    if (delta < 0 || busy || coach.stepInAct < coach.totalInScope - 1) return props.onStepBy(delta);
+    if (teach) finishStage(coach.misses);
+    else if (coach.loopAct) onJumpStep(props.scope.start);
+    else setTapped(true);
   };
   // Hearing the line (to its end, or skipped) hands over to the learner.
   useEffect(() => {
@@ -288,7 +307,8 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
   const teachingRef = useRef<(() => void) | null>(null);
   teachingRef.current = teach ? () => {
     props.onTeaching(false);
-    if (looped) wholePart();
+    if (coach.range) wholePart();
+    if (!running && speedBefore.current != null && speed === TEACH_SPEED) props.onSpeed(speedBefore.current);
   } : null;
   useEffect(() => () => teachingRef.current?.(), []);
   const lit = lightsOn(teach?.stage ?? null, coach.stepMisses, stuck) || playStep != null;
@@ -300,6 +320,13 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
   const look = teach && teach.stage !== "whole" ? "line" : prefs.look;
 
   useStandDialog(rootRef, headingRef, mode === "wait", onStepBy);
+  // When the button in use goes away (Teach me, Stop, My turn), focus moves to the main button that took its place.
+  const controlsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const next = controlsRef.current?.querySelector<HTMLElement>("button:not(:disabled)") ?? headingRef.current;
+    next?.focus({ preventScroll: true });
+  });
   // The note to play stays in view: the sheet scrolls only when the line changes.
   useEffect(() => {
     paperRef.current?.querySelector(".sn-line.now")?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
@@ -340,11 +367,12 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
         <button type="button" onClick={props.onClose}>Close</button>
       </header>
 
-      {props.audioLocked ? <div className="sn-banner" role="status"><span>Sound is off.</span><button type="button" onClick={props.onStartAudio}>Turn on sound</button></div> : null}
+      {props.soundLoading != null ? <div className="sn-banner" role="status"><span>Getting the piano ready… {props.soundLoading}%</span></div>
+        : props.audioLocked && props.canHear ? <div className="sn-banner" role="status"><span>Sound is off.</span><button type="button" onClick={props.onStartAudio}>Turn on sound</button></div> : null}
       {props.paused ? <div className="sn-banner" role="status"><span>Practice paused.</span><button type="button" onClick={props.onResume}>Resume practice</button></div> : null}
 
       <div className="sn-desk" ref={paperRef}>
-        {(index == null || tapped) && !teach ? (
+        {(index == null || (tapped && !busy)) && !teach ? (
           <div className="sn-paper sn-finished">
             <strong>You played it!</strong>
             {tapped ? null : <span>{coach.accuracy}% right</span>}
@@ -363,20 +391,20 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
       </div>
       {marksUsed.length ? <p className="sn-legend">{marksUsed.map((m) => <span key={m}>{m}</span>)}</p> : null}
 
-      {teach ? <p className="sn-say">{teach.stage === "whole" ? "You know every line. Now play them all." : teach.stage === "guided" && (teach.tries > 0 || teach.again) ? "Once more, nice and slowly." : STAGES.find((g) => g.id === teach.stage)!.say}</p> : null}
+      {teach ? <p className="sn-say" role="status">{teach.stage === "whole" ? "You know every line. Now play them all." : teach.stage === "guided" && (teach.tries > 0 || teach.again) ? "Once more, nice and slowly." : STAGES.find((g) => g.id === teach.stage)!.say}</p> : null}
       <div className="sn-coach" aria-live="polite">
-        {tapped || teach?.stage === "hear" ? null : index != null ? <Coach p={props} write={write} key_={key} first={index === (lessonRange?.start ?? part?.start ?? 0)} /> : teach ? <p className="yes">✓ Well done!</p> : null}
+        {(tapped && !busy) || teach?.stage === "hear" ? null : index != null ? <Coach p={props} write={write} key_={key} first={index === (lessonRange?.start ?? part?.start ?? 0)} /> : teach ? <p className="yes">✓ Well done!</p> : null}
       </div>
       <Keys marks={marks} write={write} focus={focus} />
 
       {teach ? (
-        <div className="sn-controls">
-          {busy ? (
-            <button type="button" className="sn-go" onClick={props.onStop}>My turn ▶</button>
+        <div key="lesson" className="sn-controls" ref={controlsRef}>
+          {teach.stage === "hear" ? (
+            <button type="button" className="sn-go" onClick={() => (running ? props.onStop() : finishStage(0))}>My turn ▶</button>
           ) : (
             <>
-              {teach.stage === "whole" ? null : <button type="button" onClick={() => enter({ ...teach, stage: "hear" })}>Hear it again</button>}
-              <button type="button" disabled={stageDone} onClick={() => onStepBy(1)}>I played it ▶</button>
+              <button type="button" onClick={() => onStepBy(1)}>I played it ▶</button>
+              {teach.stage === "whole" || !props.canHear ? null : <button type="button" onClick={() => enter({ ...teach, stage: "hear" })}>Hear it again</button>}
             </>
           )}
           {listen.available ? (
@@ -388,7 +416,7 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
           <button type="button" onClick={() => enter(null)}>Stop teaching</button>
         </div>
       ) : (
-      <div className="sn-controls">
+      <div key="practice" className="sn-controls" ref={controlsRef}>
         {toLearn.length ? <button type="button" className="sn-go" disabled={busy} onClick={startTeaching} title="One line at a time: hear it, play it, then play it on your own">Teach me</button> : null}
         <button type="button" aria-label="Back one note" disabled={busy} onClick={() => onStepBy(-1)}>◀</button>
         {busy ? (
@@ -404,7 +432,7 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
           <button type="button" aria-pressed={mode === "wait"} onClick={() => props.onMode("wait")}>My pace</button>
           <button type="button" aria-pressed={mode === "timing"} onClick={() => props.onMode("timing")}>Steady beat</button>
         </div>
-        <button type="button" aria-pressed={looped != null} onClick={() => (looped || !current ? wholePart() : onLoopSteps({ start: current.start, end: current.end }))}>{looped ? (part ? "Whole part" : "Whole tune") : "Repeat this line"}</button>
+        <button type="button" aria-pressed={looped} onClick={() => (looped || !current ? wholePart() : onLoopSteps({ start: current.start, end: current.end }))}>{looped ? (part ? "Whole part" : "Whole tune") : "Repeat this line"}</button>
         <button type="button" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Less" : "More"}</button>
       </div>
       )}

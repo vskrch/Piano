@@ -63,6 +63,7 @@ try {
     await page.getByRole("button", { name: "Sticky notes", exact: true }).click();
     const sticky = page.getByRole("dialog", { name: "Sticky notes" });
     await sticky.getByRole("button", { name: "More" }).click();
+    await sticky.getByRole("button", { name: "Finger numbers" }).click();
     const stickyRes = await new AxeBuilder({ page }).include(".sticky").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
     reports.push({ url: `${page.url()}#sticky`, violations: stickyRes.violations });
     await sticky.getByRole("button", { name: "Teach me" }).click();

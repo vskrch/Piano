@@ -44,6 +44,7 @@
 .sn-token .sn-lh { color: var(--left); font-size: .62em; }
 .sn-token.now .sn-lh { color: #fff; }
 .sn-token small { margin-left: .15em; font: 700 max(13px, .32em)/1 system-ui, sans-serif; }
+.sn-token small::before { content: attr(data-finger); }
 .sn-letter { display: inline-flex; flex-direction: column; align-items: center; line-height: .95; vertical-align: middle; }
 .sn-letter i { display: flex; align-items: flex-end; justify-content: center; height: .3em; font: 700 .42em/.3 system-ui, sans-serif; }
 .sn-letter i b { font-size: 1.7em; line-height: .1; }
@@ -138,4 +139,8 @@
   .sn-controls:not(.sn-more) > * { flex: none; }
   .sticky:has(.sn-more) { overflow-y: auto; }
   .sticky:has(.sn-more) > .sn-desk { flex: 0 0 100px; }
+}
+@media (forced-colors: active) {
+  .sticky .sn-token.now, .sn-key.fill-rh, .sn-key.fill-lh, .sn-stages [aria-current], .sticky button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .sn-key.next { outline: 3px solid Highlight; outline-offset: -3px; }
 }

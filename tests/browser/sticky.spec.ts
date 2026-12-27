@@ -137,6 +137,52 @@ test("one part of a song opens on its own, is taught on its own, and can be chan
   await expect(tokens).toHaveCount(12);
 });
 
+test("a learner the app cannot hear can tap to the end, and a loop starts over", async ({ page }) => {
+  await openOde(page);
+  const next = sheet(page).getByRole("button", { name: "Forward one note" });
+  await sheet(page).getByLabel("Part of the song").selectOption("0");
+  const count = await sheet(page).locator(".sn-token").count();
+  for (let i = 1; i < count; i++) await next.click();
+  await expect(sheet(page).locator(".sn-finished")).toHaveCount(0);
+  await next.click();
+  await expect(sheet(page).locator(".sn-finished")).toContainText("You played it!");
+  await sheet(page).getByRole("button", { name: "Play it again" }).click();
+  await sheet(page).getByRole("button", { name: "Repeat this line" }).click();
+  await expect(sheet(page).getByRole("button", { name: "Whole part" })).toHaveAttribute("aria-pressed", "true");
+  for (let i = 0; i < 8; i++) await next.click();
+  await expect(now(page)).toHaveAttribute("aria-label", "E, step 1");
+});
+
+test("the whole lesson works from the keyboard, and focus never leaves the sheet", async ({ page }) => {
+  await openOde(page);
+  await sheet(page).getByRole("button", { name: "Teach me" }).focus();
+  await page.keyboard.press("Enter");
+  const focused = () => page.evaluate(() => document.activeElement?.closest(".sticky") ? document.activeElement.textContent : "outside");
+  await expect.poll(focused).toBe("My turn ▶");
+  await expect(sheet(page).locator(".sn-token.now")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect.poll(focused).toBe("I played it ▶");
+  for (let i = 0; i < 8; i++) await page.keyboard.press("Enter");
+  await expect(sheet(page).locator(".sn-stages [aria-current]")).toHaveText("On your own");
+  await expect(sheet(page).locator(".sn-say")).toHaveAttribute("role", "status");
+  // A pedal press during the praise must not undo the finished line.
+  for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowRight");
+  await expect(sheet(page).locator(".sn-stages")).toContainText("Line 2 of");
+  await sheet(page).getByRole("button", { name: "Stop teaching" }).click();
+  await expect.poll(focused).toBe("Teach me");
+  await sheet(page).getByRole("button", { name: "More" }).click();
+  await expect(sheet(page).getByLabel("Speed", { exact: true })).toHaveText("100%");
+});
+
+test("Teach me still works in a browser that cannot play sound", async ({ page }) => {
+  await page.goto("/?forceMissing=audio");
+  await page.getByRole("tab", { name: "Learn Steps" }).click();
+  await page.getByRole("button", { name: /First Song: Ode to Joy/ }).click();
+  await page.getByRole("button", { name: "Sticky notes", exact: true }).click();
+  await sheet(page).getByRole("button", { name: "Teach me" }).click();
+  await expect(sheet(page).locator(".sn-stages [aria-current]")).toHaveText("Follow the light");
+});
+
 test("Hear it moves the note along with the music", async ({ page }) => {
   await openOde(page);
   await sheet(page).getByRole("button", { name: "Hear it" }).click();
@@ -192,12 +238,13 @@ test("Teach me goes on by itself when the piano is heard, in any octave", async 
   await expect(now(page)).toHaveAttribute("aria-label", "F, step 3", { timeout: 30_000 });
 });
 
-for (const [width, height] of [[1024, 768], [768, 1024], [844, 390], [390, 844]] as const) {
+for (const [width, height] of [[1024, 768], [768, 1024], [844, 390], [390, 844], [320, 640]] as const) {
   test(`sticky notes fit ${width}x${height} and show the note to play`, async ({ page }) => {
     await openOde(page);
     await page.setViewportSize({ width, height });
     await expect(now(page)).toBeInViewport();
-    expect(await page.evaluate(() => {
+    // The keyboard glides to the note after the screen changes size.
+    await expect.poll(() => page.evaluate(() => {
       const root = document.querySelector(".sticky")!;
       const outside = [...root.querySelectorAll("button, .sn-paper")].filter((el) => {
         const r = el.getBoundingClientRect();
