@@ -71,7 +71,8 @@ button.stand-now:hover:not(:disabled) { border-color: var(--held); }
 .stand-chip.now { border-color: var(--held); box-shadow: inset 0 0 0 2px var(--held); font-weight: 800; }
 .stand-chip em { position: absolute; top: 0; right: 4px; font-style: normal; font-weight: 800; color: var(--held); font-size: 14px; }
 
-.stand-map { position: relative; padding-bottom: 22px; }
+.stand-map { position: relative; overflow-x: auto; scrollbar-width: thin; }
+.stand-map-inner { position: relative; padding-bottom: 22px; }
 .stand-keys { position: relative; height: clamp(76px, 13vh, 150px); }
 .stand-key.white, .stand-key.black { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
 .stand-key.white { height: 100%; z-index: 1; background: linear-gradient(180deg, var(--white-top), var(--white-bottom)); border: 1px solid #8d8678; border-radius: 0 0 4px 4px; }
@@ -117,6 +118,33 @@ button.stand-now:hover:not(:disabled) { border-color: var(--held); }
   .stand-main { flex: 0 0 auto; grid-template-rows: auto auto; }
   .stand-now { min-height: clamp(150px, 24vh, 220px); }
   .stand-feedback { min-height: 1.5em; }
+}
+@media (max-width: 600px) {
+  .stand { gap: 5px; padding: max(6px, env(safe-area-inset-top)) 8px max(6px, env(safe-area-inset-bottom)); }
+  .stand-top { gap: 3px 8px; }
+  .stand-title { flex-basis: 100%; font-size: 17px; }
+  .stand-meta { font-size: 13px; }
+  .stand-keychip { font-size: 15px; padding: 1px 8px; border-width: 1px; border-radius: 9px; }
+  .stand-exit { min-height: 36px; min-width: 0; padding: 0 9px; font-size: 13px; }
+  .stand-main { gap: 4px; }
+  .stand-now { min-height: 118px; padding: 4px 8px; border-radius: 14px; }
+  .stand-note-name { font-size: clamp(34px, 8vh, 64px); }
+  .stand-note-label { font-size: 16px; }
+  .stand-badge { font-size: 15px; padding: 1px 8px; }
+  .stand-next, .stand-strip { display: none; }
+  .stand-feedback { min-height: 0; font-size: 14px; gap: 2px 10px; }
+  .stand-verdict { font-size: 20px; }
+  .stand-map { padding-bottom: 0; }
+  .stand-map-inner { min-width: 720px; }
+  .stand-keys { height: 84px; }
+  .stand-clabels span { font-size: 12px; }
+  .stand-controls { gap: 4px; }
+  .stand button { min-height: 40px; min-width: 40px; font-size: 13px; padding: 0 8px; }
+  .stand-controls button { padding: 0 8px; white-space: nowrap; }
+  .stand-go { min-width: 96px; }
+  .stand-seg { padding: 1px; gap: 1px; border-radius: 9px; }
+  .stand-speed { font-size: 15px; }
+  .stand-controls .stand-seg button { padding: 0 7px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .stand, .stand * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }

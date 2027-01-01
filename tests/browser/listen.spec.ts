@@ -51,7 +51,7 @@ test.use({
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     try {
-      localStorage.setItem("piano61.welcome.v1", "done");
+      sessionStorage.setItem("piano61.welcome.v1", "done");
     } catch {
       /* storage disabled */
     }

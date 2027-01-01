@@ -21,6 +21,7 @@ import { Transport } from "../clock/transport";
 import { AudioScheduler } from "../clock/scheduler";
 import { TapTempo, countInEnd, type MetronomeConfig } from "../clock/metronome";
 import { loadPrefs, persistJournalChunk, savePrefs, idbStore } from "../offline/idb";
+import { createChunkQueue } from "./persistQueue";
 import { packAvailable, pruneStalePackSamples } from "../offline/packs";
 import { requestMidi, MidiFifo } from "../input/midi";
 import { estimateStorage } from "../offline/quota";
@@ -89,7 +90,7 @@ const WELCOME_KEY = "piano61.welcome.v1";
 
 function welcomeSeen(): boolean {
   try {
-    return typeof localStorage !== "undefined" && localStorage.getItem(WELCOME_KEY) === "done";
+    return typeof sessionStorage !== "undefined" && sessionStorage.getItem(WELCOME_KEY) === "done";
   } catch {
     return false;
   }
@@ -206,8 +207,8 @@ export function App() {
   const loadingPack = useRef(false);
   const heldPaint = useRef(0);
   const handlerTimes = useRef<number[]>([]);
-  const pendingChunks = useRef<JournalChunk[]>([]);
-  const persistQueued = useRef(false);
+  const chunkQueue = useRef<ReturnType<typeof createChunkQueue> | null>(null);
+  chunkQueue.current ??= createChunkQueue((chunk) => persistJournalChunk(chunk));
   const sessionRequest = useRef(0);
   const sessionRef = useRef<Session | null>(null);
   const pauseRef = useRef<() => void>(() => undefined);
@@ -327,6 +328,7 @@ export function App() {
   const [storageText, setStorageText] = useState("");
   const [updateText, setUpdateText] = useState("idle");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<"sound" | "effects" | "keys" | "metro" | "data">("sound");
   const [labels, setLabels] = useState<LabelStyle>("scientific");
   const [perfMode, setPerfMode] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light" | "system">("dark");
@@ -416,14 +418,7 @@ export function App() {
   });
 
   const queuePersist = (chunk: JournalChunk) => {
-    pendingChunks.current.push(chunk);
-    if (persistQueued.current) return;
-    persistQueued.current = true;
-    requestAnimationFrame(() => {
-      persistQueued.current = false;
-      const batch = pendingChunks.current.splice(0, pendingChunks.current.length);
-      for (const item of batch) void persistJournalChunk(item).catch(() => undefined);
-    });
+    chunkQueue.current?.push(chunk);
   };
 
   const logEvent = (ev: Omit<TakeEvent, "serial">) => {
@@ -772,6 +767,8 @@ export function App() {
   const switchStudioMode = (nextMode: StudioMode) => {
     if (nextMode === studioMode) return;
     setStandOpen(false);
+    setError(null);
+    setAnalyzeError(null);
     if (nextMode !== "songlab") cancelAnalysis();
     if (nextMode === "learn" && status === "Locked" && !audioMissing) void startAudio();
     finishSession(true);
@@ -809,6 +806,7 @@ export function App() {
     const nextArrangement = (arrangement === "expressive" && !result.expressiveLead?.length) || (arrangement === "original" && !originalUseful) ? "melody" : arrangement;
     setOriginalFile(file);
     setReview(false);
+    setAnalyzeError(null);
     setSongResult(result);
     setOriginalAvailable(originalUseful);
     setSongPrograms(programs);
@@ -1271,7 +1269,7 @@ export function App() {
   const dismissWelcome = (begin: boolean) => {
     setWelcomeOpen(false);
     try {
-      localStorage.setItem(WELCOME_KEY, "done");
+      sessionStorage.setItem(WELCOME_KEY, "done");
     } catch {
       /* storage disabled: the tour stays dismissed for this visit */
     }
@@ -1732,7 +1730,7 @@ export function App() {
   );
 
   return (
-    <div className={`app ${perfMode ? "performance" : ""} ${studioMode !== "play" ? "studying" : ""}`}>
+    <div className={`app ${perfMode ? "performance" : ""} ${studioMode !== "play" ? "studying" : ""} ${settingsOpen ? "settings-open" : ""}`}>
       <header className="rail primary-rail">
         <span className="brand">Piano61</span>
         <button className="primary" onClick={() => void startAudio()} disabled={status === "Preparing" || audioMissing}>
@@ -1781,7 +1779,28 @@ export function App() {
 
       {settingsOpen ? (
         <div className="settings-drawer">
-          <div className="settings-group">
+          <div className="settings-tabs" role="tablist" aria-label="Settings sections">
+            {([
+              ["sound", "Sound"],
+              ["effects", "Effects"],
+              ["keys", "Keys"],
+              ["metro", "Metronome"],
+              ["data", "Data"],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={settingsTab === id}
+                className={settingsTab === id ? "on" : ""}
+                onClick={() => setSettingsTab(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="settings-groups">
+          <div className={`settings-group${settingsTab === "sound" ? " active" : ""}`}>
             <span className="group-title">Sound & Touch</span>
             <label>
               Search
@@ -1856,7 +1875,7 @@ export function App() {
             {toggle(latch, latch ? "Sustain latch: On" : "Sustain latch", toggleLatch)}
           </div>
 
-          <div className="settings-group">
+          <div className={`settings-group${settingsTab === "effects" ? " active" : ""}`}>
             <span className="group-title">Room & Effects</span>
             <select
               value={fx.reverb}
@@ -1937,7 +1956,7 @@ export function App() {
             })}
           </div>
 
-          <div className="settings-group">
+          <div className={`settings-group${settingsTab === "keys" ? " active" : ""}`}>
             <span className="group-title">Keyboard & Labels</span>
             <select value={view} onChange={(e) => setView(e.target.value as ViewMode)} aria-label="Key view">
               <option value="overview">Overview (61 keys)</option>
@@ -2078,7 +2097,7 @@ export function App() {
             </label>
           </div>
 
-          <div className="settings-group">
+          <div className={`settings-group${settingsTab === "metro" ? " active" : ""}`}>
             <span className="group-title">Metronome & Export</span>
             <label>
               BPM {bpm}
@@ -2214,7 +2233,7 @@ export function App() {
             </label>
           </div>
 
-          <div className="settings-group">
+          <div className={`settings-group${settingsTab === "data" ? " active" : ""}`}>
             <span className="group-title">MIDI, Storage & Diagnostics</span>
             <button
               type="button"
@@ -2319,6 +2338,7 @@ export function App() {
             >
               Update {updateText}
             </button>
+          </div>
           </div>
         </div>
       ) : null}
@@ -2447,7 +2467,7 @@ export function App() {
           >
             Stop
           </button>
-          <button type="button" onClick={() => setPerfMode(true)}>Perform</button>
+          <button type="button" onClick={() => { setError(null); setPerfMode(true); }}>Perform</button>
           <button
             type="button"
             onClick={() => {
@@ -2530,6 +2550,7 @@ export function App() {
             analyzeMessage={analyzeMessage}
             analyzeProgress={analyzeProgress}
             analyzeError={analyzeError}
+            onClearAnalyzeError={() => setAnalyzeError(null)}
             coach={songResult ? coachSnap : null}
             currentStep={currentStep}
             judgement={judgement}
@@ -2666,7 +2687,13 @@ export function App() {
       <div
         className="keys"
         ref={keysRef}
-        style={{ minHeight: studioMode === "play" ? keyHeight : Math.max(size.w < 520 ? 186 : 200, Math.round(viewportH * (size.w < 520 ? 0.22 : 0.28))) }}
+        style={{
+          minHeight: settingsOpen
+            ? 60
+            : studioMode === "play"
+              ? keyHeight
+              : Math.max(size.w < 520 ? 186 : 140, Math.round(viewportH * (size.w < 520 ? 0.22 : 0.17))),
+        }}
         role="group"
         aria-label="Piano keys"
         onPointerDown={(e) => {

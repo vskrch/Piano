@@ -110,22 +110,24 @@ function NowCard(p: { step: PracticeStep | null; notes: NowNote[]; props: StandV
 function KeyMap({ marks, scalePcs }: { marks: Map<number, KeyMark>; scalePcs: ReadonlySet<number> }) {
   return (
     <div className="stand-map" aria-hidden="true">
-      <div className="stand-keys">
-        {GEOMETRY.map((g) => {
-          const m = marks.get(g.midi);
-          const cls = ["stand-key", g.black ? "black" : "white", m?.fill ? `fill-${m.fill.toLowerCase()}` : "", m?.auto ? "auto" : "", m?.next ? "next" : "", m?.heard ? "heard" : "", g.midi === 60 ? "middle" : ""];
-          return (
-            <span key={g.midi} className={cls.filter(Boolean).join(" ")} style={{ left: `${g.left}%`, width: `${g.width}%` }}>
-              {m?.finger ? <b>{m.finger}</b> : null}
-              {scalePcs.has(g.midi % 12) ? <i className="stand-dot" /> : null}
-            </span>
-          );
-        })}
-      </div>
-      <div className="stand-clabels">
-        {GEOMETRY.filter((g) => cLabel(g.midi)).map((g) => (
-          <span key={g.midi} className={g.midi === 60 ? "middle" : ""} style={{ left: `${g.left}%` }}>{cLabel(g.midi)}</span>
-        ))}
+      <div className="stand-map-inner">
+        <div className="stand-keys">
+          {GEOMETRY.map((g) => {
+            const m = marks.get(g.midi);
+            const cls = ["stand-key", g.black ? "black" : "white", m?.fill ? `fill-${m.fill.toLowerCase()}` : "", m?.auto ? "auto" : "", m?.next ? "next" : "", m?.heard ? "heard" : "", g.midi === 60 ? "middle" : ""];
+            return (
+              <span key={g.midi} className={cls.filter(Boolean).join(" ")} style={{ left: `${g.left}%`, width: `${g.width}%` }}>
+                {m?.finger ? <b>{m.finger}</b> : null}
+                {scalePcs.has(g.midi % 12) ? <i className="stand-dot" /> : null}
+              </span>
+            );
+          })}
+        </div>
+        <div className="stand-clabels">
+          {GEOMETRY.filter((g) => cLabel(g.midi)).map((g) => (
+            <span key={g.midi} className={g.midi === 60 ? "middle" : ""} style={{ left: `${g.left}%` }}>{cLabel(g.midi)}</span>
+          ))}
+        </div>
       </div>
     </div>
   );

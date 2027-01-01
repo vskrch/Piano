@@ -6,7 +6,7 @@ import { test, expect } from "@playwright/test";
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     try {
-      localStorage.setItem("piano61.welcome.v1", "done");
+      sessionStorage.setItem("piano61.welcome.v1", "done");
     } catch {
       /* storage disabled */
     }
@@ -102,14 +102,45 @@ test("cached pointer origin plays a key and reports handler timing", async ({ pa
   expect(Number(match?.[1])).toBeLessThan(5);
 });
 
-test("phone viewport keeps panic and keys", async ({ page }) => {
+test("phone viewport keeps panic, keys and labels inside the viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Panic" })).toBeVisible();
   const keys = page.locator(".keys");
   await expect(keys).toBeVisible();
+  const assertKeysAndLabelsInViewport = async () => {
+    const result = await page.evaluate(() => {
+      const box = document.querySelector(".keys")!.getBoundingClientRect();
+      const keys = [...document.querySelectorAll(".key")].map((el) => el.getBoundingClientRect());
+      const labels = [...document.querySelectorAll(".key span")].map((el) => el.getBoundingClientRect());
+      const inside = (r: DOMRect) => r.width > 0 && r.height > 0 && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.top >= -0.5 && r.bottom <= innerHeight + 0.5;
+      return {
+        height: box.height,
+        keysBottom: Math.max(...keys.map((r) => r.bottom)),
+        keysOutside: keys.filter((r) => !inside(r)).length,
+        labels: labels.length,
+        labelsOutside: labels.filter((r) => !inside(r)).length,
+        viewport: innerHeight,
+      };
+    });
+    expect(result.height).toBeGreaterThan(120);
+    expect(result.keysBottom).toBeLessThanOrEqual(result.viewport + 0.5);
+    expect(result.keysOutside).toBe(0);
+    expect(result.labels).toBeGreaterThanOrEqual(7);
+    expect(result.labelsOutside).toBe(0);
+  };
   const box = await keys.boundingBox();
   expect(box?.height ?? 0).toBeGreaterThan(180);
+  await assertKeysAndLabelsInViewport();
+
+  await page.getByRole("tab", { name: "Learn Steps" }).click();
+  await expect(page.getByText("Step 1 · Meet Middle C")).toBeVisible();
+  await assertKeysAndLabelsInViewport();
+
+  await page.getByRole("tab", { name: "Song Lab" }).click();
+  await page.getByRole("button", { name: "Try Sample Song" }).click();
+  await expect(page.getByText("Transcribed with on-device AI.")).toBeVisible({ timeout: 30_000 });
+  await assertKeysAndLabelsInViewport();
 });
 
 test("beginner Learn Steps guides Middle C and advances in Wait Mode", async ({ page }) => {

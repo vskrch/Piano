@@ -46,6 +46,8 @@ interface SongLabPanelProps {
   /** Percent done while the models run; null while loading or idle. */
   analyzeProgress: number | null;
   analyzeError: string | null;
+  /** Lets the panel clear App's decode/transcription alert when the learner starts a new source. */
+  onClearAnalyzeError?: () => void;
   coach: CoachSnapshot | null;
   currentStep: PracticeStep | null;
   judgement: string | null;
@@ -83,6 +85,7 @@ export const SongLabPanel = memo(function SongLabPanel({
   analyzeMessage,
   analyzeProgress,
   analyzeError,
+  onClearAnalyzeError,
   coach,
   currentStep,
   judgement,
@@ -118,6 +121,10 @@ export const SongLabPanel = memo(function SongLabPanel({
   const [videoId, setVideoId] = useState<string | null>(null);
   const [showVideo, setShowVideo] = useState(false);
   const [linkError, setLinkError] = useState(false);
+  const clearAlerts = () => {
+    setLinkError(false);
+    onClearAnalyzeError?.();
+  };
   const [linkHelper, setLinkHelper] = useState<boolean | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [inputsOpen, setInputsOpen] = useState(true);
@@ -144,9 +151,15 @@ export const SongLabPanel = memo(function SongLabPanel({
         ? "Add a cloud service below that accepts links, or upload an audio copy you have permission to use. Run `npm run dev` or `npm run preview` locally to transcribe links on this device."
         : null;
   useEffect(() => {
-    if (result) setInputsOpen(false);
+    if (result) {
+      setInputsOpen(false);
+      setLinkError(false);
+    }
     setUndo(null);
   }, [result]);
+  useEffect(() => {
+    if (analyzing) setLinkError(false);
+  }, [analyzing]);
   useEffect(() => {
     const audio = originalAudio.current;
     if (!originalFile || !audio) return;
@@ -188,7 +201,10 @@ export const SongLabPanel = memo(function SongLabPanel({
             e.preventDefault();
             setDragOver(false);
             const f = e.dataTransfer.files?.[0];
-            if (f && !analyzing) onUploadFile(f);
+            if (f && !analyzing) {
+              clearAlerts();
+              onUploadFile(f);
+            }
           }}
         >
           <input
@@ -200,15 +216,18 @@ export const SongLabPanel = memo(function SongLabPanel({
             disabled={analyzing}
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) onUploadFile(f, asSticky.current);
+              if (f) {
+                clearAlerts();
+                onUploadFile(f, asSticky.current);
+              }
               asSticky.current = false;
               e.target.value = "";
             }}
           />
-          <button type="button" className="primary" disabled={analyzing} onClick={() => { asSticky.current = false; fileRef.current?.click(); }}>
+          <button type="button" className="primary" disabled={analyzing} onClick={() => { clearAlerts(); asSticky.current = false; fileRef.current?.click(); }}>
             Upload MP3 / Audio
           </button>
-          <button type="button" disabled={analyzing} title="Turns the song into sticky notes you can follow at your keyboard" onClick={() => { asSticky.current = true; fileRef.current?.click(); }}>
+          <button type="button" disabled={analyzing} title="Turns the song into sticky notes you can follow at your keyboard" onClick={() => { clearAlerts(); asSticky.current = true; fileRef.current?.click(); }}>
             MP3 to sticky notes
           </button>
           <span className="muted-inline">MP3, M4A, WAV or a video file · up to {SONG_LIMIT_MB} MB · up to {SONG_LIMIT_SECONDS / 60} min</span>
@@ -281,6 +300,7 @@ export const SongLabPanel = memo(function SongLabPanel({
           className="yt-form"
           onSubmit={(e) => {
             e.preventDefault();
+            clearAlerts();
             const id = extractYouTubeId(ytUrl);
             setVideoId(id);
             setShowVideo(false);
@@ -296,7 +316,7 @@ export const SongLabPanel = memo(function SongLabPanel({
               setYtUrl(e.target.value);
               setVideoId(null);
               setShowVideo(false);
-              setLinkError(false);
+              clearAlerts();
             }}
             placeholder="YouTube link (watch along or transcribe)"
             aria-label="YouTube URL"
@@ -309,6 +329,7 @@ export const SongLabPanel = memo(function SongLabPanel({
             type="button"
             disabled={analyzing || !ytUrl.trim()}
             onClick={() => {
+              clearAlerts();
               const id = extractYouTubeId(ytUrl);
               setVideoId(id);
               setShowVideo(false);
@@ -321,7 +342,7 @@ export const SongLabPanel = memo(function SongLabPanel({
           >
             Transcribe from link
           </button>
-          <button type="button" disabled={analyzing} onClick={onRunSample}>
+          <button type="button" disabled={analyzing} onClick={() => { clearAlerts(); onRunSample(); }}>
             Try Sample Song
           </button>
           {result ? (

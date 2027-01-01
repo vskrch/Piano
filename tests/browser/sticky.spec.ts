@@ -36,7 +36,7 @@ test.use({
 });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("piano61.welcome.v1", "done"));
+  await page.addInitScript(() => sessionStorage.setItem("piano61.welcome.v1", "done"));
 });
 
 const sheet = (page: Page) => page.getByRole("dialog", { name: "Sticky notes" });

@@ -30,7 +30,7 @@ function wav(): Buffer {
 
 async function analyse(page: Page, query: string) {
   await page.addInitScript(() => {
-    localStorage.setItem("piano61.welcome.v1", "done");
+    sessionStorage.setItem("piano61.welcome.v1", "done");
     localStorage.setItem("piano61.studio.v1", '{"enabled":true}');
   });
   await page.goto(`/${query}`);

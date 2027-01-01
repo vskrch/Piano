@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MAX_SPEED, MIN_SPEED, nudgeSpeed } from "../learn/session";
 import { parseKey, spellNote } from "../music/key";
 import { centerScroll } from "./follow";
@@ -331,6 +331,13 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
   useEffect(() => {
     paperRef.current?.querySelector(".sn-line.now")?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
   }, [here, look]);
+  // Opening More shrinks the desk: keep the bottom of the note in view instead of clipping it.
+  useLayoutEffect(() => {
+    if (!more) return;
+    const desk = paperRef.current;
+    if (!desk) return;
+    desk.scrollTop = Math.max(0, desk.scrollHeight - desk.clientHeight);
+  }, [more, here, look]);
 
   const shownPages = look === "song" ? pages.map((_, i) => i) : pages.length ? [page] : [];
   const drawLine = (line: StickyLine, i: number) => {

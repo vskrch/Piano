@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function openReview(page: Page) {
-  await page.addInitScript(() => localStorage.setItem("piano61.welcome.v1", "done"));
+  await page.addInitScript(() => sessionStorage.setItem("piano61.welcome.v1", "done"));
   await page.goto("/");
   await page.getByRole("tab", { name: "Song Lab" }).click();
   await page.getByLabel("Upload MP3 or audio file").setInputFiles("tests/fixtures/practice-melody.mp3");

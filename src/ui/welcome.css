@@ -32,13 +32,16 @@
 .first-run-close { min-height: 32px; padding: 0 10px; font-size: 12px; }
 .first-run-eyebrow { margin: 14px 0 0; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--target); }
 .first-run-body { margin: 0; font-size: 15px; line-height: 1.55; color: color-mix(in srgb, var(--text) 84%, var(--muted)); }
-.first-run-features { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
-.first-run-features li {
+.first-run-features, .first-run-controls { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.first-run-features li, .first-run-controls li {
   display: grid; gap: 1px; padding: 9px 12px; border-radius: 10px;
   background: color-mix(in srgb, var(--card) 76%, transparent); border: 1px solid var(--border);
 }
-.first-run-features strong { font-size: 13px; }
-.first-run-features span { font-size: 12px; color: var(--muted); }
+.first-run-features strong, .first-run-controls strong { font-size: 13px; }
+.first-run-features span, .first-run-controls span { font-size: 12px; color: var(--muted); }
+.first-run-controls { gap: 5px; margin-top: 12px; }
+.first-run-controls li { padding: 6px 10px; }
+.fr-secondary { border-color: color-mix(in srgb, var(--held) 45%, var(--border)); color: var(--held); font-weight: 700; }
 .first-run-demo { margin-top: 16px; }
 .fr-keyboard { position: relative; display: flex; height: 118px; border-radius: 10px; overflow: hidden; border: 1px solid #0b0d11; box-shadow: inset 0 -8px 16px rgba(0, 0, 0, 0.18); }
 .fr-white {
@@ -73,7 +76,11 @@
 @media (max-width: 560px) {
   .first-run { padding: 8px; }
   .first-run-card { padding: 14px; border-radius: 14px; }
-  .first-run-features, .first-run-modes { display: none; }
+  .first-run-features, .first-run-modes, .first-run-controls { margin-top: 8px; gap: 3px; }
+  .first-run-controls { padding-bottom: 54px; }
+  .first-run-controls li, .first-run-features li { padding: 4px 7px; }
+  .first-run-controls strong, .first-run-features strong { font-size: 12px; }
+  .first-run-controls span, .first-run-features span { font-size: 11px; line-height: 1.35; }
   .fr-keyboard { height: 96px; }
   .first-run-modes li { grid-template-columns: 1fr; gap: 1px; }
   .first-run-actions { position: sticky; bottom: -14px; padding: 10px 0 2px; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--panel) 96%, #000) 30%); }

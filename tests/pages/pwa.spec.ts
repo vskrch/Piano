@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 test("GitHub Pages base serves an installable, offline-capable PWA", async ({ page, context }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
-  await page.addInitScript(() => localStorage.setItem("piano61.welcome.v1", "done"));
+  await page.addInitScript(() => sessionStorage.setItem("piano61.welcome.v1", "done"));
 
   await page.goto("./", { waitUntil: "networkidle" });
   await expect(page).toHaveTitle(/Piano61/);

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test("saved audio preferences are not overwritten by the default mount state", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("piano61.welcome.v1", "done"));
+  await page.addInitScript(() => sessionStorage.setItem("piano61.welcome.v1", "done"));
   await page.goto("/");
   const volume = page.getByLabel("Master volume");
   await expect(volume).toHaveValue("0.8");

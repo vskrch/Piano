@@ -1,7 +1,10 @@
+// @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PointerRouter } from "../../src/input/pointers";
+import { createChunkQueue } from "../../src/ui/persistQueue";
+import { click, findButton, flushReact, installUiStubs, mountApp, setInput, setSelect } from "./helpers/uiHarness";
 import {
   acceptsPointer,
   coalescedClientPoints,
@@ -105,16 +108,51 @@ describe("quality loop input and coverage", () => {
     expect(p95).toBeLessThan(5);
   });
 
-  it("note-on pointer handlers do not read layout", () => {
-    const src = readFileSync(resolve("src/ui/App.tsx"), "utf8");
-    const keysBlock = src.slice(src.indexOf('className="keys"'));
-    expect(keysBlock.includes("getBoundingClientRect")).toBe(false);
-    expect(src.includes("getCoalescedEvents") || src.includes("coalescedClientPoints")).toBe(true);
-    expect(src.includes("Metro level") || src.includes('aria-label="Metro level"')).toBe(true);
-    expect(src.includes("Fullscreen")).toBe(true);
-    expect(src.includes("dualStart")).toBe(true);
-    const log = src.slice(src.indexOf("const logEvent"), src.indexOf("const refreshSurface"));
-    expect(log.includes("persistJournalChunk")).toBe(false);
-    expect(log.includes("queuePersist") || log.includes("requestAnimationFrame")).toBe(true);
+  it("renders the phone-safe controls and keeps pointer note-on layout-free", async () => {
+    installUiStubs();
+    sessionStorage.setItem("piano61.welcome.v1", "done");
+    const app = await mountApp();
+    await flushReact();
+
+    const layoutReads = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    const keys = app.host.querySelector(".keys")!;
+    keys.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, clientX: 30, clientY: 30 }));
+    expect(layoutReads).not.toHaveBeenCalled();
+    layoutReads.mockRestore();
+
+    const fullscreen = vi.fn(() => Promise.resolve());
+    Object.defineProperty(document.documentElement, "requestFullscreen", { configurable: true, value: fullscreen });
+    await click(findButton(app.host, "Fullscreen"));
+    expect(fullscreen).toHaveBeenCalledTimes(1);
+
+    await click(findButton(app.host, "Settings"));
+    const metro = app.host.querySelector('input[aria-label="Metro level"]') as HTMLInputElement;
+    expect(metro).not.toBeNull();
+    setInput(metro, "0.5");
+    expect(metro.value).toBe("0.5");
+
+    const view = app.host.querySelector('select[aria-label="Key view"]') as HTMLSelectElement;
+    setSelect(view, "dual");
+    const dualStart = [...app.host.querySelectorAll(".settings-group label")]
+      .find((l) => l.textContent?.includes("Dual start"))?.querySelector("input") as HTMLInputElement;
+    setInput(dualStart, "62");
+    expect(app.host.querySelector(".minimap-label")?.textContent).toContain("dual D4");
+    app.unmount();
+  });
+
+  it("batches journal chunks asynchronously through the real queue", async () => {
+    const persist = vi.fn(async () => undefined);
+    const scheduled: Array<() => void> = [];
+    const queue = createChunkQueue(persist, (fn) => { scheduled.push(fn); return scheduled.length; });
+    queue.push({ takeId: "t", index: 0, events: [], committed: true });
+    queue.push({ takeId: "t", index: 1, events: [], committed: true });
+    expect(persist).not.toHaveBeenCalled();
+    expect(scheduled).toHaveLength(1);
+    scheduled.shift()!();
+    expect(persist).toHaveBeenCalledTimes(2);
+    queue.push({ takeId: "t", index: 2, events: [], committed: true });
+    expect(scheduled).toHaveLength(1);
+    scheduled.shift()!();
+    expect(persist).toHaveBeenCalledTimes(3);
   });
 });

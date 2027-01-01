@@ -16,7 +16,14 @@ const NOTES = [
   { name: "G", finger: 5, black: false },
 ] as const;
 
-const STEPS = [
+interface TourStep {
+  eyebrow: string;
+  title: string;
+  body: string;
+  controls?: ReadonlyArray<{ name: string; text: string }>;
+}
+
+const STEPS: readonly TourStep[] = [
   {
     eyebrow: "Welcome",
     title: "Your first piano lesson starts here",
@@ -37,7 +44,73 @@ const STEPS = [
     title: "Listen, wait, then play in time",
     body: "Every lesson follows the same three-step loop. Little and often beats one long session: loop two bars at 50%, then 75%, then full speed.",
   },
-] as const;
+  {
+    eyebrow: "Play screen",
+    title: "Play screen: make your sound",
+    body: "The top bar and the Play screen are always one tap away. Here is what every control does.",
+    controls: [
+      { name: "Start / Ready", text: "turns the piano sound on. Wait until it says Ready before playing." },
+      { name: "Panic", text: "stops all sound straight away." },
+      { name: "Volume", text: "sets how loud the piano is." },
+      { name: "Play, Learn Steps, Song Lab", text: "switch between free play, guided lessons and song practice." },
+      { name: "Help", text: "replays this tour." },
+      { name: "Settings", text: "opens the sound, effects, keyboard, metronome and data controls." },
+      { name: "Sustain", text: "holds the pedal so notes ring on. Hold it down or latch it in Settings." },
+      { name: "Metro", text: "turns the metronome click on or off." },
+      { name: "Record, Play, Stop", text: "record a take, listen back to it, pause or stop it." },
+      { name: "Perform", text: "hides the controls so the piano fills the screen. Exit perform brings them back." },
+      { name: "Fullscreen", text: "makes the app fill your whole screen." },
+      { name: "Prev, Next and the keyboard map", text: "move the keys up or down by octaves. Tap any key to play it." },
+    ],
+  },
+  {
+    eyebrow: "Learn Steps",
+    title: "Learn Steps: guided practice",
+    body: "Learn Steps teaches you one short piece at a time. Pick a lesson, then follow the coach.",
+    controls: [
+      { name: "Lessons", text: "on a phone this button opens the lesson list; on a computer the list is already shown." },
+      { name: "Coach card", text: "shows the current step, the keys to press and your accuracy and streak." },
+      { name: "Play on my piano", text: "listens through the microphone so you can practise on your real piano." },
+      { name: "Sticky notes", text: "opens a simple letter sheet of the tune. Stand view opens a big full-screen view for your keyboard." },
+      { name: "1 Listen, 2 Wait for me, 3 Play in time", text: "the three practice steps: hear it, play at your own pace, then play with the beat." },
+      { name: "Right, Left, Both", text: "chooses which hand you play. The app can play the other hand for you." },
+      { name: "Speed −, %, +", text: "slows the music down or speeds it up." },
+      { name: "Listen or Count in & play, Loop, Loop A–B, Restart", text: "hear the part, repeat the whole part, repeat two chosen steps, or start again from the first note." },
+      { name: "All Acts and key steps", text: "jump to a section of the piece or to one single note." },
+    ],
+  },
+  {
+    eyebrow: "Song Lab",
+    title: "Song Lab: turn a song into steps",
+    body: "Song Lab listens to a song you have the right to use and makes a practice map for you.",
+    controls: [
+      { name: "Upload MP3 / Audio", text: "adds a song file, or drag one onto the box. MP3 to sticky notes opens it as a letter sheet." },
+      { name: "Studio separation (most accurate)", text: "optional slower separation that needs WebGPU and downloads extra models once." },
+      { name: "Cloud transcription (optional)", text: "lets you send a song to your own cloud service instead of using this device." },
+      { name: "YouTube link, Add video reference, Transcribe from link", text: "keeps a video beside the map, or makes notes from a video link you may use." },
+      { name: "Try Sample Song", text: "loads a free example so you can see how Song Lab works." },
+      { name: "Key, Est. BPM, tones, Acts, Chords, Notes", text: "facts about the song that Song Lab found." },
+      { name: "Coach's plan", text: "a short suggestion for how to practise the song." },
+      { name: "Arrangement: Easy, Medium, Full", text: "chooses how many notes to play, from the melody alone to all notes." },
+      { name: "Review notes and Next flagged step", text: "lets you check and fix notes the app is unsure about." },
+      { name: "Act Map and key steps", text: "jump to a phrase or to one note in the song." },
+      { name: "Export practice MIDI", text: "saves the song as a MIDI file for another app." },
+      { name: "Practice controls", text: "the same Listen, Wait for me, Play in time, hand, speed and loop controls as Learn Steps." },
+    ],
+  },
+  {
+    eyebrow: "Settings",
+    title: "Settings: make the piano yours",
+    body: "Settings opens under the top bar. Hide settings closes it again. Each group changes one part of the piano.",
+    controls: [
+      { name: "Sound & Touch", text: "search and choose the piano sound, favourite or reset it, set touch response, fixed loudness, transpose and A4 tuning, and turn on sustain latch." },
+      { name: "Room & Effects", text: "sets reverb, chorus and tone, or turns all effects off with Dry." },
+      { name: "Keyboard & Labels", text: "changes the key view, note labels, theme and key height, and sets up Dual and Split with their volumes and octaves." },
+      { name: "Metronome & Export", text: "sets tempo, Tap tempo, meter, subdivision, count-in and Metro level; exports MIDI or WAV; lists saved takes; backs up and restores your work." },
+      { name: "MIDI, Storage & Diagnostics", text: "connects a MIDI keyboard, shows timing and storage, opens sample credits, Reset prefs resets your settings, and Update checks for updates." },
+    ],
+  },
+];
 
 export default function FirstRun({ onClose, onBegin, onHear, audioAvailable }: FirstRunProps) {
   const [step, setStep] = useState(0);
@@ -70,6 +143,8 @@ export default function FirstRun({ onClose, onBegin, onHear, audioAvailable }: F
     cardRef.current?.focus();
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  const next = () => setStep((s) => s + 1);
 
   return (
     <div className="first-run" role="dialog" aria-modal="true" aria-labelledby="first-run-title">
@@ -137,6 +212,14 @@ export default function FirstRun({ onClose, onBegin, onHear, audioAvailable }: F
           </ol>
         ) : null}
 
+        {current.controls ? (
+          <ul className="first-run-controls">
+            {current.controls.map((c) => (
+              <li key={c.name}><strong>{c.name}</strong><span>{c.text}</span></li>
+            ))}
+          </ul>
+        ) : null}
+
         {!audioAvailable ? (
           <p className="first-run-note">This browser cannot produce sound. You can still follow the key and finger guide.</p>
         ) : null}
@@ -145,11 +228,15 @@ export default function FirstRun({ onClose, onBegin, onHear, audioAvailable }: F
           <button type="button" className="fr-ghost" onClick={step === 0 ? onClose : () => setStep((s) => s - 1)}>
             {step === 0 ? "Skip to free play" : "Back"}
           </button>
+          {step > 0 ? <button type="button" className="fr-ghost fr-skip" onClick={onClose}>Skip tour</button> : null}
+          {step === 3 ? (
+            <button type="button" className="fr-secondary" onClick={onBegin}>Start Step 1: Meet Middle C</button>
+          ) : null}
           {last ? (
-            <button type="button" className="fr-primary" onClick={onBegin}>Start Step 1: Meet Middle C</button>
+            <button type="button" className="fr-primary" onClick={onClose}>Start playing</button>
           ) : (
-            <button type="button" className="fr-primary" onClick={() => setStep((s) => s + 1)}>
-              {step === 0 ? "Show me the basics" : "Next"}
+            <button type="button" className="fr-primary" onClick={next}>
+              {step === 0 ? "Show me the basics" : step === 3 ? "Next: see the screens" : "Next"}
             </button>
           )}
         </footer>
