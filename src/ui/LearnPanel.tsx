@@ -52,7 +52,7 @@ export const LearnPanel = memo(function LearnPanel({
   const wholePiece = coach.activeActIndex === null && coach.range === null;
 
   return (
-    <section className="studio-panel" aria-label="Piano Learning Studio">
+    <section className={`studio-panel${controls.showAll === false ? " simple" : ""}`} aria-label="Piano Learning Studio">
       <button
         type="button"
         className="lesson-picker-toggle"

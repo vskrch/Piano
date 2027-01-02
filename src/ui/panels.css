@@ -169,3 +169,37 @@ button.quiet { margin-left: auto; }
 .ai-result:empty { display: none; }
 .review-mark { color: var(--held); }
 .act-sticky { flex: none; white-space: nowrap; }
+
+/* Simple view: one lesson, one next key, one button. Everything else waits behind "More". */
+.studio-panel.simple .lesson-picker-toggle { display: inline-flex; }
+.studio-panel.simple .lesson-strip:not(.open), .studio-panel.simple .act-strip:has(.act-chip:first-child.active), .studio-panel.simple :is(.steps-timeline, .more-way), .studio-panel.simple .yt-form > :not(.sample),
+.studio-panel.simple .coach-header .pill:not(.accent) { display: none; }
+.studio-panel.simple { gap: 10px; padding: 10px 14px; }
+.studio-panel.simple .coach-bar { flex-direction: column; align-items: stretch; width: min(880px, 100%); align-self: center; padding: 14px 16px; gap: 12px; border-radius: 16px; }
+.studio-panel.simple .coach-main, .studio-panel.simple .coach-actions { flex: none; }
+.studio-panel.simple .lesson-picker-toggle { align-self: center; border-radius: 999px; min-height: 36px; }
+.studio-panel.simple .coach-header strong { font-size: 18px; font-weight: 600; }
+.studio-panel.simple .coach-feedback { padding: 10px 12px; font-size: 18px; }
+.studio-panel.simple .practice-controls { gap: 8px; justify-content: center; }
+@media (max-width: 520px) {
+  .app.studying:has(.studio-panel.simple) .range, .studio-panel.simple .then-line, .studio-panel.simple .songlab-empty li span { display: none; }
+  .studio-panel.simple { padding: 6px; gap: 6px; }
+  .studio-panel.simple .coach-bar { padding: 8px; gap: 8px; }
+  .studio-panel.simple .coach-feedback { font-size: 15px; padding: 6px 8px; }
+  .studio-panel.simple .lesson-picker-toggle { min-height: 32px; }
+}
+@media (max-height: 520px) {
+  .studio-panel.simple { padding: 4px 8px; gap: 4px; }
+  .studio-panel.simple .lesson-picker-toggle, .studio-panel.simple .coach-tip, .studio-panel.simple .then-line { display: none; }
+  .studio-panel.simple .coach-bar { padding: 4px 8px; gap: 4px; }
+  .studio-panel.simple .coach-feedback { font-size: 14px; padding: 3px 8px; }
+}
+@media (max-width: 520px) {
+  .studio-panel.simple .step-nav { display: none; }
+  .studio-panel.simple .practice-controls { gap: 5px; }
+  .studio-panel.simple .practice-controls button { min-height: 40px; }
+}
+@media (max-width: 520px) and (max-height: 750px) {
+  .studio-panel.simple .lesson-picker-toggle, .studio-panel.simple .progress-track { display: none; }
+  .studio-panel.simple .coach-feedback .feedback-msg { font-size: 12px; }
+}

@@ -69,6 +69,7 @@
 .first-run-modes span { color: var(--muted); }
 .first-run-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; }
 .fr-primary { margin-left: auto; min-height: 46px; padding: 0 18px; font-weight: 800; font-size: 14px; color: #072219; border-color: #5fe1a9; background: linear-gradient(180deg, #6be8b2, #2eb88a); }
+.fr-first + .fr-secondary { margin-left: 0; }
 .fr-primary:hover:not(:disabled) { border-color: #9af5cc; }
 .fr-ghost { background: transparent; border-color: transparent; color: var(--muted); }
 .first-run-note { margin: 12px 0 0; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--panic); background: color-mix(in srgb, var(--panic) 14%, var(--card)); font-size: 12px; }

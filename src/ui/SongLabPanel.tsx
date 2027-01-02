@@ -188,7 +188,7 @@ export const SongLabPanel = memo(function SongLabPanel({
   const wholePiece = coach != null && coach.activeActIndex === null && range === null;
 
   return (
-    <section className="studio-panel" aria-label="Song to Keys Studio">
+    <section className={`studio-panel${controls.showAll === false ? " simple" : ""}`} aria-label="Song to Keys Studio">
       <div className={`songlab-inputs${result && !inputsOpen ? " collapsed" : ""}`}>
         <div
           className={`dropzone ${dragOver ? "over" : ""}`}
@@ -233,7 +233,11 @@ export const SongLabPanel = memo(function SongLabPanel({
           <span className="muted-inline">MP3, M4A, WAV or a video file · up to {SONG_LIMIT_MB} MB · up to {SONG_LIMIT_SECONDS / 60} min</span>
         </div>
 
-        <div className="cloud-settings">
+        {controls.showAll !== false ? null : (
+          <button type="button" className="more-toggle" aria-expanded={false} onClick={() => controls.onShowAll?.(true)}>More ways to add a song</button>
+        )}
+
+        <div className={`cloud-settings${studio ? "" : " more-way"}`}>
           <label className="cloud-toggle">
             <input
               type="checkbox"
@@ -250,7 +254,7 @@ export const SongLabPanel = memo(function SongLabPanel({
           <span id="studio-help" className="muted-inline">Downloads about 165 MB once, then works offline. Needs WebGPU (recent Safari, Chrome or Edge); without it the standard separator is used. Takes a few minutes per song.</span>
         </div>
 
-        <details className="cloud-settings">
+        <details className={`cloud-settings${cloud.enabled ? "" : " more-way"}`}>
           <summary>Cloud transcription (optional)</summary>
           <div className="cloud-settings-body">
             <label className="cloud-toggle">
@@ -342,7 +346,7 @@ export const SongLabPanel = memo(function SongLabPanel({
           >
             Transcribe from link
           </button>
-          <button type="button" disabled={analyzing} onClick={() => { clearAlerts(); onRunSample(); }}>
+          <button type="button" className="sample" disabled={analyzing} onClick={() => { clearAlerts(); onRunSample(); }}>
             Try Sample Song
           </button>
           {result ? (

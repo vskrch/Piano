@@ -68,7 +68,8 @@ const STEPS: readonly TourStep[] = [
     title: "Learn Steps: guided practice",
     body: "Learn Steps teaches you one short piece at a time. Pick a lesson, then follow the coach.",
     controls: [
-      { name: "Lessons", text: "on a phone this button opens the lesson list; on a computer the list is already shown." },
+      { name: "Lessons", text: "opens the lesson list." },
+      { name: "More options", text: "shows every practice control: microphone practice, Stand view, hands, speed, loops, acts and key steps." },
       { name: "Coach card", text: "shows the current step, the keys to press and your accuracy and streak." },
       { name: "Play on my piano", text: "listens through the microphone so you can practise on your real piano." },
       { name: "Sticky notes", text: "opens a simple letter sheet of the tune. Stand view opens a big full-screen view for your keyboard." },
@@ -101,7 +102,7 @@ const STEPS: readonly TourStep[] = [
   {
     eyebrow: "Settings",
     title: "Settings: make the piano yours",
-    body: "Settings opens under the top bar. Hide settings closes it again. Each group changes one part of the piano.",
+    body: "Settings opens under the top bar. Hide settings closes it again. Each tab changes one part of the piano; Show all lays every group out at once.",
     controls: [
       { name: "Sound & Touch", text: "search and choose the piano sound, favourite or reset it, set touch response, fixed loudness, transpose and A4 tuning, and turn on sustain latch." },
       { name: "Room & Effects", text: "sets reverb, chorus and tone, or turns all effects off with Dry." },
@@ -232,10 +233,11 @@ export default function FirstRun({ onClose, onBegin, onHear, audioAvailable }: F
           {step === 3 ? (
             <button type="button" className="fr-secondary" onClick={onBegin}>Start Step 1: Meet Middle C</button>
           ) : null}
+          {step === 0 ? <button type="button" className="fr-primary fr-first" onClick={onBegin}>Start my first lesson</button> : null}
           {last ? (
             <button type="button" className="fr-primary" onClick={onClose}>Start playing</button>
           ) : (
-            <button type="button" className="fr-primary" onClick={next}>
+            <button type="button" className={step === 0 ? "fr-secondary" : "fr-primary"} onClick={next}>
               {step === 0 ? "Show me the basics" : step === 3 ? "Next: see the screens" : "Next"}
             </button>
           )}

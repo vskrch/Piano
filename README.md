@@ -21,6 +21,19 @@ No account, no app backend, and no app store. Audio, takes, and progress stay in
 - **Capture** — record takes, play them back, and export MIDI or WAV. Takes and practice state survive reloads.
 - **Install** — a real PWA: manifest, maskable icons, offline shell, and a service worker scoped to the deployment path. The app is usable immediately at [vskrch.github.io/Piano](https://vskrch.github.io/Piano/).
 
+## Simple first, everything one tap away
+
+Piano61 opens with only what a first lesson needs: the next key, the three practice steps, **Hear Demo** and **Sticky notes**.
+
+| You want | Where it is |
+|---|---|
+| Hands, speed, loops, acts, key steps, Stand view, Play on my piano | **More options** in Learn Steps or Song Lab |
+| The lesson list | **Lessons** |
+| YouTube links, Studio separation, cloud transcription | **More ways to add a song** |
+| Every settings group side by side | **Settings → Show all** |
+
+The choice is remembered on this device. **Fewer options** / **Simple view** goes back.
+
 ## First-time quick start
 
 1. **Open the app:** visit [**vskrch.github.io/Piano**](https://vskrch.github.io/Piano/) (or `http://127.0.0.1:5173` when running locally).
@@ -210,7 +223,7 @@ Switch to the **Play** tab in the header to play freely across 61 keys (**C2–C
    - Set speed to **50%**, **75%**, or **100%**, or use **−** / **+** for any speed from 25% to 150%.
    - Tap **Sticky notes** or **Stand view** for a full-screen sheet to read at your keyboard.
    - Click any **Act** chip to isolate a phrase and enable **Loop**, or click any numbered step pill in the timeline to jump directly to that bar/note.
-   - For Indian classical or Sargam practice, set **Settings → Key labels → Labels: Sa Re Ga (Sa = key note)** so labels align with the lesson key.
+   - For Indian classical or Sargam practice, set **Settings → Key labels → Sa Re Ga (Sa = key note)** so labels align with the lesson key.
 5. Complete all acts in a lesson and click **Next lesson** to advance.
 
 ### 3. Song Lab (turn any song into a piano practice map)

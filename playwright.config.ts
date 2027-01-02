@@ -10,6 +10,8 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     headless: true,
+    // The older specs drive every control, so they start with "All options" on; simple-view.spec.ts covers the default.
+    storageState: { cookies: [], origins: [{ origin: `http://127.0.0.1:${port}`, localStorage: [{ name: "piano61.options", value: "open" }] }] },
     ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL as "chrome" } : {}),
   },
   webServer: {

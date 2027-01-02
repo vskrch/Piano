@@ -1,6 +1,8 @@
 import { createElement, act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { App } from "../../../src/ui/App";
+// Loaded up front so the lazy settings panel resolves within one act() flush.
+import "../../../src/ui/SettingsPanel";
 
 /** Browser APIs jsdom lacks that the UI components touch on mount. */
 export function installUiStubs(): void {

@@ -4,6 +4,9 @@ import { MAX_SPEED, MIN_SPEED, nudgeSpeed, SPEED_PRESETS, type PracticeMode, typ
 import { ListenPanel, type ListenControls } from "./ListenPanel";
 
 interface PracticeControlsProps {
+  /** False: only what a first lesson needs. The rest sits behind "More options". */
+  showAll?: boolean;
+  onShowAll?: (open: boolean) => void;
   mode: PracticeMode;
   hand: HandChoice;
   speed: number;
@@ -57,10 +60,17 @@ function Stars({ count }: { count: number }) {
 export const PracticeControls = memo(function PracticeControls(p: PracticeControlsProps) {
   const active = MODES.find((m) => m.id === p.mode)!;
   const listen = p.listen;
+  const all = p.showAll !== false;
+  // Anything switched away from its default stays visible as a hint on the button that hides it.
+  const changed = [
+    p.hand !== "both" ? `${p.hand === "right" ? "Right" : "Left"} hand` : null,
+    p.speed !== 1 ? `${Math.round(p.speed * 100)}%` : null,
+    p.loop || p.range ? "Loop" : null,
+  ].filter(Boolean).join(" · ");
   return (
     <>
-    <div className="practice-controls">
-      {listen ? (
+    <div className={`practice-controls${all ? "" : " simple"}`}>
+      {listen && (all || listen.on || listen.panel) ? (
         <button type="button" aria-pressed={listen.on} className={`listen-toggle${listen.on ? " on" : ""}`} onClick={listen.onToggle}>
           <span aria-hidden="true">🎹 </span>Play on my piano{listen.on ? <span aria-hidden="true"> · On</span> : null}
         </button>
@@ -70,7 +80,7 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
           Sticky notes
         </button>
       ) : null}
-      {p.onOpenStand ? (
+      {p.onOpenStand && all ? (
         <button type="button" className="stand-open" title="Full-screen notes and keys to follow at your keyboard" onClick={(e) => p.onOpenStand?.(e.currentTarget)}>
           Stand view
         </button>
@@ -82,6 +92,7 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
           </button>
         ))}
       </div>
+      {all ? <>
       <div className="segmented" role="radiogroup" aria-label="Hand to practise">
         {HANDS.map((h) => (
           <button key={h.id} type="button" role="radio" aria-checked={p.hand === h.id} aria-label={h.name} className={p.hand === h.id ? "on" : ""} onClick={() => p.onHand(h.id)}>
@@ -99,6 +110,7 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
         {(SPEED_PRESETS as readonly number[]).includes(p.speed) ? null : <output className="speed-now">{Math.round(p.speed * 100)}%</output>}
         <button type="button" aria-label="Faster" disabled={p.speed >= MAX_SPEED} onClick={() => p.onSpeed(nudgeSpeed(p.speed, 1))}>+</button>
       </div>
+      </> : null}
       <p className="mode-hint">{active.hint}{p.hand !== "both" ? ` · The app plays the ${p.hand === "right" ? "left" : "right"} hand.` : ""}</p>
       <div className="practice-actions">
         {p.mode === "timing" ? (
@@ -106,13 +118,19 @@ export const PracticeControls = memo(function PracticeControls(p: PracticeContro
         ) : (
           <button type="button" className={p.running ? "on" : ""} onClick={p.onListen}>{p.running ? "Stop" : p.listenLabel}</button>
         )}
+        {all ? <>
         <button type="button" aria-pressed={p.loop} className={p.loop ? "on" : ""} onClick={p.onToggleLoop}>
           {p.loop ? "Loop: On" : "Loop"}
         </button>
         <button type="button" aria-pressed={p.range != null} className={p.range ? "on" : ""} onClick={p.onLoopAB}>
           {p.range ? `A–B: steps ${p.range.start + 1}–${p.range.end} ✕` : p.loopA != null ? `Set B · from step ${p.loopA + 1}` : "Loop A–B"}
         </button>
+        </> : null}
         <button type="button" onClick={p.onRestart}>Restart</button>
+        <button type="button" className="more-toggle" aria-expanded={all} onClick={() => p.onShowAll?.(!all)}>
+          {all ? "Fewer options" : "More options"}
+          {!all && changed ? <small> · {changed}</small> : null}
+        </button>
       </div>
       {p.result ? (
         <div className="result-card" role="status">
