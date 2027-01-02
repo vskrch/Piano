@@ -1,19 +1,25 @@
 import type { PracticeAct, PracticeProgram, PracticeStep } from "../learn/lessons";
 import { spellNote } from "../music/key";
-import { isBlackKey, sargamName } from "../music/pitch";
+import { isBlackKey, noteName, sargamName } from "../music/pitch";
 import type { ParsedKey } from "./stand";
 
 /** Pure helpers behind Sticky notes: a song written the way a beginner jots it on a sticky note. No React, no DOM. */
 
-/** How notes are written: letters with ^ for a black key, letters with ♯/♭, Do Re Mi, or Sa Re Ga. */
-export type StickyLetters = "caret" | "signs" | "solfa" | "sargam";
+/**
+ * How notes are written: plain letters with ♯, the exact key with its octave number (♯ or ♭), letters with ^ for a
+ * black key, letters with the song key's ♯/♭, Do Re Mi, or Sa Re Ga.
+ */
+export type StickyLetters = "letters" | "exact" | "exactFlat" | "caret" | "signs" | "solfa" | "sargam";
 /** One note of a few lines, one big line, or every note of the song. */
 export type StickyLook = "note" | "line" | "song";
 export interface StickyPrefs { look: StickyLook; letters: StickyLetters; fingers: boolean }
 
 export const LETTER_CHOICES: Array<{ id: StickyLetters; label: string }> = [
-  { id: "caret", label: "A B C, ^ for black keys" },
-  { id: "signs", label: "A B C with ♯ and ♭" },
+  { id: "letters", label: "C D E" },
+  { id: "exact", label: "C4 D4 E4 (exact key)" },
+  { id: "exactFlat", label: "C4 D♭4 (exact key, flats)" },
+  { id: "signs", label: "C D E with the song's ♯ and ♭" },
+  { id: "caret", label: "C D E, ^ for black keys" },
   { id: "solfa", label: "Do Re Mi" },
   { id: "sargam", label: "Sa Re Ga" },
 ];
@@ -45,10 +51,16 @@ export function homeOctave(steps: readonly PracticeStep[], tonic = 0): number {
   return best;
 }
 
-/** Writes one key. White keys keep the letter printed on the keyboard; a black key takes its letter from the song's key. */
-export function writeNote(midi: number, letters: StickyLetters, key: ParsedKey, home: number): Written {
+/** Ways of writing that name the octave, so they need no dots. */
+const isExact = (letters: StickyLetters): boolean => letters === "exact" || letters === "exactFlat";
+const signed = (name: string): string => name.replace("#", "♯").replace("b", "♭");
+
+/** Writes one key. `sa` is the pitch class of Sa, the song's key note unless the song says otherwise. White keys keep the letter printed on the keyboard; a black key takes its letter from the song's key. */
+export function writeNote(midi: number, letters: StickyLetters, key: ParsedKey, home: number, sa = key?.tonic ?? 0): Written {
+  if (isExact(letters)) return { name: signed(noteName(midi, letters === "exactFlat" ? "flats" : "sharps")), caret: false, octave: 0 };
   const octave = Math.floor((midi - home) / 12);
-  if (letters === "sargam") return { name: sargamName(midi, key?.tonic ?? 0), caret: false, octave };
+  if (letters === "sargam") return { name: sargamName(midi, sa), caret: false, octave };
+  if (letters === "letters") return { name: signed(noteName(midi, "sharps")).replace(/-?\d+$/, ""), caret: false, octave };
   const black = isBlackKey(midi);
   const spelled = spellNote(midi, key);
   const letter = black ? spelled[0]! : WHITE_LETTER[((midi % 12) + 12) % 12]!;
@@ -57,8 +69,8 @@ export function writeNote(midi: number, letters: StickyLetters, key: ParsedKey, 
 }
 
 /** The octave bottom that goes with a way of writing: Sa Re Ga counts octaves from Sa, the others from C. */
-export const homeFor = (steps: readonly PracticeStep[], letters: StickyLetters, key: ParsedKey): number =>
-  homeOctave(steps, letters === "sargam" ? key?.tonic ?? 0 : 0);
+export const homeFor = (steps: readonly PracticeStep[], letters: StickyLetters, key: ParsedKey, sa = key?.tonic ?? 0): number =>
+  homeOctave(steps, letters === "sargam" ? sa : 0);
 
 /** Notes played together. A folded repeat (×2) keeps the step of every pass. */
 export interface StickyToken { steps: number[]; hold: boolean }
@@ -202,8 +214,8 @@ export function tokenState(token: StickyToken, line: StickyLine, index: number):
 }
 
 /** The marks a song really uses, so the help line explains nothing else. */
-export function legend(steps: readonly PracticeStep[], lines: readonly StickyLine[], letters: StickyLetters, key: ParsedKey, home: number): string[] {
-  const notes = steps.flatMap((s) => s.notes.map((n) => writeNote(n, letters, key, home)));
+export function legend(steps: readonly PracticeStep[], lines: readonly StickyLine[], letters: StickyLetters, key: ParsedKey, home: number, sa?: number): string[] {
+  const notes = steps.flatMap((s) => s.notes.map((n) => writeNote(n, letters, key, home, sa)));
   const words = lines.flatMap((l) => l.words);
   return [
     notes.some((n) => n.caret) ? "^ black key" : "",
@@ -226,6 +238,20 @@ export function partLabel(program: PracticeProgram, act: PracticeAct, write: (mi
 const PREFS = "piano61.sticky.v1";
 const has = <T extends string>(choices: ReadonlyArray<{ id: T }>, id: unknown): id is T => choices.some((c) => c.id === id);
 
+/**
+ * The way of writing picked on the sheet itself, or null to follow the names on the keys. Older versions saved the "^"
+ * default along with any other choice, so a saved "^" without the `picked` mark was never picked.
+ */
+export function pickedLetters(store?: Pick<Storage, "getItem">): StickyLetters | null {
+  try {
+    const saved = JSON.parse((store ?? localStorage).getItem(PREFS) ?? "null") as { letters?: unknown; picked?: unknown } | null;
+    if (!saved || !has(LETTER_CHOICES, saved.letters) || saved.picked === false) return null;
+    return saved.letters === "caret" && saved.picked !== true ? null : saved.letters;
+  } catch {
+    return null;
+  }
+}
+
 /** Saved choices; anything missing or unreadable falls back to `letters` on a sticky note. */
 export function loadStickyPrefs(letters: StickyLetters = "caret", store?: Pick<Storage, "getItem">): StickyPrefs {
   const fallback: StickyPrefs = { look: "note", letters, fingers: false };
@@ -234,7 +260,7 @@ export function loadStickyPrefs(letters: StickyLetters = "caret", store?: Pick<S
     if (!saved) return fallback;
     return {
       look: has(LOOK_CHOICES, saved.look) ? saved.look : fallback.look,
-      letters: has(LETTER_CHOICES, saved.letters) ? saved.letters : fallback.letters,
+      letters: pickedLetters(store) ?? fallback.letters,
       fingers: saved.fingers === true,
     };
   } catch {
@@ -242,9 +268,9 @@ export function loadStickyPrefs(letters: StickyLetters = "caret", store?: Pick<S
   }
 }
 
-export function saveStickyPrefs(prefs: StickyPrefs, store?: Pick<Storage, "setItem">): void {
+export function saveStickyPrefs(prefs: StickyPrefs, store?: Pick<Storage, "setItem">, picked = true): void {
   try {
-    (store ?? localStorage).setItem(PREFS, JSON.stringify(prefs));
+    (store ?? localStorage).setItem(PREFS, JSON.stringify({ ...prefs, picked }));
   } catch {
     return; // storage disabled: the choice lasts for this visit
   }

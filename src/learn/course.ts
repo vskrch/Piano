@@ -226,6 +226,70 @@ export const COURSE: CourseUnit[] = [
 export const COURSE_LESSONS: PracticeProgram[] = COURSE.flatMap((u) => u.lessons);
 
 /**
+ * Telugu and Carnatic pieces old enough to be free for everyone. One swara is one beat (half a beat in the swarajati),
+ * with Sa on C. Set "Names on keys" to Sa Re Ga to read them as swaras.
+ */
+const TELUGU_SONGS: PracticeProgram[] = [
+  buildLesson({
+    id: "telugu-vara-veena", title: "Vara Veena", subtitle: "Mohanam · white keys only, the easiest start",
+    level: "Beginner", bpm: 92, keySignature: "C Major", suggestedStartMidi: 60,
+    credit: "Traditional geetham, Mohanam raga, credited to Appayya Dikshitar",
+    handTip: "Only five notes: Sa Re Ga Pa Dha (C D E G A). Say the swaras as you play.",
+    skills: ["sargam", "first-songs"],
+    acts: [
+      act("Act 1 · Vara veena", "Ga Ga Pa Pa · Dha Pa Sa Sa", ["C"], "Easy",
+        steps("E4/1 E4/1 G4/2:2 G4/2:2 A4/3 G4/1 C5/3:2 C5/3:2 D5/4 C5/3 A4/1 A4/1 G4/4:2 A4/5 G4/4 E4/2 E4/2 D4/1:2", "RH", { 0: "Ga (E4), thumb.", 6: "High Sa (C5)." })),
+      act("Act 2 · Suruchira bambhara veni", "Ga Pa Dha Sa Dha", ["C"], "Easy",
+        steps("E4/2 G4/4 A4/1 C5/3 A4/1:2 A4/1 G4/4 E4/2 E4/2 D4/1:2 E4/2 E4/2 A4/5 G4/4 E4/2:2 G4/4 E4/3 E4/3 D4/2 C4/1:2", "RH")),
+      act("Act 3 · Nirupama shubhaguna lola", "Ga Ga Ga Ga Re Ga · Pa Ga Pa Pa", ["C"], "Easy",
+        steps("E4/3 E4/3 E4/3 E4/3 D4/2 E4/1 G4/3 E4/1 G4/3:2 G4/3:2 E4/1 E4/1 A4/3 G4/1 A4/2:2 A4/2 G4/1 C5/3:2 C5/3:2", "RH")),
+      act("Act 4 · Varada priya", "Dha Ga Re Re Sa Sa", ["C"], "Moderate",
+        steps("A4/1 E5/5 D5/4 D5/4 C5/3 C5/3 A4/1 C5/3 A4/1 A4/1 A4/1 G4/3 E4/1 G4/2 A4/3 C5/5 A4/3 G4/2 A4/3 G4/2 E4/1 E4/1 D4/2 C4/1", "RH", { 1: "High Ga (E5): open your hand." })),
+      act("Act 5 · Saraseejasana", "Sa Ga Ga Ga · Sa Re Sa Ga Re Sa", ["C"], "Easy",
+        steps("C4/1 E4/3 E4/3:2 E4/3:2 E4/3 D4/2 G4/5 E4/3 D4/2:2 C4/1 D4/2 C4/1 E4/3 D4/2 C4/1:2", "RH")),
+    ],
+  }),
+  buildLesson({
+    id: "telugu-lambodara", title: "Lambodara (Sri Gananatha)", subtitle: "Malahari · the traditional first song, with two black keys",
+    level: "Beginner", bpm: 88, keySignature: "C Major", suggestedStartMidi: 60,
+    credit: "Purandara Dasa, 1500s (public domain)",
+    handTip: "Small re is the black key right of C, and small dha is the black key right of G.",
+    skills: ["sargam", "black-keys"],
+    acts: [
+      act("Act 1 · Sri Gananatha", "Ma Pa dha Sa Sa re", ["C"], "Moderate",
+        steps("F4/2 G4/1 Ab4/2 C5/3 C5/3 Db5/4 Db5/4 C5/3 Ab4/2 G4/1 F4/4 G4/5 Db4/2 F4/4 G4/1 Ab4/2 F4/1 G4/2 Ab4/3 G4/2 F4/1 E4/3 Db4/2 C4/1:2", "RH", { 2: "dha: the black key between G and A.", 5: "re: the black key right after C." })),
+      act("Act 2 · Lambodara lakumikara", "Sa re Ma Ga re Sa", ["C"], "Moderate",
+        steps("C4/1:2 Db4/2 F4/4 E4/3 Db4/2 C4/1 Db4/2 E4/3 Db4/2 C4/1:2 Db4/2 F4/4 G4/1 Ab4/2 F4/1 G4/2 Ab4/3 G4/2 F4/1 E4/3 Db4/2 C4/1 C4/1:2 Db4/2 F4/4 E4/3 Db4/2 C4/1 Db4/2 E4/3 Db4/2 C4/1:2", "RH")),
+    ],
+  }),
+  buildLesson({
+    id: "telugu-rara-venu", title: "Rara Venu Gopabala", subtitle: "Bilahari · Telugu swarajati, white keys only",
+    level: "Intermediate", bpm: 76, keySignature: "C Major", suggestedStartMidi: 55,
+    credit: "Traditional Telugu swarajati, Bilahari raga, credited to Patnam Subramania Iyer (1800s)",
+    handTip: "Start with your thumb on Sa (C4). The long notes let you get ready for the quick ones.",
+    skills: ["sargam", "rhythm"],
+    acts: [
+      act("Act 1 · Rara Venu Gopabala", "Sa Re Ga Pa · Dha Sa Ni Dha", ["C"], "Moderate",
+        steps("C4/1:1.5 D4/2:0.5 E4/1 G4/2 A4/3 C5/5 B4/4 A4/3 G4/2 A4/3:0.5 G4/2:0.5 F4/1:0.5 E4/4:0.5 D4/3:0.5 C4/2:0.5 D4/4:0.5 C4/3:0.5 B3/2:0.5 A3/1:0.5 C4/3:2", "RH", { 17: "Low Ni (B3), just left of middle C." })),
+      act("Act 2 · Sarasaksha", "Sa Re Ga Pa · Ma Ga Pa Dha", ["C"], "Moderate",
+        steps("C4/3:1.5 D4/4:0.5 E4/1 G4/3 F4/2:1.5 E4/1:0.5 G4/2 A4/3 D5/5:1.5 C5/4:0.5 B4/3 A4/2 G4/1:1.5 F4/4:0.5 E4/3 D4/2", "RH")),
+      act("Act 3 · Nandagopala", "Sa Re Ga Ga Ga · Pa Pa Pa", ["C"], "Moderate",
+        steps("C4/1:1.5 D4/2:0.5 E4/3 E4/3 E4/3:3 D4/2:0.5 E4/3:0.5 G4/5:1.5 G4/1:0.5 G4/1 G4/1 G4/1:3 A4/2:0.5 G4/1:0.5", "RH")),
+      act("Act 4 · Vindu rara", "Sa Sa Sa Sa · Ga Re Sa Ni", ["C"], "Challenging",
+        steps("C5/3:1.5 C5/3:0.5 C5/3 C5/3 E5/5:0.5 D5/4:0.5 C5/3:0.5 B4/2:0.5 B4/2:0.5 A4/1:0.5 G4/4 G4/4:0.5 A4/5:0.5 G4/4:0.5 F4/3:0.5 E4/2:0.5 D4/1:0.5 D4/1 E4/2:0.5 G4/5:0.5 F4/4:0.5 E4/3:0.5 D4/2:0.5 C4/1:0.5 D4/2:0.5 E4/3:0.5", "RH")),
+    ],
+  }),
+];
+
+/** Everything the Learn tab lists: the songs sit right after the first steps, where a beginner is ready for them. */
+export const LIBRARY: CourseUnit[] = [
+  COURSE[0]!,
+  { id: "telugu", title: "Telugu & Carnatic Songs", summary: "Three classics to learn by swara, easiest first", lessons: TELUGU_SONGS },
+  ...COURSE.slice(1),
+];
+export const LIBRARY_LESSONS: PracticeProgram[] = LIBRARY.flatMap((u) => u.lessons);
+
+/**
  * Physical playability problems in a lesson: per hand within a step, fingers must be distinct and ordered with
  * pitch (RH up, LH down) and the hand may span at most an octave; single-note moves stay within an octave.
  */

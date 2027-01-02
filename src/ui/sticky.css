@@ -144,3 +144,12 @@
   .sticky .sn-token.now, .sn-key.fill-rh, .sn-key.fill-lh, .sn-stages [aria-current], .sticky button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .sn-key.next { outline: 3px solid Highlight; outline-offset: -3px; }
 }
+
+/* Exact names carry an octave number, so they need a little less size on the 61 keys */
+.write-exact .sn-key, .write-exactFlat .sn-key { font-size: clamp(10px, 1.1vw, 17px); }
+.write-exact .sn-key.black, .write-exactFlat .sn-key.black { font-size: clamp(8px, .74vw, 12px); }
+.write-letters .sn-key.black { font-size: clamp(9px, .9vw, 14px); }
+@media (max-width: 760px) {
+  .write-exact .sn-keys, .write-exactFlat .sn-keys { min-width: 1080px; }
+  .write-letters .sn-keys { min-width: 860px; }
+}

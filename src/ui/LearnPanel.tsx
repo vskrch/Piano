@@ -67,7 +67,6 @@ export const LearnPanel = memo(function LearnPanel({
             <span className="unit-title">{u.title}</span>
             <div className="unit-lessons">
               {u.lessons.map((lesson) => {
-                const idx = lessons.indexOf(lesson);
                 const active = lesson.id === activeLesson.id;
                 const stars = progress[lesson.id]?.stars ?? 0;
                 return (
@@ -82,7 +81,7 @@ export const LearnPanel = memo(function LearnPanel({
                     }}
                   >
                     <span className="lesson-badge">
-                      {`Step ${idx + 1}`} · {lesson.level}
+                      {/^Step \d+/.exec(lesson.title)?.[0] ?? "Song"} · {lesson.level}
                       {stars ? <Stars count={stars} /> : null}
                     </span>
                     <strong>{lesson.title.replace(/^Step \d+ · /, "")}</strong>

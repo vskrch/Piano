@@ -52,7 +52,7 @@ import type { TranscriptionResult } from "../learn/transcribe";
 import type { AnalysisStep } from "../learn/songAnalysis";
 import { NoteHighway } from "./NoteHighway";
 import { downloadBlob } from "./download";
-import { loadLook, loadOptionsOpen, saveLook, saveOptionsOpen, type LabelStyle, type SettingsTab, type ThemeChoice, type ViewMode } from "./options";
+import { lettersFor, loadLook, loadOptionsOpen, saveLook, saveOptionsOpen, type LabelStyle, type SettingsTab, type ThemeChoice, type ViewMode } from "./options";
 import { fitsWindow, foldForCoach, followStart, loadAnyOctave, saveAnyOctave, windowAt } from "./follow";
 import type { ListenSession } from "./listenSession";
 import type { ListenApp, ListenController } from "./listenController";
@@ -757,7 +757,7 @@ export function App() {
   useEffect(() => {
     if (studioMode !== "learn") return;
     if (!course) {
-      void import("../learn/course").then((m) => setCourse({ units: m.COURSE, lessons: m.COURSE_LESSONS }));
+      void import("../learn/course").then((m) => setCourse({ units: m.LIBRARY, lessons: m.LIBRARY_LESSONS }));
       return;
     }
     if (activeLesson && coachRef.current.program.id !== activeLesson.id) bindProgram(activeLesson, null);
@@ -2312,7 +2312,7 @@ export function App() {
                 tabIndex={-1}
               >
                 {cue ? <em className="finger-badge black-badge">{cue.finger}</em> : null}
-                {labels !== "off" && labels !== "scientific" && labels !== "letters" ? <span>{keyLabel(k.midi, labels, tonic)}</span> : null}
+                {labels !== "off" && labels !== "letters" ? <span>{keyLabel(k.midi, labels, tonic)}</span> : null}
               </button>
             );
           })}
@@ -2323,7 +2323,8 @@ export function App() {
           {sticky ? (
             <StickyView
               {...sheetProps(activeProgram)}
-              startLetters={labels === "solfege" ? "solfa" : labels === "sargam" ? "sargam" : "caret"}
+              startLetters={lettersFor(labels)}
+              sa={tonic}
               versions={studioMode === "songlab" && songPrograms ? STICKY_VERSIONS.map((v) => ({ label: v.label, on: arrangement === v.level, onPick: () => pickArrangement(v.level) })) : []}
               soundLoading={status === "Preparing" ? Math.round(progressPct * 100) : null}
               canHear={!audioMissing}

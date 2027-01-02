@@ -255,3 +255,22 @@ for (const [width, height] of [[1024, 768], [768, 1024], [844, 390], [390, 844],
     })).toEqual({ outside: 0, wide: false, keyShown: true });
   });
 }
+
+test("the sheet follows the names on the keys, and a Telugu song opens with its exact keys", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("piano61.look", JSON.stringify({ theme: "dark", labels: "scientific" }));
+    localStorage.setItem("piano61.sticky.v1", JSON.stringify({ look: "note", letters: "caret", fingers: false }));
+  });
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Learn" }).click();
+  await page.getByRole("button", { name: /Vara Veena/ }).click();
+  await page.getByRole("button", { name: "Sticky notes", exact: true }).click();
+  await expect(now(page)).toHaveAttribute("aria-label", "E4, step 1");
+  await sheet(page).getByRole("button", { name: "More" }).click();
+  const write = sheet(page).getByLabel("Write notes as");
+  await expect(write).toHaveValue("");
+  await write.selectOption("sargam");
+  await expect(now(page)).toHaveAttribute("aria-label", "Ga, step 1");
+  await write.selectOption("");
+  await expect(now(page)).toHaveAttribute("aria-label", "E4, step 1");
+});
