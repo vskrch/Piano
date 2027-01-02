@@ -1,6 +1,14 @@
+// @vitest-environment jsdom
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { runInNewContext } from "node:vm";
+import { createElement, createRef } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { PianoEngine } from "../../src/engine/engine";
+import { arrangeSong } from "../../src/learn/arrange";
+import FirstRun from "../../src/ui/FirstRun";
+import { SongLabPanel } from "../../src/ui/SongLabPanel";
+import { click, findButton, flushReact, installUiStubs, mountApp, mountElement } from "./helpers/uiHarness";
 import {
   applyEffects,
   damperReleaseSec,
@@ -57,7 +65,8 @@ function synthNotes(notes: Array<{ midis: number[]; durSec: number }>, sr = 2205
 }
 
 describe("Measurable Loop Engineering Scorecard (>99% across all 5 dimensions)", () => {
-  it("achieves >99% verified score across audio realism, performance, learning, song-to-keys, and contracts", () => {
+  it("achieves >99% verified score across audio realism, performance, learning, song-to-keys, and contracts", async () => {
+    installUiStubs();
     const checks: Array<{ dim: string; name: string; pass: boolean }> = [];
     const record = (dim: string, name: string, pass: boolean) => checks.push({ dim, name, pass });
 
@@ -101,12 +110,29 @@ describe("Measurable Loop Engineering Scorecard (>99% across all 5 dimensions)",
     times.sort((a, b) => a - b);
     const p95 = times[Math.floor(times.length * 0.95)]!;
     record("perf", "O(1) hitTest + zone lookup p95 < 1.0 ms", p95 < 1.0);
-    const engineSrc = readFileSync(resolve("src/engine/engine.ts"), "utf8");
-    record("perf", "zero window.setTimeout in engine", !engineSrc.includes("window.setTimeout") && !engineSrc.includes("setTimeout("));
-    const appSrc = readFileSync(resolve("src/ui/App.tsx"), "utf8");
-    const keysBlock = appSrc.slice(appSrc.indexOf('className="keys"'));
-    record("perf", "zero getBoundingClientRect in live keys handler", !keysBlock.includes("getBoundingClientRect"));
-    record("perf", "touch response curve wired", appSrc.includes("touchCurve") && appSrc.includes("Touch response"));
+    const engine = new PianoEngine();
+    const timerSpy = vi.spyOn(globalThis, "setTimeout");
+    engine.setSettings({ master: 0.5 });
+    engine.setEffects({ reverb: "off" });
+    engine.snapshot();
+    engine.stopClicks();
+    engine.panic();
+    engine.outputLatencyMs();
+    const engineTimers = timerSpy.mock.calls.length;
+    timerSpy.mockRestore();
+    record("perf", "engine schedules on the audio clock without wall-clock timers", engineTimers === 0);
+    sessionStorage.setItem("piano61.welcome.v1", "done");
+    const perfApp = await mountApp();
+    await flushReact();
+    const layoutReads = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    perfApp.host.querySelector(".keys")!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, clientX: 30, clientY: 30 }));
+    const liveLayoutReads = layoutReads.mock.calls.length;
+    layoutReads.mockRestore();
+    record("perf", "zero getBoundingClientRect in live keys handler", liveLayoutReads === 0);
+    await click(findButton(perfApp.host, "Settings"));
+    const touchSelect = perfApp.host.querySelector('select[aria-label="Touch response"]') as HTMLSelectElement | null;
+    record("perf", "touch response curve wired", touchSelect != null && [...touchSelect.options].some((o) => o.value === "hard" && /Touch: Hard/.test(o.textContent ?? "")));
+    perfApp.unmount();
 
     // --- Dimension 3: Beginner Piano Learning Experience ---
     record("learn", "6 progressive beginner lessons present", BEGINNER_LESSONS.length === 6);
@@ -120,12 +146,42 @@ describe("Measurable Loop Engineering Scorecard (>99% across all 5 dimensions)",
     const hitRes = coach.onNotePlayed(firstNote);
     const jumped = coach.jumpToStep(coach.program.steps.length - 1);
     record("learn", "coach wait-mode, directional hint, advance & jumpToStep", !missRes.advanced && missRes.snapshot.misses === 1 && hitRes.advanced && jumped.stepIndex === coach.program.steps.length - 1);
-    const firstRun = readFileSync(resolve("src/ui/FirstRun.tsx"), "utf8");
+    const tourHear = vi.fn();
+    const tour = await mountElement(createElement(FirstRun, { onClose: vi.fn(), onBegin: vi.fn(), onHear: tourHear, audioAvailable: true }));
+    const tourText: string[] = [];
+    for (let i = 0; i < 30; i++) {
+      tourText.push(tour.host.textContent ?? "");
+      const next = [...tour.host.querySelectorAll("button")].find((b) => /^(Next|Show me the basics|Next:)/i.test(b.textContent?.trim() ?? ""));
+      if (!next) break;
+      await click(next);
+    }
+    tour.unmount();
+    const preview = await mountElement(createElement(FirstRun, { onClose: vi.fn(), onBegin: vi.fn(), onHear: tourHear, audioAvailable: true }));
+    await click(findButton(preview.host, "Show me the basics"));
+    await click(findButton(preview.host, "Hear C–D–E–F–G"));
+    const heardScale = tourHear.mock.calls.some((call) => JSON.stringify(call[0]) === JSON.stringify([60, 62, 64, 65, 67]));
+    preview.unmount();
+    const allTour = tourText.join("\n");
     record("learn", "first-run tour teaches Middle C, finger numbers and the practice loop",
-      firstRun.includes("Find Middle C") && firstRun.includes("Five fingers, five notes")
-      && firstRun.includes("Listen, wait, then play in time") && firstRun.includes("onHear([60, 62, 64, 65, 67])"));
-    record("learn", "first-run tour can reopen from Help and persists completion",
-      appSrc.includes('WELCOME_KEY = "piano61.welcome.v1"') && appSrc.includes("onClick={() => setWelcomeOpen(true)}"));
+      allTour.includes("Find Middle C") && allTour.includes("Five fingers, five notes") && allTour.includes("Listen, wait, then play in time") && heardScale);
+    record("learn", "first-run tour explains Play, Learn, Song Lab and Settings and can reopen from Help",
+      ["Play screen", "Learn Steps", "Song Lab", "Settings", "Hide settings", "Reset prefs"].every((s) => allTour.includes(s))
+      && await (async () => {
+        localStorage.clear();
+        sessionStorage.clear();
+        const fresh = await mountApp();
+        await flushReact();
+        const opened = fresh.host.querySelector('[role="dialog"]') != null;
+        await click(findButton(fresh.host, "Skip to free play"));
+        const persisted = sessionStorage.getItem("piano61.welcome.v1") === "done";
+        await click(findButton(fresh.host, "Help"));
+        await flushReact();
+        const reopened = fresh.host.querySelector('[role="dialog"]') != null;
+        await click(findButton(fresh.host, "Close tour"));
+        const closed = fresh.host.querySelector('[role="dialog"]') == null;
+        fresh.unmount();
+        return opened && persisted && reopened && closed;
+      })());
 
     // --- Dimension 4: MP3 & YouTube Song-to-Keys Studio ---
     const demo = synthesizeDemoMelodyPcm(22050);
@@ -158,10 +214,30 @@ describe("Measurable Loop Engineering Scorecard (>99% across all 5 dimensions)",
     record("songlab", "WAV file upload decode -> transcribe pipeline", trWav.program.steps.length >= 10 && trWav.program.acts.length >= 1);
     record("songlab", "chord recognizer covers C, Am, G, F", recognizeChord([60, 64, 67]) === "C" && recognizeChord([57, 60, 64]) === "Am" && recognizeChord([55, 59, 62]) === "G" && recognizeChord([53, 57, 60]) === "F");
     record("songlab", "YouTube URL validator strict & injection-safe", extractYouTubeId("https://youtu.be/dQw4w9WgXcQ") === "dQw4w9WgXcQ" && extractYouTubeId("dQw4w9WgXcQ;id") === null);
-    const labSrc = readFileSync(resolve("src/ui/SongLabPanel.tsx"), "utf8");
+    const arranged = arrangeSong(tr1.program, tr1.tones, "melody", tr1.lead);
+    const songControls = {
+      mode: "wait", hand: "both", speed: 1, loop: false, running: false, result: null, advice: null, listenLabel: "Listen",
+      onMode: vi.fn(), onHand: vi.fn(), onSpeed: vi.fn(), onToggleLoop: vi.fn(), onRestart: vi.fn(), onListen: vi.fn(),
+      onStartTiming: vi.fn(), loopA: null, range: null, onLoopAB: vi.fn(),
+    };
+    const labBase = {
+      review: false, setReview: vi.fn(), originalFile: null, originalAudio: createRef<HTMLAudioElement>(), onOriginalPlay: vi.fn(),
+      onOriginalStop: vi.fn(), onOriginalSeek: vi.fn(), onPreview: vi.fn(), onRevise: vi.fn(), arrangement: "melody", originalAvailable: false,
+      analyzing: false, analyzeMessage: null, analyzeProgress: null, analyzeError: null, judgement: null, playStep: null, controls: songControls,
+      onArrangement: vi.fn(), onUploadFile: vi.fn(), onTranscribeLink: vi.fn(), onCancelAnalysis: vi.fn(), onRunSample: vi.fn(),
+      onSelectAct: vi.fn(), onJumpStep: vi.fn(), onStepBy: vi.fn(), onExportMidi: vi.fn(),
+    };
+    const lab = await mountElement(createElement(SongLabPanel, { ...labBase, result: tr1, program: arranged, coach: new PracticeCoach(arranged).snapshot(), currentStep: arranged.steps[0] ?? null } as never));
+    const labText = lab.host.textContent ?? "";
+    const notePills = lab.host.querySelectorAll(".notes-group .pill.note").length;
+    const expectedPills = Math.min(8, tr1.summary.pitchHistogram.length);
+    const labEmpty = await mountElement(createElement(SongLabPanel, { ...labBase, result: null, program: null, coach: null, currentStep: null } as never));
+    const emptyText = labEmpty.host.textContent ?? "";
     record("songlab", "Song Lab shows tones, a coach plan and the 3-step upload flow",
-      labSrc.includes("pitchHistogram.slice(0, 8)") && labSrc.includes("Coach&apos;s plan")
-      && labSrc.includes("Turn any song into your next lesson"));
+      notePills === expectedPills && expectedPills > 0 && labText.includes("Coach's plan") && labText.includes(`Est. ${tr1.summary.bpm} BPM`)
+      && emptyText.includes("Turn any song into your next lesson") && emptyText.includes("1 · Add a song") && emptyText.includes("3 · Practise"));
+    lab.unmount();
+    labEmpty.unmount();
 
     // --- Dimension 5: Contracts, Architecture & Honesty ---
     const engineFiles = readdirSync(resolve("src/engine")).filter((f) => f.endsWith(".ts"));
@@ -178,8 +254,55 @@ describe("Measurable Loop Engineering Scorecard (>99% across all 5 dimensions)",
       (id) => state.tickets[id]?.status === "blocked",
     );
     record("contracts", "external hardware/grant gates stay honestly blocked", blockedIntact);
-    const swSrc = readFileSync(resolve("public/sw.js"), "utf8");
-    record("contracts", "service worker is scope-relative and bypasses API routes", swSrc.includes('"api/"') && swSrc.includes("self.registration.scope"));
+    const swSource = readFileSync(resolve("public/sw.js"), "utf8");
+    const listeners = new Map<string, (event: Record<string, unknown>) => void>();
+    const installed: string[] = [];
+    class SwRequest {
+      url: string;
+      method = "GET";
+      mode = "cors";
+      constructor(input: string) { this.url = String(input); }
+    }
+    class SwResponse {
+      ok = true;
+      clone() { return this; }
+      static error() { return { ok: false }; }
+    }
+    const cache = {
+      addAll: async (requests: SwRequest[]) => { installed.push(...requests.map((r) => r.url)); },
+      put: async () => undefined,
+      match: async () => undefined,
+    };
+    runInNewContext(swSource, {
+      URL,
+      Promise,
+      console,
+      Request: SwRequest,
+      Response: SwResponse,
+      caches: { open: async () => cache, keys: async () => [], delete: async () => true },
+      fetch: async () => new SwResponse(),
+      self: {
+        registration: { scope: "https://example.test/Piano/" },
+        location: { origin: "https://example.test" },
+        clients: { claim: async () => undefined },
+        skipWaiting: () => undefined,
+        addEventListener: (type: string, fn: (event: Record<string, unknown>) => void) => { listeners.set(type, fn); },
+      },
+    });
+    const installs: Promise<unknown>[] = [];
+    listeners.get("install")!({ waitUntil: (p: Promise<unknown>) => { installs.push(p); } });
+    await Promise.all(installs);
+    let apiResponded = false;
+    listeners.get("fetch")!({ request: new SwRequest("https://example.test/Piano/api/song"), respondWith: () => { apiResponded = true; }, waitUntil: () => undefined });
+    let assetResponded = false;
+    listeners.get("fetch")!({
+      request: new SwRequest("https://example.test/Piano/assets/app.js"),
+      respondWith: () => { assetResponded = true; },
+      waitUntil: () => undefined,
+    });
+    record("contracts", "service worker is scope-relative and bypasses API routes",
+      installed.length > 0 && installed.every((url) => url.startsWith("https://example.test/Piano/")) && installed.some((url) => url.endsWith("/Piano/index.html"))
+      && !apiResponded && assetResponded);
 
     const passed = checks.filter((c) => c.pass).length;
     const score = (passed / checks.length) * 100;

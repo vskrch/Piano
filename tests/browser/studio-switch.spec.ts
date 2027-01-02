@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test("Song Lab's Studio separation switch is off by default and its choice survives a reload", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("piano61.welcome.v1", "done"));
+  await page.addInitScript(() => sessionStorage.setItem("piano61.welcome.v1", "done"));
   await page.goto("/");
   await page.getByRole("tab", { name: "Song Lab" }).click();
 

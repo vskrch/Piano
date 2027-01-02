@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 // The guided first-run tour has its own spec; established-user tests skip it.
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("piano61.welcome.v1", "done"));
+  await page.addInitScript(() => sessionStorage.setItem("piano61.welcome.v1", "done"));
 });
 
 test("Song Lab transcribes a YouTube link on-device through the local audio helper", async ({ page }) => {
