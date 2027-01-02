@@ -7,15 +7,17 @@ import { keyMapGeometry, keyMarks, nowIndex, nowNotes, type KeyMark, type Parsed
 import { reducedMotion, useStandDialog } from "./standDialog";
 import type { StandViewProps } from "./StandView";
 import {
-  LETTER_CHOICES, LOOK_CHOICES, homeFor, legend, lineAt, loadStickyPrefs, partLabel, passOf, saveStickyPrefs, stickyLines, stickyPages, tokenState, wordPass, writeNote,
+  LETTER_CHOICES, LOOK_CHOICES, homeFor, legend, lineAt, loadStickyPrefs, partLabel, passOf, pickedLetters, saveStickyPrefs, stickyLines, stickyPages, tokenState, wordPass, writeNote,
   type StickyLetters, type StickyLine, type StickyPrefs, type StickyToken, type Written,
 } from "./sticky";
 import { STUCK_MS, TEACH_SPEED, lightsOn, linesToLearn, nextTeach, teachRange, whereIs, type TeachStage, type TeachState } from "./teach";
 import "./sticky.css";
 
 export interface StickyViewProps extends StandViewProps {
-  /** The way of writing notes to start with, until the learner picks one here. */
+  /** The way of writing that matches the names on the keys; the sheet follows it until the learner picks another here. */
   startLetters: StickyLetters;
+  /** Pitch class of Sa for this song: the one found in the recording, else the key note. */
+  sa: number;
   /** Song Lab versions of the tune to switch between; empty for lessons. */
   versions: Array<{ label: string; on: boolean; onPick: () => void }>;
   /** Practises only these steps, over and over unless `loop` is false. */
@@ -183,16 +185,22 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
   const rootRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const paperRef = useRef<HTMLDivElement>(null);
-  const [prefs, setPrefs] = useState<StickyPrefs>(() => loadStickyPrefs(props.startLetters));
+  const [choices, setChoices] = useState<StickyPrefs>(() => loadStickyPrefs(props.startLetters));
+  const [picked, setPicked] = useState<StickyLetters | null>(() => pickedLetters());
+  const prefs: StickyPrefs = { ...choices, letters: picked ?? props.startLetters };
   const [more, setMore] = useState(false);
-  const choose = (patch: Partial<StickyPrefs>) => {
+  const choose = (patch: Partial<Omit<StickyPrefs, "letters">>) => {
     const next = { ...prefs, ...patch };
-    setPrefs(next);
-    saveStickyPrefs(next);
+    setChoices(next);
+    saveStickyPrefs(next, undefined, picked != null);
+  };
+  const chooseLetters = (letters: StickyLetters | null) => {
+    setPicked(letters);
+    saveStickyPrefs({ ...prefs, letters: letters ?? props.startLetters }, undefined, letters != null);
   };
   const key = useMemo(() => parseKey(props.keyInfo.signature), [props.keyInfo.signature]);
-  const home = useMemo(() => homeFor(program.steps, prefs.letters, key), [program, prefs.letters, key]);
-  const write = useMemo<Write>(() => (midi) => writeNote(midi, prefs.letters, key, home), [prefs.letters, key, home]);
+  const home = useMemo(() => homeFor(program.steps, prefs.letters, key, props.sa), [program, prefs.letters, key, props.sa]);
+  const write = useMemo<Write>(() => (midi) => writeNote(midi, prefs.letters, key, home, props.sa), [prefs.letters, key, home, props.sa]);
   const [part, setPart] = useState<Part | null>(() => {
     const act = coach.activeActIndex;
     if (coach.range) return { ...coach.range, act: null };
@@ -206,7 +214,7 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
   }
   const lines = useMemo(() => stickyLines(program, part ?? undefined), [program, part]);
   const pages = useMemo(() => stickyPages(lines), [lines]);
-  const marksUsed = useMemo(() => legend(program.steps.slice(part?.start, part?.end), lines, prefs.letters, key, home), [program, part, lines, prefs.letters, key, home]);
+  const marksUsed = useMemo(() => legend(program.steps.slice(part?.start, part?.end), lines, prefs.letters, key, home, props.sa), [program, part, lines, prefs.letters, key, home, props.sa]);
 
   const index = nowIndex(coach, playStep);
   const at = index ?? Math.max(0, coach.stepIndex - 1);
@@ -446,7 +454,8 @@ export const StickyView = memo(function StickyView(props: StickyViewProps) {
       {more && !teach ? (
         <div className="sn-controls sn-more">
           <label>Write notes as{" "}
-            <select value={prefs.letters} onChange={(e) => choose({ letters: e.target.value as StickyLetters })}>
+            <select value={picked ?? ""} onChange={(e) => chooseLetters(e.target.value === "" ? null : (e.target.value as StickyLetters))}>
+              <option value="">Same as my keys</option>
               {LETTER_CHOICES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
           </label>

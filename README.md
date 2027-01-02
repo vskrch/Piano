@@ -213,7 +213,7 @@ Switch to the **Play** tab in the header to play freely across 61 keys (**C2–C
 ### 2. Learn Steps (18 guided lessons)
 
 1. Click **Learn Steps** in the header. On smaller screens, tap **Lessons** to open the lesson drawer.
-2. Pick any lesson from **Step 1 · Meet Middle C** through **Step 18 · Sa Re Ga Ma** (organized into progressive units).
+2. Pick any lesson from **Step 1 · Meet Middle C** through **Step 18 · Sa Re Ga Ma** (organized into progressive units), or a song from **Telugu & Carnatic Songs**: Vara Veena, Lambodara and Rara Venu Gopabala, with Sa on C.
 3. Follow the **3-step practice loop**:
    - **1 Listen:** click **Hear Demo** to hear the phrase and watch the **Note Highway** falling bars and highlighted keys.
    - **2 Wait for me:** the highway pauses at each note or chord and shows the key and finger number (`RH 1–5` / `LH 1–5`). Press the highlighted key(s) to advance; a wrong note shows a direction cue.

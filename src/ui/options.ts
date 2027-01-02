@@ -1,3 +1,4 @@
+import type { StickyLetters } from "./sticky";
 /** Choices shared by the app, its settings and the simple / full layout. */
 export type ViewMode = "overview" | "1" | "2" | "3" | "dual";
 export type LabelStyle = "off" | "letters" | "scientific" | "flats" | "sharps" | "solfege" | "sargam";
@@ -50,5 +51,17 @@ export function saveLook(look: Look): void {
     localStorage.setItem(LOOK_KEY, JSON.stringify(look));
   } catch {
     /* storage disabled: the choice lasts for this visit */
+  }
+}
+
+/** The way of writing that matches the names on the app's own keys (Settings → Names on keys). */
+export function lettersFor(labels: LabelStyle): StickyLetters {
+  switch (labels) {
+    case "scientific":
+    case "sharps": return "exact";
+    case "flats": return "exactFlat";
+    case "solfege": return "solfa";
+    case "sargam": return "sargam";
+    default: return "letters";
   }
 }

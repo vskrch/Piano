@@ -171,7 +171,7 @@ button.quiet { margin-left: auto; }
 .act-sticky { flex: none; white-space: nowrap; }
 
 /* Simple view: one lesson, one next key, one button. Everything else waits behind "More". */
-.studio-panel.simple .lesson-picker-toggle { display: inline-flex; }
+.studio-panel.simple .lesson-picker-toggle { display: inline-flex; align-items: center; }
 .studio-panel.simple .lesson-strip:not(.open), .studio-panel.simple .act-strip:has(.act-chip:first-child.active), .studio-panel.simple :is(.steps-timeline, .more-way), .studio-panel.simple .yt-form > :not(.sample),
 .studio-panel.simple .coach-header .pill:not(.accent) { display: none; }
 .studio-panel.simple { gap: 10px; padding: 10px 14px; }
